@@ -120,7 +120,7 @@ public:
     virtual void DrawHUD() override;
     void DrawControls(const AWeirlineController& PC);
     void DrawRoutes(const AWeirlineController& PC);
-    void DrawStickAim(const AWeirlineController& PC);
+    TOptional<FVector2D> DrawStickAim(const AWeirlineController& PC, float Scale);
 
 private:
     void DrawReturn(const AWeirlineState& State, const AWeirlineController& PC, const AWeirlineYard& Yard, float Scale);

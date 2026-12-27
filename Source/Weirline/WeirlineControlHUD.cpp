@@ -4,17 +4,16 @@
 #include "Engine/Engine.h"
 #include "WeirlinePlayer.h"
 
-void AWeirlineHUD::DrawStickAim(const AWeirlineController& PC)
+TOptional<FVector2D> AWeirlineHUD::DrawStickAim(const AWeirlineController& PC, float S)
 {
-    if (!PC.Controls().bActive || !PC.GetPawn()) return;
+    if (!PC.Controls().bActive || !PC.GetPawn()) return {};
     auto Origin = PC.GetPawn()->GetActorLocation();
     Origin.Z = Weirline::Crossing::FocusHeight;
     FVector2D From, To;
-    if (!PC.ProjectWorldLocationToScreen(Origin,From) || !PC.ProjectWorldLocationToScreen(PC.SightPoint(),To)) return;
+    if (!PC.ProjectWorldLocationToScreen(Origin,From) || !PC.ProjectWorldLocationToScreen(PC.SightPoint(),To)) return {};
     const auto Line = (To-From).GetSafeNormal();
     const float ShortSide = float(FMath::Min(Canvas->SizeX,Canvas->SizeY));
     const auto Center = From + Line*(ShortSide*.155);
-    const float S = FMath::Max(.87f,ShortSide/800.f);
     const auto Glow = FLinearColor::FromSRGBColor(FColor(254,219,140));
     for (const FVector2D Axis : {FVector2D(1,0),FVector2D(-1,0),FVector2D(0,1),FVector2D(0,-1)})
     {
@@ -25,6 +24,7 @@ void AWeirlineHUD::DrawStickAim(const AWeirlineController& PC)
     }
     DrawRect(FLinearColor::Black,Center.X-2*S,Center.Y-2*S,4*S,4*S);
     DrawRect(Glow,Center.X-S,Center.Y-S,2*S,2*S);
+    return Center;
 }
 
 void AWeirlineHUD::DrawControls(const AWeirlineController& PC)

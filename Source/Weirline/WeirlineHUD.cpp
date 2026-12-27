@@ -167,11 +167,18 @@ void AWeirlineHUD::DrawHUD()
     };
     FString Contact;
     const bool bActive = State->Watch().Enabled() && !bDone;
+    const float SightScale = FMath::Max(.87f,FMath::Min(W,H)/800.f);
+    TOptional<FVector2D> Sight;
     if (bActive)
     {
         Contact = DrawCrossing(*State, *Controller, *Yard, S);
-        if (!bLoaded && !R.Out(Id)) DrawStickAim(*Controller);
+        if (!bLoaded && !R.Out(Id)) Sight = DrawStickAim(*Controller,SightScale);
     }
+    const auto CoversSight = [&](float X, float Y, float HalfWidth, float HalfHeight)
+    {
+        return Sight.IsSet() && FMath::Abs(Sight->X-X) < HalfWidth + 16*SightScale &&
+            FMath::Abs(Sight->Y-Y) < HalfHeight + 16*SightScale;
+    };
     const double Clock = State->GetServerWorldTimeSeconds();
     const bool bStunned = bActive && Controller->SafeAfter() > Clock;
     const bool bChanging = bActive && Controller->LoadingUntil() > Clock;
@@ -183,7 +190,8 @@ void AWeirlineHUD::DrawHUD()
         FVector2D Spot;
         if (!Controller->ProjectWorldLocationToScreen(Ally->GetPawn()->GetActorLocation(), Spot)) continue;
         const float X = float(Spot.X);
-        const float Y = float(Spot.Y) + 52*S;
+        float Y = float(Spot.Y) + 52*S;
+        if (CoversSight(X,Y+8*S,42*S,12*S)) Y = float(Sight->Y)+20*SightScale;
         if (X < 50*S || X > W-50*S || Y < 116*S || Y > H-148*S) continue;
         const bool bOnDuty = V.HeldBy(Ally->GetPlayerId()) || R.Carrying(Ally->GetPlayerId()) ||
             Box.Holding(Ally->GetPlayerId());
@@ -257,6 +265,13 @@ void AWeirlineHUD::DrawHUD()
             if ((X < 396*S || X > W-176*S) && Y < 129*S)
             {
                 Y = 129*S;
+            }
+            if (CoversSight(X,Y,80*S,36*S))
+            {
+                const float Gap = 36*S + 16*SightScale;
+                const float Above = float(Sight->Y) - Gap;
+                const float Top = (X < 396*S || X > W-176*S) ? 129*S : 54*S;
+                Y = Above >= Top ? Above : float(Sight->Y) + Gap;
             }
             const float Angle = FMath::RadiansToDegrees(FMath::Atan2(float(P.X) - X, Y - float(P.Y)));
             const bool bOffTop = P.Y < Y;
