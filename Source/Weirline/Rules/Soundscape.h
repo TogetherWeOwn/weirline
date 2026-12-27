@@ -52,7 +52,13 @@ private:
         Noise Grain{};
         Filter Low;
         Filter High;
+        Filter Leather;
+        Filter Sole;
         float Age = 0;
+        float Force = 1;
+        float Roll = .06f;
+        float Drag = .5f;
+        float Buckle = 0;
         float Speed = 1;
         float Sample(float Period);
     };

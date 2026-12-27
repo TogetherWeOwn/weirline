@@ -102,6 +102,41 @@ void MaterialAndPosition()
     }
 }
 
+void LoadedSteps()
+{
+    constexpr int FramesPerMs = 48;
+    Soundscape Wet(48000), Bed(48000);
+    Samples Step(405 * FramesPerMs * 2);
+    Wet.Render(Step);
+    Bed.Render(Step);
+    Step.resize(570 * FramesPerMs * 2);
+    Samples Water(Step.size());
+    std::array<double, 16> Ratio{};
+    for (double& Value : Ratio)
+    {
+        Wet.Play({Effect::Burdened});
+        Wet.Render(Step);
+        Bed.Render(Water);
+        auto EnergyBetween = [&](int From, int To)
+        {
+            double Sum = 0;
+            for (int I = From * FramesPerMs * 2; I < To * FramesPerMs * 2; I += 2)
+            {
+                const double Delta = Step[I] - Water[I];
+                Sum += Delta * Delta;
+            }
+            return Sum;
+        };
+        const double Heel = EnergyBetween(0, 50);
+        const double Release = EnergyBetween(85, 155);
+        RequireSound(Heel > 0 && Release > 0, "missing boot contact or release");
+        Value = Release / Heel;
+    }
+    // Distinguish a changed heel-to-toe balance from merely changing pitch or gain.
+    std::sort(Ratio.begin(), Ratio.end());
+    RequireSound(Ratio[11] > 1.25 * Ratio[4], "repeating gear and boot envelope");
+}
+
 void Limits()
 {
     Soundscape Mix(48000);
@@ -129,6 +164,7 @@ int main()
 {
     Delivery();
     MaterialAndPosition();
+    LoadedSteps();
     Limits();
     std::cout << "PASS live changes, surface, weight, stereo, distance, pump, headroom and buffer sizing\n";
 }

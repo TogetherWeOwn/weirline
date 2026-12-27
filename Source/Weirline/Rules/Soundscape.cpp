@@ -103,7 +103,14 @@ void Soundscape::Play(Cue Event)
     Active->Event = Event;
     const bool Foot = Event.What == Effect::Step || Event.What == Effect::Burdened;
     Active->Speed = 1.f + Shuffle.Next() * (Foot ? .095f : .024f);
-    Active->Grain.Seed = Shuffle.Seed;
+    if (Foot)
+    {
+        Active->Force = .935f + .152f * Shuffle.Next();
+        Active->Roll = .067f + .029f * Shuffle.Next();
+        Active->Drag = .53f + .40f * Shuffle.Next();
+        Active->Buckle = std::max(0.f, Shuffle.Next() - .22f);
+    }
+    Active->Grain.Seed = Shuffle.Seed * 2654435761u;
 }
 
 float Soundscape::Voice::Sample(float TimeStep)
@@ -119,32 +126,55 @@ float Soundscape::Voice::Sample(float TimeStep)
         case Effect::Burdened:
         {
             const bool Heavy = Event.What == Effect::Burdened;
-            const float Heel = Heavy ? 74.f : 98.f;
-            const float Thud = std::sin(Turn * (Heel + 68.f * std::exp(-52.f * T)) * T);
-            const float Scuff = Pulse(T, .004f, .029f) + .57f * Pulse(T - .064f, .013f, .037f);
-            float Step = (.53f * Soil + .049f * Dust) * Scuff;
-            Step += (Heavy ? .235f : .162f) * Thud * Pulse(T, .0028f, .033f);
-            Step += .043f * Ring(T - .02f, 182.f, .022f);
+            const float Press = Heavy ? 1.08f : .80f;
+            const float Toe = T - Roll;
+            const float Rub = Leather.Follow(N, 8500.f * TimeStep) - Soil;
+            const float Pad = Sole.Follow(N, 1040.f * TimeStep);
+            const float Shoe = .91f * Pad + .36f * Soil + .071f * Rub + .012f * Dust;
+            const float Fall = Heavy ? .040f : .034f;
+            float Step = Press * Force * Shoe * Pulse(T, .0045f, Fall);
+            Step += Press * Force * (.151f * Ring(T, Heavy ? 78.f : 98.f, .028f) +
+                    .093f * Ring(T - .003f, 142.f, .014f) + .061f * Rub * Pulse(T, .009f, .046f));
+            Step += (.41f * Soil + .138f * Rub + .014f * Dust) * Drag * Pulse(Toe, .016f, .057f);
+            Step += (.087f * Rub + .013f * Dust) * Pulse(Toe - .027f * Force, .002f, .019f);
             if (Event.OnGrate)
             {
-                Step += .133f * Ring(T - .003f, 365.f, .039f) + .057f * Ring(T, 984.f, .063f);
-                Step += .026f * Ring(T - .046f, 2021.f, .027f);
+                Step += Force * (.124f * Ring(T - .003f, 352.f, .046f) + .087f * Ring(T, 467.f, .056f));
+                Step += .039f * Ring(T, 1196.f, .021f) + .036f * Ring(Toe, 725.f, .019f);
+                Step += .19f * N * (Pulse(T, .0005f, .007f) + Drag * Pulse(Toe, .001f, .006f));
+            }
+            else
+            {
+                const float Grit = .155f * Rub + .044f * Dust;
+                Step += Grit * Drag * (Pulse(T - .011f * Force, .0007f, .006f)
+                        + .67f * Pulse(Toe - .014f, .0005f, .003f)
+                        + .83f * Pulse(Toe - .044f * Drag, .0008f, .008f));
             }
             if (Heavy)
             {
-                Step += .072f * (Soil + .4f * Dust) * Pulse(T - .084f, .017f, .077f);
-                Step += .041f * Ring(T - .093f, 1054.f, .026f) + .026f * Ring(T - .108f, 1786.f, .032f);
+                const float Snap = Toe - .028f * Force;
+                Step += (.15f * Soil + .025f * Rub + .008f * Dust) * Pulse(Toe, .021f, .081f);
+                Step += .016f * Ring(Snap + .009f, 313.f, .019f);
+                Step += Buckle * (.086f * N * Pulse(Snap, .0006f, .004f) +
+                        .05f * Ring(Snap, 814.f, .008f) + .028f * Ring(Snap, 1973.f, .011f) +
+                        .031f * Ring(Snap - .012f, 1387.f, .005f));
             }
+            const float Slip = Toe - .021f;
+            Step += Drag * (.27f * Pad + .076f * Soil + .022f * Rub) * Pulse(Slip, .038f, .059f);
             if (T > .48f) Event.What = Effect::Quiet;
             return Step;
         }
         case Effect::Lift:
         {
-            const float Catch = T - .19f;
-            float S = (.42f * Soil + .057f * Dust) * (Pulse(T, .053f, .089f) + .52f * Pulse(T - .108f, .017f, .06f));
-            S += .145f * Ring(T - .013f, 124.f, .04f);
-            S += .132f * Ring(Catch, 519.f, .043f) + .069f * Ring(Catch, 1614.f, .029f);
-            S += .09f * Ring(Catch - .028f, 781.f, .039f) + .13f * N * Pulse(Catch, .001f, .009f);
+            const float Catch = T - .177f;
+            const float ReturnClick = Catch - .031f;
+            float S = (.46f * Soil + .03f * Dust) * (Pulse(T, .041f, .089f) + .68f * Pulse(T - .108f, .017f, .06f));
+            S += .123f * Ring(T - .013f, 124.f, .028f);
+            S += (.6f * Soil + .14f * Dust) * Pulse(Catch, .0006f, .013f);
+            S += .106f * Ring(Catch, 305.f, .021f) + .052f * Ring(Catch, 975.f, .016f);
+            S += .041f * Ring(Catch, 2231.f, .014f) + .126f * N * Pulse(ReturnClick, .0005f, .006f);
+            S += .095f * Ring(ReturnClick, 428.f, .014f) + .047f * Ring(ReturnClick, 1564.f, .008f);
+            S += (.25f * Soil + .019f * Dust) * Pulse(ReturnClick - .031f, .028f, .069f);
             if (T > .7f) Event.What = Effect::Quiet;
             return S;
         }
@@ -154,8 +184,12 @@ float Soundscape::Voice::Sample(float TimeStep)
             const float Hit = T - .032f;
             float S = (.8f * Soil + .12f * Dust) * Pulse(Hit, .001f, .038f);
             S += .24f * Ring(Hit, 73.f, .074f) + .13f * Ring(Hit, 143.f, .057f);
-            S += .086f * Ring(Hit, 513.f, .099f) + .077f * Ring(Hit - .093f, 253.f, .045f);
-            S += .043f * Ring(Hit - .097f, 1619.f, .067f);
+            S += .055f * Ring(Hit, 513.f, .041f) + .075f * Ring(Hit - .083f, 253.f, .024f);
+            S += .52f * Soil * Pulse(Hit - .017f, .004f, .082f);
+            S += (.137f * Dust + .38f * Soil) * Pulse(Hit - .083f, .0008f, .012f);
+            S += .038f * Ring(Hit - .097f, 1619.f, .017f);
+            S += (.27f * Soil + .03f * Dust) * Pulse(Hit - .122f, .018f, .047f);
+            S += .037f * Ring(Hit - .141f, 478.f, .017f) + .018f * Ring(Hit - .149f, 1041.f, .009f);
             if (Event.What == Effect::Engage)
             {
                 const float Snap = T - .24f;
