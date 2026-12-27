@@ -79,7 +79,7 @@ void AWeirlineController::ExerciseReturn()
             int32(HomeDrive),X,Y,Box.Revision,int32(Box.Place),int32(Box.Vent));
         return Quit();
     }
-    if (FScreenshotRequest::IsScreenshotRequested()) return;
+    if (FScreenshotRequest::IsScreenshotRequested() || ReturnFrame.IsValid()) return;
     const auto Step = [&](Phase Next)
     {
         HomeDrive = Next;
@@ -93,26 +93,42 @@ void AWeirlineController::ExerciseReturn()
     };
     const auto Snap = [&](const TCHAR* Name)
     {
-        UE_LOG(LogTemp, Display, TEXT("WL haul name=%s x=%d y=%d serial=%lld place=%d vent=%d"),
+        UE_LOG(LogTemp, Display, TEXT("WL return frame=%s"),Name);
+        const FString Receipt = FString::Printf(TEXT("WL haul name=%s x=%d y=%d serial=%lld place=%d vent=%d"),
             Name,X,Y,Box.Sequence,int32(Box.Place),int32(Box.Vent));
+        ReturnFrame = FScreenshotRequest::OnScreenshotRequestProcessed().AddWeakLambda(this,[this,Receipt]()
+        {
+            UE_LOG(LogTemp,Display,TEXT("%s"),*Receipt);
+            const auto Handle = ReturnFrame;
+            ReturnFrame.Reset();
+            FScreenshotRequest::OnScreenshotRequestProcessed().Remove(Handle);
+        });
         FScreenshotRequest::RequestScreenshot(ProofFolder / TEXT("home") / (FString(Name)+TEXT(".png")),false,false);
+    };
+    const auto SeeThenPress = [&](const TCHAR* Name, FKey Key, Phase Next)
+    {
+        if (!bCapturedReturn)
+        {
+            Snap(Name);
+            bCapturedReturn = true;
+            return;
+        }
+        bCapturedReturn = false;
+        Press(Key,Next);
     };
     switch (HomeDrive)
     {
     case Phase::Collect:
         if (Box.Place != ECorePlace::Ground || Age < .36) return;
-        Snap(TEXT("find"));
-        Press(EKeys::B,Phase::Lift);
+        SeeThenPress(TEXT("find"),EKeys::B,Phase::Lift);
         break;
     case Phase::Lift:
         if (!bLoaded || Age < .45) return;
-        Snap(TEXT("loaded"));
-        Press(EKeys::Q,Phase::SetDown);
+        SeeThenPress(TEXT("loaded"),EKeys::Q,Phase::SetDown);
         break;
     case Phase::SetDown:
         if (Box.Place != ECorePlace::Ground || Age < .45) return;
-        Snap(TEXT("setdown"));
-        Press(EKeys::B,Phase::Reclaim);
+        SeeThenPress(TEXT("setdown"),EKeys::B,Phase::Reclaim);
         break;
     case Phase::Reclaim:
         if (!bLoaded || Age < .45) return;
@@ -150,8 +166,7 @@ void AWeirlineController::ExerciseReturn()
         break;
     case Phase::Hot:
         if (Age < .22) return;
-        Snap(TEXT("burst"));
-        Press(EKeys::B,Phase::Retry);
+        SeeThenPress(TEXT("burst"),EKeys::B,Phase::Retry);
         break;
     case Phase::Retry:
         if (Age < .37 || Response() != TEXT("WAIT FOR THE STEAM")) return;
@@ -159,8 +174,7 @@ void AWeirlineController::ExerciseReturn()
         break;
     case Phase::Recover:
         if (State->GetServerWorldTimeSeconds() < Box.Strike+Weirline::Store::VentSeconds+.38) return;
-        Snap(TEXT("cool"));
-        Press(EKeys::B,Phase::Walk);
+        SeeThenPress(TEXT("cool"),EKeys::B,Phase::Walk);
         break;
     case Phase::Walk:
         if (!bLoaded) return;
@@ -192,23 +206,19 @@ void AWeirlineController::ExerciseReturn()
             return;
         }
         if (!bLoaded || Age < .61 || !Weirline::InReach({X,Y},Weirline::Depot)) return;
-        Snap(TEXT("depot"));
-        Press(EKeys::B,Phase::Refit);
+        SeeThenPress(TEXT("depot"),EKeys::B,Phase::Refit);
         break;
     case Phase::Refit:
         if (Box.Place != ECorePlace::Banked || Box.Raw < 1 || Age < .67) return;
-        Snap(TEXT("banked"));
-        Press(EKeys::C,Phase::Wear);
+        SeeThenPress(TEXT("banked"),EKeys::C,Phase::Wear);
         break;
     case Phase::Wear:
         if (Box.Raw || !Box.Clean || Age < .67) return;
-        Snap(TEXT("rebuilt"));
-        Press(EKeys::B,Phase::Remove);
+        SeeThenPress(TEXT("rebuilt"),EKeys::B,Phase::Remove);
         break;
     case Phase::Remove:
         if (!bEquipped || Age < .67) return;
-        Snap(TEXT("worn"));
-        Press(EKeys::B,Phase::Finish);
+        SeeThenPress(TEXT("worn"),EKeys::B,Phase::Finish);
         break;
     case Phase::Finish:
         if (bEquipped || !Box.Clean || Age < .95) return;

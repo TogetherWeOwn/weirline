@@ -114,15 +114,24 @@ def check_journey(host, actor, case):
 
 def check_cargo(pilot):
     loose = carried = False
+    pending = None
     for line in pilot:
+        if "WL return frame=" in line:
+            require(pending is None, "Two return frames overlap")
+            pending = line.split("WL return frame=", 1)[1]
+        if "WL key " in line:
+            require(pending is None, "The next input arrived during a return capture")
         if "WL loose core=" in line:
             loose = line.endswith("=1")
         if "WL carried core=" in line:
             carried = line.endswith("=1")
         if snap := SNAP.search(line):
+            require(pending == snap[1], "Return frame completed out of order")
+            pending = None
             place = int(snap[5])
             require((loose,carried) == (place == 1,place == 2),
                     f"Cargo drawing differs from the locker at {snap[1]}")
+    require(pending is None, "A return frame did not finish")
 
 
 def check(lines, case, folder, size, before, book):
