@@ -33,6 +33,7 @@ void AWeirlineController::BeginPlay()
         bClaimAfterRival = RoleName == TEXT("second");
         bContender = RoleName == TEXT("contest") || bClaimAfterRival;
         FParse::Value(FCommandLine::Get(), TEXT("WLVisit="), PageTest);
+        FParse::Value(FCommandLine::Get(), TEXT("WLHaul="), HaulTest);
         bWest = RoleName == TEXT("west");
         bRush = RoleName == TEXT("rush");
         bTogether = RoleName == TEXT("advance");

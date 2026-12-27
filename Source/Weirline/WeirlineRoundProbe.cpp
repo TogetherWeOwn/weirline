@@ -73,6 +73,13 @@ void AWeirlineController::ExerciseWard()
         auto* Audio = State->GetYard()->FindComponentByClass<UWeirlineAcoustics>();
         if (!Audio || !Audio->SaveTake(ProofFolder / TEXT("ward")))
             UE_LOG(LogTemp, Error, TEXT("WL clinic sound missing"));
+        if (HaulTest > 0)
+        {
+            UE_LOG(LogTemp, Display, TEXT("WL start home=%d"),HaulTest);
+            bHauling = true;
+            StepStart = Now;
+            return;
+        }
         UE_LOG(LogTemp, Display, TEXT("WL crossing complete path=%s"),
             bWest ? TEXT("west") : bTogether ? TEXT("advance") : TEXT("direct"));
         return Quit();

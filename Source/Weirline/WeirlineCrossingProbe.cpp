@@ -64,6 +64,7 @@ void AWeirlineController::ExerciseCrossing()
     auto* Runner = Cast<AWeirlineRunner>(GetPawn());
     if (bFinished || !State || !Runner) return;
     const auto& V = State->Read();
+    if (bHauling) return ExerciseReturn();
     if (PageIndex >= 0) return ExerciseWard();
     const auto& Guard = State->Watch();
     const double Now = GetWorld()->GetTimeSeconds();
@@ -138,6 +139,14 @@ void AWeirlineController::ExerciseCrossing()
     switch (Drive)
     {
     case EDrive::Pad:
+        if (HaulTest == 2 && !State->Locker().Masks.Contains(LocalId))
+        {
+            if (Now-TestStart < 1.1 || bFittedFilter || !State->Locker().Enabled()) return;
+            bFittedFilter = true;
+            UE_LOG(LogTemp, Display, TEXT("WL start gear"));
+            Tap(EKeys::B);
+            return;
+        }
         if (bEscort)
         {
             if (Now-TestStart < .55) return;

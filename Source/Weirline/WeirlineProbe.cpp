@@ -48,6 +48,14 @@ void AWeirlineController::ExerciseProbe()
     }
     if (bWatchChanges)
     {
+        const auto& Stock = State->Locker();
+        if (Stock.Enabled() && (SeenDepot != Stock.Revision || SeenVent != Stock.Vent))
+        {
+            SeenDepot = Stock.Revision;
+            SeenVent = Stock.Vent;
+            UE_LOG(LogTemp,Display,TEXT("WL shelf rev=%lld serial=%lld place=%d carrier=%d raw=%d clean=%d worn=%d vent=%d"),
+                SeenDepot,Stock.Sequence,int32(Stock.Place),Stock.Carrier,Stock.Raw,Stock.Clean,Stock.Masks.Num(),SeenVent);
+        }
         const auto& R = State->Ward();
         if (LastPage != R.Step)
         {

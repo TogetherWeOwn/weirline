@@ -8,7 +8,11 @@
 void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineController& PC,
                               const AWeirlineYard& Yard, float S)
 {
-    using namespace Weirline::Store;
+    using Surge = Weirline::Store::Effect;
+    using Weirline::Store::Whistle;
+    using Weirline::Store::VentSeconds;
+    using Weirline::Store::NorthLimit;
+    using Weirline::Store::EastLimit;
     const auto& Box = State.Locker();
     const auto Id = PC.PlayerState->GetPlayerId();
     const auto Here = PC.GetPawn()->GetActorLocation();
@@ -22,7 +26,7 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
     const float Mid = W*.5f, Edge = FMath::RoundToFloat(22*S), Base = H - Edge;
     const FLinearColor Black(.009f,.013f,.013f,.96f);
     const auto White = FLinearColor::FromSRGBColor(FColor(245,233,200));
-    const auto Amber = FLinearColor::FromSRGBColor(FColor(248,188,100));
+    const auto BrassTone = FLinearColor::FromSRGBColor(FColor(248,188,100));
     const auto Mint = FLinearColor::FromSRGBColor(FColor(145,223,181));
     const auto Heat = FLinearColor::FromSRGBColor(FColor(255,131,84));
     const auto Caption = [&](const FString& Text, float Left, float Top, float Width, FLinearColor Tone)
@@ -56,11 +60,11 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
 
     const double Clock = State.GetServerWorldTimeSeconds();
     const double Until = Box.Strike - Clock;
-    const auto Vent = Effect(Box.Vent);
-    const bool bHot = Vent == Effect::Released && Until > -VentSeconds;
-    if (Vent == Effect::Warning || bHot)
+    const auto Vent = Surge(Box.Vent);
+    const bool bHot = Vent == Surge::Released && Until > -VentSeconds;
+    if (Vent == Surge::Warning || bHot)
     {
-        const auto Shade = bReady ? Mint : bHot ? Heat : Amber;
+        const auto Shade = bReady ? Mint : bHot ? Heat : BrassTone;
         const double Progress = FMath::Clamp(bHot ? -Until / VentSeconds : 1. - Until / Whistle,0.,1.);
         const auto Map = [&](double X, double Y, FVector2D& Point)
         {
@@ -99,16 +103,16 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
         DrawRect(Black,Left,Edge+34*S,336*S,6*S);
         DrawRect(Shade,Left,Edge+34*S,float(336*S*(1.-Progress)),6*S);
     }
-    else if (Vent != Effect::None && Until > -3.2)
+    else if (Vent != Surge::None && Until > -3.2)
     {
-        const TCHAR* Outcome = Vent == Effect::Protected ? TEXT("FILTER SPENT   /   CORE SAFE") :
-            Vent == Effect::Released ? TEXT("STEAM CLEAR") : TEXT("CLEAR OF THE SURGE");
+        const TCHAR* Outcome = Vent == Surge::Protected ? TEXT("FILTER SPENT   /   CORE SAFE") :
+            Vent == Surge::Released ? TEXT("STEAM CLEAR") : TEXT("CLEAR OF THE SURGE");
         Caption(Outcome,Mid-158*S,Edge,316*S,Mint);
     }
-    else if (bCarrying && Vent == Effect::None)
+    else if (bCarrying && Vent == Surge::None)
     {
         Caption(bReady ? TEXT("FILTER STOPS ONE SURGE") : TEXT("STEAM AHEAD   /   SKIRT THE LANE"),
-                Mid-178*S,Edge,356*S,bReady ? Mint : Amber);
+                Mid-178*S,Edge,356*S,bReady ? Mint : BrassTone);
     }
 
     FString Action;
@@ -133,10 +137,10 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
                 DrawTexture(Yard.Picture(TEXT("filter")),X-22*S,Y-46*S,44*S,44*S,0,0,1,1);
             }
             const auto Name = FString::Printf(TEXT("%s  %.1f M"),bCarrying ? TEXT("DEPOT") : TEXT("CORE"),Range/100.);
-            Caption(Name,X-78*S,Y,156*S,bHot ? Heat : Amber);
+            Caption(Name,X-78*S,Y,156*S,bHot ? Heat : BrassTone);
             const float Dir = Spot.Y < Y ? -1.f : 1.f;
             const float Tip = Dir > 0 ? Y+44*S : Y-(bOnGround ? 57.f : 10.f)*S;
-            for (float Sign : {-1.f,1.f}) DrawLine(X,Tip,X+Sign*8*S,Tip-Dir*7*S,Amber,3*S);
+            for (float Sign : {-1.f,1.f}) DrawLine(X,Tip,X+Sign*8*S,Tip-Dir*7*S,BrassTone,3*S);
         }
         if (bCarrying) Action = bClose ? TEXT("B  BANK CORE     Q  DROP") : TEXT("S  TO DEPOT     Q  DROP");
         else if (bHot) Action = TEXT("WAIT FOR STEAM");

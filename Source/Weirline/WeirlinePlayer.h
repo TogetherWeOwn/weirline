@@ -176,6 +176,18 @@ private:
         Turn, Slip, Screened, Hidden, Flank, Rejoin, Still, Running, Arrival, Delivery,
         WaitForLift, DrawFire, Cover, FollowUp, CatchUp, AtPump
     };
+    enum class EHomeDrive : uint8
+    {
+        Collect, Lift, SetDown, Reclaim, HeadOut, Skirt, Approach, Cross,
+        Hot, Retry, Recover, Walk, Rejoin, Bank, Refit, Wear, Remove, Finish
+    };
+    void ExerciseReturn();
+    EHomeDrive HomeDrive = EHomeDrive::Collect;
+    int32 HaulTest = 0;
+    int64 SeenDepot = 0;
+    int32 SeenVent = -1;
+    bool bFittedFilter = false;
+    bool bHauling = false;
     void ExerciseWard();
     int32 PageTest = 0;
     int32 PageIndex = -1;

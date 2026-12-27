@@ -233,10 +233,10 @@ bool UWeirlineAcoustics::SaveTake(const FString& Folder) const
     {
         return false;
     }
+    const uint32 Cues = Feed->HeardRoom.exchange(0);
     Feed->NewTake.store(true);
     UE_LOG(LogTemp, Display, TEXT("WL take frames=%d rate=%d"), Count / 2, Feed->Rate.load());
-    if (Feed->HeardRoom.load())
-        UE_LOG(LogTemp, Display, TEXT("WL room mix=%u muted=1"), Feed->HeardRoom.load());
+    if (Cues) UE_LOG(LogTemp, Display, TEXT("WL room mix=%u muted=1"), Cues);
     if (!Feed->Station.front().empty())
         UE_LOG(LogTemp, Display, TEXT("WL gestures mask=%u muted=1"), (Feed->Heard.load() >> 20) & 63u);
     return true;
