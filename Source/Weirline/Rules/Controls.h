@@ -28,6 +28,27 @@ constexpr int LayerCount = int(Layer::Count);
 constexpr int DeadMin = 5;
 constexpr int DeadMax = 40;
 
+using ActionPage = std::array<Command,Slots>;
+using ActionPages = std::array<ActionPage,LayerCount>;
+
+constexpr bool Reachable(const ActionPages& Pages)
+{
+    std::array<bool,int(Command::Idle)> Assigned{};
+    for (const auto& Row : Pages)
+    {
+        if (Row[int(Button::Menu)]!=Command::Options) return false;
+        std::array<bool,int(Command::Idle)> Seen{};
+        for (const auto What : Row)
+        {
+            if (What==Command::Idle) continue;
+            if (What>Command::Idle || Seen[int(What)]) return false;
+            Seen[int(What)]=Assigned[int(What)]=true;
+        }
+    }
+    for (const bool Bound : Assigned) if (!Bound) return false;
+    return true;
+}
+
 struct Stick
 {
     double X = 0;

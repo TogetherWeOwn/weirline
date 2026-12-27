@@ -30,6 +30,26 @@ int main()
     constexpr auto Clinic = Layer::Clinic;
     constexpr auto Rescue = Layer::Rescue;
     constexpr auto Lost = Layer::Lost;
+    ActionPages Pages;
+    for (int I=0; I<LayerCount; ++I)
+        for (int J=0; J<Slots; ++J)
+            Pages[I][J]=Default.Read(Layer(I),Button(J));
+    assert(Reachable(Pages));
+    auto Trial=Pages;
+    Trial[int(Field)][int(Button::Left)]=Idle;
+    assert(!Reachable(Trial));
+    Trial=Pages;
+    Trial[int(Clinic)][int(Button::RightTrigger)]=First;
+    assert(!Reachable(Trial));
+    Trial=Pages;
+    Trial[int(Rescue)][int(Button::Menu)]=Idle;
+    assert(!Reachable(Trial));
+    Trial=Pages;
+    Trial[int(Lost)][int(Button::RightShoulder)]=Command{255};
+    assert(!Reachable(Trial));
+    Trial=Pages;
+    std::swap(Trial[int(Field)][int(Button::RightShoulder)],Trial[int(Field)][int(Button::Left)]);
+    assert(Reachable(Trial));
     assert(Default.Read(Field,Button::RightTrigger)==Fire);
     assert(Default.Read(Clinic,Button::RightTrigger)==Idle);
     assert(Default.Read(Field,Button::West)==Reload);
