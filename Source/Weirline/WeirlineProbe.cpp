@@ -1,6 +1,7 @@
 #include "WeirlinePlayer.h"
 
 #if !UE_BUILD_SHIPPING
+#include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
 #include "InputKeyEventArgs.h"
@@ -202,6 +203,28 @@ void AWeirlineController::ExerciseKey(const FKey& Button, bool bDown)
                                                  bDown ? 1.f : 0.f));
 }
 
+static void ProbeLanes(const AWeirlineRunner& Runner)
+{
+    const auto* Capsule = Runner.GetCapsuleComponent();
+    const double Z = Capsule->GetScaledCapsuleHalfHeight() + 2.;
+    const auto CheckLane = [&](const TCHAR* Name, FVector From, FVector To)
+    {
+        FHitResult Hit;
+        const FCollisionQueryParams Query(SCENE_QUERY_STAT(WeirlineWalk), false, &Runner);
+        const bool bBlocked = Runner.GetWorld()->SweepSingleByChannel(Hit, From, To,
+            FQuat::Identity, Capsule->GetCollisionObjectType(), Capsule->GetCollisionShape(), Query);
+        UE_LOG(LogTemp, Display, TEXT("WL lane name=%s hit=%s cm=%.1f"),
+            Name, bBlocked ? *GetNameSafe(Hit.GetComponent()) : TEXT("clear"), Hit.Distance);
+    };
+    CheckLane(TEXT("west"), {-155, 385, Z}, {-155, 531, Z});
+    CheckLane(TEXT("turn"), {-155, 531, Z}, {-47, 531, Z});
+    CheckLane(TEXT("across"), {-47, 531, Z}, {-47, 676, Z});
+    CheckLane(TEXT("shed"), {-945, 89, Z}, {-1079, 343, Z});
+    CheckLane(TEXT("tank"), {-155, 450, Z}, {-155, 683, Z});
+    CheckLane(TEXT("sacks"), {-899, 62, Z}, {-1146, 302, Z});
+    CheckLane(TEXT("relay"), {-120, 375, Z}, {170, 375, Z});
+}
+
 void AWeirlineController::ExerciseBarrels()
 {
     auto* Runner = Cast<AWeirlineRunner>(GetPawn());
@@ -265,6 +288,7 @@ void AWeirlineController::ExerciseBarrels()
     if (RequestedFrame != SocketStep)
     {
         RequestedFrame = SocketStep;
+        if (SocketStep == 0) ProbeLanes(*Runner);
         const auto File = ProofFolder / FString::Printf(TEXT("before-%02d.png"), SocketStep);
         FScreenshotRequest::RequestScreenshot(File,false,false);
         return;
