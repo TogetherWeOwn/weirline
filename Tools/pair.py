@@ -17,6 +17,8 @@ from history import ORDER, RELEASE, STATE, host_events
 
 VIEW = re.compile(r"WL view self=(-?\d+) rev=(\d+) phase=(\d+) player=(-?\d+) x=(-?\d+) y=(-?\d+)")
 FATAL = re.compile(r"Fatal error:|Assertion failed:|Ensure condition failed|LowLevelFatalError")
+SIMULATION = {"PktLag": 65, "PktLoss": 2}
+SETTING = re.compile(r"\b(PktLag|PktLoss) set to (\d+)\b")
 
 
 def require(ok, why):
@@ -24,9 +26,16 @@ def require(ok, why):
         raise RuntimeError(why)
 
 
-def verify(lines: dict[str, list[str]]) -> dict:
+def verify(lines: dict[str, list[str]], impaired=False) -> dict:
     def parse(role, pattern):
         return [match.groups() for row in lines[role] if (match := pattern.search(row))]
+
+    for name in ("host", "left", "right", "late"):
+        reported = {(key, int(value)) for key, value in parse(name, SETTING)}
+        if impaired:
+            require(reported == set(SIMULATION.items()), f"{name} did not confirm the requested delay and loss")
+        else:
+            require(not any(value for _, value in reported), f"Unexpected network simulation for {name}")
 
     states = parse("host", STATE)
     steps = [(int(r), int(stage), reason) for r, stage, _, _, _, reason in states]
@@ -64,10 +73,11 @@ def verify(lines: dict[str, list[str]]) -> dict:
     require(sum("WL reply result=1" in row for row in lines[survivor]) == 2,
             "Both stale requests must be rejected on the surviving client")
     return {"winner": owners[first], "delivered_by": survivor,
-            "history": steps, "late_revision": 4, "stale_rejections": 2}
+            "history": steps, "late_revision": 4, "stale_rejections": 2,
+            "simulation_requested": SIMULATION if impaired else {}}
 
 
-def exercise(ue: Path, env: dict[str, str], port: int):
+def exercise(ue: Path, env: dict[str, str], port: int, impaired: bool):
     build = build_info.verified(ROOT, ue, REVISION)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("127.0.0.1", port))
@@ -86,7 +96,7 @@ def exercise(ue: Path, env: dict[str, str], port: int):
             for data in stream:
                 file.write(data)
                 row = data.decode("utf-8", errors="replace").strip()
-                if "WL " in row or "listening on port" in row or FATAL.search(row):
+                if "WL " in row or "listening on port" in row or FATAL.search(row) or SETTING.search(row):
                     events.put((name, row))
         events.put((name, None))
 
@@ -94,6 +104,8 @@ def exercise(ue: Path, env: dict[str, str], port: int):
         command = start_editor(ue, "host" if name == "host" else "join", port, False,
                                folder / (name + ".log"), role)
         command += ["-stdout", "-FullStdOutLogOutput", "-ExecCmds=t.MaxFPS 30"]
+        if impaired:
+            command.extend(f"-{k}={v}" for k, v in SIMULATION.items())
         process = sp.Popen(command, cwd=ROOT, env=env, stdin=sp.DEVNULL,
                            stdout=sp.PIPE, stderr=sp.STDOUT, creationflags=sp.BELOW_NORMAL_PRIORITY_CLASS)
         children[name] = process
@@ -142,7 +154,7 @@ def exercise(ue: Path, env: dict[str, str], port: int):
               len([row for row in captured["host"] if "WL order " in row]) >= 5)
         launch("late", "watch")
         until("late connection", lambda: has("late", " rev=4 "))
-        proof = verify(captured)
+        proof = verify(captured, impaired)
         trace = folder / "history.txt"
         trace.write_text("\n".join(host_events(captured["host"])) + "\n", encoding="utf-8")
         proof.update(seconds=round(time.monotonic() - started, 2),

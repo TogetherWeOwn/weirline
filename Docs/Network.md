@@ -20,6 +20,12 @@ Run `python -B Tools/dev.py pair` after an editor build. The tool reserves no pu
 
 Read `Saved/Proof/pair-*/pass.json` from the run just completed, the exit code and the host and client logs together. The test stops on missing observations, contradictory identities, an extra delivery or a timeout. The fixtures in `Tests/test_pair.py` check that the verifier rejects broken evidence. They cannot prove an engine run.
 
+## Delay and packet loss
+
+Run `python -B Tools/dev.py pair --impaired` separately. It requests a 65 ms outgoing delay and a 2 percent outgoing loss probability in each process. The host, both original clients and the late arrival must each log both settings. A command line alone proves nothing. Record the results of both runs, including any failures. The same outcomes must hold with either winner.
+
+These values are a test case. They are not measurements of round-trip time or how many packets were actually lost. Use a packet trace to answer those questions. A successful simulated run cannot establish internet performance.
+
 ## Reproduce a decision
 
 The host records the actor, observed revision, action, server position and outcome for each order that reaches the rules. A carrier release records the leaving actor and last known position. Each change emits a snapshot. The pair check writes these events to `history.txt`, stops the engine processes and feeds only the inputs into a clean instance of the same C++ rules. It requires the outcomes, transitions, reasons and positions to match in order. A failure produces no pass record.
@@ -36,5 +42,5 @@ A replay compares the recorded decisions. It cannot prove the origin of the file
 
 - Add loss, rescue and recovery as explicit server transitions. Moving a player or a container must preserve the applicable ownership and access rules.
 - Give persistent items durable IDs and represent transfers with a unique request ID. A transfer across servers needs durable, atomic recording and a recovery test before it can move anything valuable.
-- Treat authentication, session discovery, authorization across regions, latency tests and saved progression as separate milestones. Local IP transport cannot prove any of them.
+- Treat authentication, session discovery, authorization across regions, measured latency on real networks and saved progression as separate milestones. Local IP transport cannot prove any of them.
 - Keep accounts, secrets and deployment settings out of clients. Keep the game server authoritative even if matchmaking or persistence later uses another service.

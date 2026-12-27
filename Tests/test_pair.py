@@ -40,6 +40,29 @@ class TraceReader(unittest.TestCase):
         proof = verify(capture())
         self.assertEqual((proof["winner"], proof["delivered_by"]), ("right", "left"))
 
+    def test_delay_and_loss_must_be_confirmed_by_every_process(self):
+        def impaired():
+            lines = capture()
+            for rows in lines.values():
+                rows[:0] = ["LogNet: PktLag set to 65", "LogNet: PktLoss set to 2"]
+            return lines
+
+        self.assertEqual(verify(impaired(), True)["simulation_requested"], {"PktLag": 65, "PktLoss": 2})
+        with self.assertRaises(RuntimeError):
+            verify(impaired())
+        with self.assertRaises(RuntimeError):
+            verify(capture(), True)
+        for role in capture():
+            with self.subTest(role=role):
+                lines = impaired()
+                lines[role][1] = "Command line: -PktLag=65 -PktLoss=2"
+                with self.assertRaises(RuntimeError):
+                    verify(lines, True)
+                lines = impaired()
+                lines[role].append("LogNet: PktLag set to 0")
+                with self.assertRaises(RuntimeError):
+                    verify(lines, True)
+
     def test_reject_partial_or_contradictory_evidence(self):
         for role, index, before, after in (
             ("host", 10, "result=1", "result=0"),

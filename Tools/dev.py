@@ -160,6 +160,7 @@ def main():
     parser.add_argument("--target", choices=TARGETS, default="editor")
     parser.add_argument("--jobs", type=int, default=3, choices=range(1, 25))
     parser.add_argument("--port", type=int, default=17777)
+    parser.add_argument("--impaired", action="store_true", help="pair test with simulated delay and loss")
     parser.add_argument("--control", action="store_true", help="disable the carrying sprint penalty")
     parser.add_argument("--frames", choices=["standard", "narrow"], help="capture the solo test off screen")
     args = parser.parse_args()
@@ -167,6 +168,8 @@ def main():
         parser.error("Use a Windows engine checkout, or run Tools/check.py for the portable checks.")
     if not 1024 <= args.port <= 65535:
         parser.error("Choose a port from 1024 through 65535.")
+    if args.impaired and args.command != "pair":
+        parser.error("--impaired is only available for the pair test.")
     if args.control and args.command not in ("solo", "host", "walk"):
         parser.error("Use --control on the host or in solo play.")
     if args.frames and args.command != "walk":
@@ -202,7 +205,7 @@ def main():
         exercise(ue, env, args.control, args.frames)
     elif args.command == "pair":
         from pair import exercise
-        exercise(ue, env, args.port)
+        exercise(ue, env, args.port, args.impaired)
     else:
         sp.run(start_editor(ue, args.command, args.port, args.control), cwd=ROOT, env=env, check=True)
 
