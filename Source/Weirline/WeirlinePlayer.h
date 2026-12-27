@@ -1,0 +1,87 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
+#include "WeirlinePlayer.generated.h"
+
+class UCameraComponent;
+class UStaticMeshComponent;
+
+UCLASS()
+class AWeirlineRunner : public ACharacter
+{
+    GENERATED_BODY()
+
+public:
+    AWeirlineRunner();
+    virtual void Tick(float DeltaSeconds) override;
+    virtual void BeginPlay() override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+    void SetSprint(bool bActive);
+    void Zoom(float Amount);
+    void SetLookOffset(FVector Offset);
+
+private:
+    UPROPERTY()
+    TObjectPtr<UCameraComponent> Camera;
+
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> Pack;
+
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> Coat;
+
+    UPROPERTY(Replicated)
+    bool bSprinting = false;
+
+    float Height = 1150.f;
+    FVector LookOffset = FVector::ZeroVector;
+};
+
+UCLASS()
+class AWeirlineController : public APlayerController
+{
+    GENERATED_BODY()
+
+public:
+    AWeirlineController();
+    virtual void OnUnPossess() override;
+    virtual void PlayerTick(float DeltaSeconds) override;
+    virtual void SetupInputComponent() override;
+    virtual void BeginPlay() override;
+    FString Response() const;
+
+private:
+    void Use();
+    void Drop();
+    void ZoomIn();
+    void ZoomOut();
+    void StartSprint();
+    void StopSprint();
+
+    UFUNCTION(Server, Reliable)
+    void ServerOrder(uint8 Intent, int64 Seen);
+
+    UFUNCTION(Server, Reliable)
+    void ServerSprint(bool bActive);
+
+    UFUNCTION(Client, Reliable)
+    void ClientResponse(uint8 Outcome);
+
+    double NextOrder = 0;
+    double MessageUntil = 0;
+    FString Message;
+
+#if !UE_BUILD_SHIPPING
+    void ExerciseNetwork();
+    bool bProbe = false;
+    bool bContender = false;
+    bool bSentTake = false;
+    bool bSentRecovery = false;
+    bool bSentInstall = false;
+    bool bFinished = false;
+    int64 LastView = -1;
+    double SinceChange = 0;
+#endif
+};

@@ -1,0 +1,80 @@
+"""Run the fast, offline part of the project contract on a clean checkout."""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+RULES = ROOT / "Source" / "Weirline" / "Rules"
+
+
+def msvc_environment() -> dict[str, str]:
+    base = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+    locator = Path(base) / "Microsoft Visual Studio/Installer/vswhere.exe"
+    if not locator.is_file():
+        raise SystemExit("Install Visual Studio C++ Build Tools, then run this check again.")
+    entries = subprocess.check_output(
+        [locator, "-products", "*", "-property", "installationPath", "-utf8"],
+        encoding="utf-8",
+    ).splitlines()
+    for entry in entries:
+        home = Path(entry)
+        setup = home / "Common7/Tools/VsDevCmd.bat"
+        compilers = list((home / "VC/Tools/MSVC").glob("*/bin/Hostx64/x64/cl.exe"))
+        if not setup.is_file() or not compilers:
+            continue
+        prefer = " -vcvars_ver=14.50" if any(p.parents[3].name.startswith("14.50.") for p in compilers) else ""
+        cmd = f'call "{setup}" -no_logo -host_arch=x64 -arch=x64{prefer} >nul && set'
+        with tempfile.TemporaryDirectory() as work:
+            script = Path(work) / "environment.cmd"
+            script.write_text("@echo off\n" + cmd + "\n", encoding="mbcs")
+            output = subprocess.check_output(["cmd.exe", "/d", "/u", "/c", script], cwd=work)
+        env = {}
+        for line in output.decode("utf-16le").splitlines():
+            key, eq, value = line.partition("=")
+            if eq and key:
+                env[key.upper()] = value
+        if shutil.which("cl.exe", path=env.get("PATH", "")):
+            return env
+    raise SystemExit("No x64 MSVC toolchain found.")
+
+
+def rules(sanitize: bool) -> None:
+    sources = [ROOT / "Tests/RunTests.cpp", RULES / "Run.cpp"]
+    with tempfile.TemporaryDirectory(prefix="weirline-") as work:
+        env = os.environ.copy()
+        exe = Path(work) / "rules.exe"
+        if os.name == "nt":
+            if sanitize:
+                raise SystemExit("Use GCC or Clang on Linux for --sanitize.")
+            env = msvc_environment()
+            cl = shutil.which("cl.exe", path=env["PATH"])
+            args = [cl, "/nologo", "/W4", "/WX", "/permissive-", "/EHsc", "/std:c++20",
+                    "/utf-8", "/I" + str(RULES), *sources, "/Fe:" + str(exe)]
+        else:
+            cxx = os.environ.get("CXX", "c++")
+            args = [cxx, "-std=c++20", "-Wall", "-Wextra", "-Werror", "-Wpedantic",
+                    "-I", RULES, *sources, "-o", exe]
+            if sanitize:
+                args.extend(["-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
+                             "-fno-sanitize-recover=all"])
+        subprocess.run(args, cwd=work, env=env, check=True)
+        subprocess.run([exe], cwd=work, env=env, check=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sanitize", action="store_true", help="enable address and UB checks")
+    opts = parser.parse_args()
+    rules(opts.sanitize)
+    subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "Tests",
+                    "-p", "test_*.py", "-v"], cwd=ROOT, check=True)
+
+
+if __name__ == "__main__":
+    main()
