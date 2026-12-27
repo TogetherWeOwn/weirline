@@ -30,9 +30,11 @@ void AWeirlineController::BeginPlay()
         bWest = RoleName == TEXT("west");
         bRush = RoleName == TEXT("rush");
         bTogether = RoleName == TEXT("advance");
-        bTrialCheck = RoleName == TEXT("direct") || bWest || bTogether || bRush;
-        bWatchChanges = bTrialCheck || RoleName == TEXT("witness");
-        bWalkingTest = (RoleName == TEXT("walk") && GetNetMode() == NM_Standalone) || bTrialCheck;
+        bEscort = RoleName == TEXT("escort");
+        bPorter = RoleName == TEXT("porter");
+        bTrialCheck = RoleName == TEXT("direct") || bWest || bTogether || bRush || bEscort;
+        bWatchChanges = bTrialCheck || bPorter || RoleName == TEXT("witness");
+        bWalkingTest = (RoleName == TEXT("walk") && GetNetMode() == NM_Standalone) || bTrialCheck || bPorter;
         FString Folder;
         FGuid RunId;
         if (bWalkingTest && FParse::Value(FCommandLine::Get(), TEXT("WLFrames="), Folder) &&

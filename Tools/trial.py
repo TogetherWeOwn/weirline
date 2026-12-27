@@ -194,13 +194,20 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
     print("Crossing proof:", folder, flush=True)
     size = walk.SIZES[frames]
     log = folder / "pilot.log"
-    if route == "advance":
+    if route in ("advance", "escort"):
         with crew(ue, env, port, folder, impaired, sluice=True) as game:
-            game.launch("mate", "witness")
-            game.until("observer arrival", lambda: game.has("mate", " rev=0 "))
-            game.launch("pilot", "advance", size)
-            game.until("delivered and recorded", lambda: game.has("pilot", "WL crossing complete path=advance")
-                       and game.has("mate", " rev=4 "))
+            if route == "advance":
+                game.launch("mate", "witness")
+                game.until("observer arrival", lambda: game.has("mate", " rev=0 "))
+                game.launch("pilot", "advance", size)
+                game.until("delivered and recorded", lambda: game.has("pilot", "WL crossing complete path=advance")
+                           and game.has("mate", " rev=4 "))
+            else:
+                game.launch("pilot", "escort", size)
+                game.until("first courier ready", lambda: game.has("pilot", "WL plate name=arrival "))
+                game.launch("mate", "porter")
+                game.until("two active couriers", lambda: game.has("pilot", "WL crossing complete path=escort")
+                           and game.has("mate", "WL porter complete "))
             game.finish("pilot")
             lines = game.captured
     else:
@@ -216,6 +223,9 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
     if route == "rush":
         from pace import verify_rush
         proof = verify_rush(pilot, size, pace)
+    elif route == "escort":
+        from escort import verify_escort
+        proof = verify_escort(lines, size, impaired)
     else:
         proof = verify(lines, route, size, impaired)
     workshop.confirm(ROOT, candidate, pilot)

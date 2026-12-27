@@ -40,6 +40,7 @@ void AWeirlineController::ExerciseProbe()
                    LocalId, LastResolve, LastThreat);
         }
         if (bTrialCheck) ExerciseCrossing();
+        if (bPorter) ExercisePorter();
         return;
     }
     if (bWalkingTest)

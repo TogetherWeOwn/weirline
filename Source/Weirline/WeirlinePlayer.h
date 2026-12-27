@@ -123,13 +123,17 @@ private:
     {
         Pad, Lift, Busy, Direct, InView, WaitForReturn, Recover,
         Blocked, First, Second, Shelf, Wide, Empty, Change, Fetch, Carry,
-        Turn, Slip, Screened, Hidden, Flank, Rejoin, Still, Running, Arrival, Delivery
+        Turn, Slip, Screened, Hidden, Flank, Rejoin, Still, Running, Arrival, Delivery,
+        WaitForLift, DrawFire, Cover, FollowUp, CatchUp, AtPump
     };
     void ExerciseCrossing();
+    void ExercisePorter();
     void ExerciseKey(const FKey& Button, bool bDown);
     bool bTrialCheck = false;
     bool bWest = false;
     bool bRush = false;
+    bool bEscort = false;
+    bool bPorter = false;
     bool bTogether = false;
     bool bWatchChanges = false;
     int32 LastResolve = -2;

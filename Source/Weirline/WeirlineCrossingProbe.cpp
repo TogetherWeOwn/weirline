@@ -11,6 +11,52 @@
 #include "WeirlineMatch.h"
 #include "WeirlineYard.h"
 
+void AWeirlineController::ExercisePorter()
+{
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    auto* Runner = GetPawn();
+    if (!State || !Runner || !State->Watch().Enabled() || bFinished) return;
+    const auto& V = State->Read();
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (TappedKey.IsValid())
+    {
+        ExerciseKey(TappedKey, false);
+        TappedKey = FKey();
+    }
+    if (State->PlayerArray.Num()<2) return;
+    if (TestStart < 0) TestStart = Now;
+    if (V.Revision==0 && !bSentTake && Now-TestStart>1.3)
+    {
+        bSentTake = true;
+        TappedKey = EKeys::E;
+        ExerciseKey(TappedKey,true);
+    }
+    if (V.Phase==EMotorPhase::Fitted)
+    {
+        bFinished = true;
+        UE_LOG(LogTemp, Display, TEXT("WL porter complete rounds=%d"), Ammo);
+        return;
+    }
+    if (!V.HeldBy(PlayerState->GetPlayerId())) return;
+    if (!bStartedWalk && State->Watch().Resolve==1)
+    {
+        UE_LOG(LogTemp, Display, TEXT("WL porter moving remaining=%d"), State->Watch().Resolve);
+        bStartedWalk = true;
+        ExerciseKey(EKeys::W,true);
+    }
+    if (bStartedWalk && Halted < 0 && Runner->GetActorLocation().X >= 835.)
+    {
+        ExerciseKey(EKeys::W,false);
+        Halted = Now;
+    }
+    if (Halted >= 0 && Now-Halted>.44 && !bSentInstall)
+    {
+        bSentInstall = true;
+        TappedKey = EKeys::E;
+        ExerciseKey(TappedKey,true);
+    }
+}
+
 void AWeirlineController::ExerciseCrossing()
 {
     using namespace Weirline::Crossing;
@@ -29,7 +75,11 @@ void AWeirlineController::ExerciseCrossing()
         bFinished = true;
         UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
     };
-    if (TestStart < 0) TestStart = Now;
+    if (TestStart < 0 || (Drive==EDrive::WaitForLift && V.Revision==0))
+    {
+        TestStart = Now;
+        StepStart = Now;
+    }
     if (Now - TestStart > 36. || (StepStart >= 0 && Age > 9.))
     {
         UE_LOG(LogTemp, Error, TEXT("WL trial stalled step=%d x=%d y=%d rev=%lld remain=%d ammo=%d"),
@@ -87,10 +137,66 @@ void AWeirlineController::ExerciseCrossing()
     switch (Drive)
     {
     case EDrive::Pad:
+        if (bEscort)
+        {
+            if (Now-TestStart < .55) return;
+            Photo(TEXT("arrival"));
+            Step(EDrive::WaitForLift);
+            break;
+        }
         if (Now-TestStart < 2.5 || (bTogether && State->PlayerArray.Num()<2)) return;
         Photo(TEXT("arrival"));
         Tap(EKeys::E);
         Step(EDrive::Lift);
+        break;
+    case EDrive::WaitForLift:
+        if (V.Revision!=1 || V.Phase!=EMotorPhase::Held || V.HeldBy(LocalId) || Now-SinceChange<.5) return;
+        Photo(TEXT("porter"));
+        ExerciseKey(EKeys::W,true);
+        Step(EDrive::DrawFire);
+        break;
+    case EDrive::DrawFire:
+        if (Here.X < -556.) return;
+        ExerciseKey(EKeys::W,false);
+        Step(EDrive::Cover);
+        break;
+    case EDrive::Cover:
+        Align(Lookout.X,Lookout.Y);
+        if (Guard.Traveler==LocalId && RequestedFrame<1)
+        {
+            Photo(TEXT("decoy"));
+            RequestedFrame=1;
+        }
+        if (Guard.Traveler==LocalId && Age>.2) Click(Lookout.X,Lookout.Y,EDrive::FollowUp);
+        break;
+    case EDrive::FollowUp:
+        Align(Lookout.X,Lookout.Y);
+        if (Guard.Resolve==1 && RequestedFrame<2)
+        {
+            Photo(TEXT("pause"));
+            RequestedFrame=2;
+        }
+        if (Guard.Resolve==1 && Age>.60) Click(Lookout.X,Lookout.Y,EDrive::CatchUp);
+        break;
+    case EDrive::CatchUp:
+        if (Guard.Resolve!=0) return;
+        if (Age>.35 && !bStartedWalk)
+        {
+            Photo(TEXT("clear"));
+            bStartedWalk = true;
+            ExerciseKey(EKeys::W,true);
+        }
+        if (Here.X<580.) return;
+        ExerciseKey(EKeys::W,false);
+        Step(EDrive::AtPump);
+        break;
+    case EDrive::AtPump:
+        if (Age>.5 && RequestedFrame<3)
+        {
+            Photo(TEXT("together"));
+            RequestedFrame=3;
+        }
+        if (V.Phase==EMotorPhase::Fitted) Step(EDrive::Delivery);
         break;
     case EDrive::Lift:
         if (!V.HeldBy(LocalId) || Age<=.52) return;
@@ -309,7 +415,8 @@ void AWeirlineController::ExerciseCrossing()
                 UE_LOG(LogTemp, Error, TEXT("WL trial sound missing"));
         }
         UE_LOG(LogTemp, Display, TEXT("WL crossing complete path=%s"),
-            bWest ? TEXT("west") : bTogether ? TEXT("advance") : bRush ? TEXT("rush") : TEXT("direct"));
+            bWest ? TEXT("west") : bTogether ? TEXT("advance") : bRush ? TEXT("rush") :
+            bEscort ? TEXT("escort") : TEXT("direct"));
         Quit();
         break;
     }

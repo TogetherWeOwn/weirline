@@ -142,7 +142,7 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
                 "-NoLogTimes", "-NoPause", "-NoLogWindow", "-NoAssetRegistryCache",
                 "-nosaveddircleanup", "-NoAnalytics"]
         if frames:
-            if not log or not (probe == "walk" or (sluice and probe in ("direct", "west", "advance", "rush"))):
+            if not log or not (probe == "walk" or (sluice and probe in ("direct", "west", "advance", "rush", "escort"))):
                 raise ValueError("Frames require a supported probe and its own proof folder")
             cmd += ["-RenderOffScreen", "-windowed", f"-ResX={frames[0]}", f"-ResY={frames[1]}",
                     "-WLFrames=" + log.parent.name]
@@ -167,7 +167,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["doctor", "sync", "generate", "build",
                                             "edit", "solo", "host", "join", "pair", "walk", "crossing"])
-    parser.add_argument("--approach", choices=["direct", "west", "advance", "rush"], help="route for the crossing test")
+    parser.add_argument("--approach", choices=["direct", "west", "advance", "rush", "escort"], help="route for the crossing test")
     parser.add_argument("--pace", choices=["full", "short"], help="compare sprint duration under load at equal speeds")
     parser.add_argument("--sluice", action="store_true", help="enable the optional lookout trial")
     parser.add_argument("--target", choices=TARGETS, default="editor")
@@ -193,8 +193,8 @@ def main():
         parser.error("Choose --pace full or --pace short for the sprint drive.")
     if args.pace and (args.control or (args.command not in ("solo", "host") and args.approach != "rush")):
         parser.error("Use --pace with solo, host or crossing --approach rush. Leave --control off.")
-    if args.impaired and args.command != "pair" and args.approach != "advance":
-        parser.error("Use --impaired with pair or crossing --approach advance.")
+    if args.impaired and args.command != "pair" and args.approach not in ("advance", "escort"):
+        parser.error("Use --impaired with pair or crossing --approach advance or escort.")
     if args.reverse and args.command != "pair":
         parser.error("--reverse is only available for the pair test.")
     if args.crew and args.command != "pair":

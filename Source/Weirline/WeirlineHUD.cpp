@@ -81,6 +81,21 @@ void AWeirlineHUD::DrawHUD()
     const bool bChanging = bActive && Controller->LoadingUntil() > Clock;
     const bool bReady = !bStunned && !bChanging;
 
+    for (const auto& Ally : State->PlayerArray)
+    {
+        if (!Ally || Ally == Controller->PlayerState || !Ally->GetPawn()) continue;
+        FVector2D Spot;
+        if (!Controller->ProjectWorldLocationToScreen(Ally->GetPawn()->GetActorLocation(), Spot)) continue;
+        const float X = float(Spot.X);
+        const float Y = float(Spot.Y) + 52*S;
+        if (X < 50*S || X > W-50*S || Y < 116*S || Y > H-148*S) continue;
+        const bool bOnDuty = V.HeldBy(Ally->GetPlayerId());
+        const auto Tone = bOnDuty ? Ochre : Sea;
+        DrawRect(Ink,X-42*S,Y,84*S,19*S);
+        DrawRect(Tone,X-6*S,Y-3*S,12*S,3*S);
+        Letter(bOnDuty ? TEXT("CARRIER") : TEXT("MATE"), X, Y+4*S, 1.37f, Tone, true);
+    }
+
     FString Objective = TEXT("LIFT THE MOTOR");
     if (V.Revision < 0)
     {

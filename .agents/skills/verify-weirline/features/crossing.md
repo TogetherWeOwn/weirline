@@ -47,3 +47,14 @@ python -B Tools/dev.py crossing --approach rush --pace short
 Look for one delivery in each receipt, normal walking and top running speeds, and an earlier return to walking for a loaded courier in the short test. Check the warning, reserved energy, walking recovery and arrival pictures. A fresh run must begin fully rested. Compare each connection's observations separately in a manual network test.
 
 Record the route, pauses, set-downs, close calls and spontaneous retries in a human test. Ask what changed the player's decision. Remove the penalty if everyone simply waits. The drive can measure the time cost and surface synchronization errors. It cannot answer whether someone wants another run.
+
+## Bring an escort
+
+The companion can carry the motor while the other courier draws attention and interrupts a shot. The exercise only uses a loopback host. Each client owns a different runner. A small marker distinguishes the partner and changes when they lift the motor.
+
+```powershell
+python -B Tools/dev.py crossing --approach escort
+python -B Tools/dev.py crossing --approach escort --frames narrow --impaired
+```
+
+The first window renders off screen. The second player uses the movement and use keys in a headless client. Confirm both players received each cargo revision. The escort has three rounds after the two shots. The carrier moves after the first hit and has five rounds at delivery. No handoff or drop occurs. Check for the partner under the carrier label and for a restored station on the final frame. Preserve the logs if the two views differ.
