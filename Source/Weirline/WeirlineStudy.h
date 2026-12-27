@@ -89,6 +89,7 @@ private:
     int32 ProofStep = 0;
     int32 MenuStep = 0;
     bool bRetried = false;
+    bool bCapturedRetry = false;
     double ProofAt = 0;
     void Drive(double Now);
 #endif

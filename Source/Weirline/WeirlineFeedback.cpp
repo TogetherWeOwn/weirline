@@ -507,13 +507,45 @@ void FWeirlineStudy::Drive(double Now)
     {
         if (Player->GetWorld()->GetGameViewport() && FApp::CanEverRender())
         {
-            const FString Folder = Exercise==5 && !Player->ProofFolder.IsEmpty() ?
+            const FString Folder = Player->bPadTest && !Player->ProofFolder.IsEmpty() ?
                 Player->ProofFolder : FPaths::ProjectSavedDir() / TEXT("StudyProof");
             IFileManager::Get().MakeDirectory(*Folder,true);
             FScreenshotRequest::RequestScreenshot(Folder / (FString(Name)+TEXT(".png")),true,false);
         }
         ProofAt = Now + .55;
     };
+    if (bRemote && Player->bPadTest && (Exercise==2 || Exercise==5) &&
+        (Phase==EPhase::Notice || Phase==EPhase::Interrupted || Phase==EPhase::Closed || Phase==EPhase::Fault))
+    {
+        using Button=Weirline::Input::Button;
+        if (Phase==EPhase::Notice && ProofStep<2)
+        {
+            if (ProofStep++==0) ProofAt=Now+.65;
+            else Check(TEXT("notice"));
+            return;
+        }
+        if (Phase==EPhase::Interrupted && !bCapturedRetry)
+        {
+            bCapturedRetry=true;
+            Check(TEXT("retry"));
+            return;
+        }
+        if (Phase==EPhase::Interrupted && bRetried)
+        {
+            UE_LOG(LogTemp,Error,TEXT("WL controller access failed after retry"));
+            return Leave();
+        }
+        const auto Before=Phase;
+        if (Before==EPhase::Interrupted) bRetried=true;
+        const auto Key=FWeirlinePad::Key(Exercise==2 ? Button::East : Button::South);
+        const bool bHandled=Player->SendPadEvent(Key,IE_Pressed,1.f);
+        Player->SendPadEvent(Key,IE_Released,0.f);
+        UE_LOG(LogTemp,Display,TEXT("WL controller access phase=%d button=%s handled=%d"),
+            int32(Before),*Key.ToString(),int32(bHandled));
+        if (Before==EPhase::Notice) ProofStep=0;
+        ProofAt=Now+.4;
+        return;
+    }
     if (Phase==EPhase::Live)
     {
         if (Exercise!=5 || MenuStep<0 || !Player->GetPawn() || !Player->bPadTest) return;

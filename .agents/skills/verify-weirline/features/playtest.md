@@ -10,6 +10,8 @@ For a repeatable control, run the editor offscreen with the barrier probe, local
 
 ## Invited tests
 
+Run `python -B Tools/admission.py decline` and `python -B Tools/admission.py retry` with the editor closed. These Windows drives use a private loopback recorder and disposable data. Verify the notice, the first two wrong replies, a controller retry, a missed batch receipt, ordered replay, the two answers and the closed screen. A refusal must leave no run or request. Test the live receiver separately.
+
 The preview target requires a fixed destination and build identifier, a valid invitation and an initial receipt. A decline must exit without starting a recording or a request. Verify a second run with a dropped receipt. Require a pause if retries fail, a single stored copy after retry, and no movement during the pause. Use a fresh invitation for a new run.
 
 For a single test, export only the ordered rows below as a JSON array through the private operator account. Bind the run identifier as a parameter. Use pages in order for long recordings.
