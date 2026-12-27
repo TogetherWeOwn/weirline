@@ -14,6 +14,25 @@ constexpr Set Clinic{Use,Back,First,Second,Idle,Idle,Desk,Landing,Cot,Taps,Idle,
 constexpr Set Aid{Use,Back,Reload,Pack,Sprint,Fire,Closer,Wider,Treat,Tow,Idle,Idle,Idle,Idle,Feedback,Options};
 constexpr Set Lost{Idle,Idle,First,Second,Idle,Idle,Closer,Wider,Idle,Idle,Idle,Idle,Idle,Idle,Feedback,Options};
 constexpr std::array Defaults{Yard, Clinic, Aid, Lost};
+static_assert(Defaults.size()==LayerCount);
+
+constexpr bool Reachable()
+{
+    std::array<bool,int(Command::Idle)> Assigned{};
+    for (const auto& Row : Defaults)
+    {
+        if (Row[int(Button::Menu)]!=Options) return false;
+        std::array<bool,int(Command::Idle)> Seen{};
+        for (const auto What : Row)
+        {
+            if (What==Idle) continue;
+            if (Seen[int(What)]) return false;
+            Seen[int(What)]=Assigned[int(What)]=true;
+        }
+    }
+    return std::find(Assigned.begin(),Assigned.end(),false)==Assigned.end();
+}
+static_assert(Reachable(), "Every command needs a gamepad binding. Keep Menu for settings and assign each action once per context.");
 
 constexpr std::array Xbox{"A","B","X","Y","LB","RT","UP","DN","LEFT","RIGHT","RB","LT","LS","RS","VIEW","MENU"};
 constexpr std::array Symbols{"CROSS","O","SQ","TRI","L1","R2","UP","DN","LEFT","RIGHT","R1","L2","L3","R3","PAD","OPT"};

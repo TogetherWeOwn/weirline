@@ -211,27 +211,13 @@ void AWeirlineController::PressPad(Weirline::Input::Button Which, bool bDown)
     }
     if (Pad.Screen==FWeirlinePad::RouteScreen::Picking) return ChooseRoute(Which);
     if (!GetPawn()) return;
-    switch (Intent)
+    if (Intent==Command::Fire)
     {
-    case Command::Use: Pad.bFire=false; Use(); break;
-    case Command::Back: Pad.bFire=false; Drop(); break;
-    case Command::Fire: if (Pad.Ready()) Pad.bFire=true; break;
-    case Command::Reload: Reload(); break;
-    case Command::Pack: OpenPack(); break;
-    case Command::Treat: Treat(); break;
-    case Command::Tow: Haul(); break;
-    case Command::First: ReturnToDepot(); break;
-    case Command::Second: ReturnToClinic(); break;
-    case Command::Closer: ZoomIn(); break;
-    case Command::Wider: ZoomOut(); break;
-    case Command::Desk: ToDesk(); break;
-    case Command::Cot: ToCot(); break;
-    case Command::Landing: ToLanding(); break;
-    case Command::Taps: ToTaps(); break;
-    case Command::Depart: NextTrip(); break;
-    case Command::Refit: Refit(); break;
-    case Command::Feedback: if (Playtest) MarkPoint(); break;
-    case Command::Sprint:
+        if (Pad.Ready()) Pad.bFire=true;
+        return;
+    }
+    if (Intent==Command::Sprint)
+    {
         if (Pad.bSprint) StopPadSprint();
         else
         {
@@ -239,8 +225,17 @@ void AWeirlineController::PressPad(Weirline::Input::Button Which, bool bDown)
             Pad.bSprint=true;
             StartSprint();
         }
-        break;
-    default: break;
+        return;
+    }
+    if (Intent==Command::Use || Intent==Command::Back) Pad.bFire=false;
+    if (Intent==Command::Feedback && !Playtest) return;
+    switch (Intent)
+    {
+#define WL_COMMAND(Name, Key, Handler) case Command::Name: Handler(); break;
+#include "Rules/Commands.inl"
+#undef WL_COMMAND
+    case Command::Options:
+    case Command::Idle: break;
     }
 }
 

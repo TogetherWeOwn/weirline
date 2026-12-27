@@ -84,26 +84,10 @@ void AWeirlineController::EndPlay(const EEndPlayReason::Type Reason)
 void AWeirlineController::SetupInputComponent()
 {
     Super::SetupInputComponent();
-    InputComponent->BindKey(EKeys::W, IE_Pressed, this, &AWeirlineController::ToDesk);
-    InputComponent->BindKey(EKeys::A, IE_Pressed, this, &AWeirlineController::ToCot);
-    InputComponent->BindKey(EKeys::S, IE_Pressed, this, &AWeirlineController::ToLanding);
-    InputComponent->BindKey(EKeys::D, IE_Pressed, this, &AWeirlineController::ToTaps);
-    InputComponent->BindKey(EKeys::F8, IE_Pressed, this, &AWeirlineController::MarkPoint);
-    InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AWeirlineController::Fire);
-    InputComponent->BindKey(EKeys::R, IE_Pressed, this, &AWeirlineController::Reload);
-    InputComponent->BindKey(EKeys::E, IE_Pressed, this, &AWeirlineController::Use);
-    InputComponent->BindKey(EKeys::Q, IE_Pressed, this, &AWeirlineController::Drop);
-    InputComponent->BindKey(EKeys::H, IE_Pressed, this, &AWeirlineController::Treat);
-    InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AWeirlineController::Haul);
-    InputComponent->BindKey(EKeys::N, IE_Pressed, this, &AWeirlineController::NextTrip);
-    InputComponent->BindKey(EKeys::C, IE_Pressed, this, &AWeirlineController::Refit);
-    InputComponent->BindKey(EKeys::B, IE_Pressed, this, &AWeirlineController::OpenPack);
-    InputComponent->BindKey(EKeys::One, IE_Pressed, this, &AWeirlineController::ReturnToDepot);
-    InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AWeirlineController::ReturnToClinic);
-    InputComponent->BindKey(EKeys::LeftShift, IE_Pressed, this, &AWeirlineController::StartSprint);
+#define WL_COMMAND(Name, Key, Handler) InputComponent->BindKey(EKeys::Key, IE_Pressed, this, &AWeirlineController::Handler);
+#include "Rules/Commands.inl"
+#undef WL_COMMAND
     InputComponent->BindKey(EKeys::LeftShift, IE_Released, this, &AWeirlineController::StopSprint);
-    InputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AWeirlineController::ZoomIn);
-    InputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AWeirlineController::ZoomOut);
 }
 
 void AWeirlineController::OnUnPossess()

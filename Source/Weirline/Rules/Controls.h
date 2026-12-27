@@ -8,7 +8,7 @@
 
 namespace Weirline::Input
 {
-enum class Layer : std::uint8_t { Field, Clinic, Rescue, Lost };
+enum class Layer : std::uint8_t { Field, Clinic, Rescue, Lost, Count };
 enum class Button : std::uint8_t
 {
     South, East, West, North, LeftShoulder, RightTrigger, Up, Down, Left, Right,
@@ -16,13 +16,15 @@ enum class Button : std::uint8_t
 };
 enum class Command : std::uint8_t
 {
-    Use, Back, Reload, Pack, Sprint, Fire, Closer, Wider, Refit, Depart,
-    Desk, Landing, Cot, Taps, First, Second, Treat, Tow, Feedback, Options, Idle
+#define WL_COMMAND(Name, Key, Handler) Name,
+#include "Commands.inl"
+#undef WL_COMMAND
+    Options, Idle
 };
 
 constexpr int Slots = int(Button::Count);
 constexpr int Configurable = int(Button::Menu);
-constexpr int LayerCount = 4;
+constexpr int LayerCount = int(Layer::Count);
 constexpr int DeadMin = 5;
 constexpr int DeadMax = 40;
 

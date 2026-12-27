@@ -33,6 +33,8 @@ In feedback use X to cycle through the optional answers or Y to type. Choose a c
 
 ## Extending the controls
 
+Declare a gameplay action once in `Source/Weirline/Rules/Commands.inl` with its command, keyboard or mouse input and player method. Both input paths use that method. Stick aiming and hold or toggle sprint also handle state specific to the device. Settings stays on Menu or F1. Put each action in the appropriate pages of `Rules/Controls.cpp`. The build rejects missing gamepad commands, duplicate actions on a page and a missing Settings button. The portable tests check which actions belong on each page, both sets of labels and keyboard conflicts.
+
 The rules in `Rules/Controls` give each device position one command per context. The gamepad emits the same inventory, shooting, aid and movement requests as the keyboard. Gameplay, a clinic visit, settings and the feedback form must not act on the same press. Clear held state on a focus change and after disconnected input. Keep routine actions available without a chord, double tap or stick click.
 
 When equipment grows beyond direct inputs, add a navigable list and optional favorites with stable slots. Preserve movement and aim where combat remains live. Reserve explicit confirmation for committing scarce inventory. Prevent two controllers or translation layers from acting twice. Test windows, reconnection, all supported glyphs and prompts after rebinding. Run actual hardware checks before claiming support for a device, platform or storefront. A simulated input drive verifies code paths only.

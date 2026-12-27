@@ -1,7 +1,9 @@
 #include "Controls.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <initializer_list>
 #include <iostream>
 #include <limits>
 #include <numbers>
@@ -12,6 +14,18 @@ int main()
 {
     using enum Command;
     const Bindings Default;
+    constexpr std::string_view Keys[]{
+#define WL_COMMAND(Name, Key, Handler) #Key,
+#include "Commands.inl"
+#undef WL_COMMAND
+        "F1"
+    };
+    static_assert(std::size(Keys)==int(Idle));
+    for (int I=0; I<int(Idle); ++I)
+    {
+        assert(!Keys[I].empty());
+        for (int J=0; J<I; ++J) assert(Keys[I]!=Keys[J]);
+    }
     constexpr auto Field = Layer::Field;
     constexpr auto Clinic = Layer::Clinic;
     constexpr auto Rescue = Layer::Rescue;
@@ -33,6 +47,27 @@ int main()
     assert(!Default.Find(Clinic,Depart));
     assert(!Default.Find(Rescue,Refit));
     assert(!Default.Find(Lost,Use));
+    const auto CheckPage=[&](Layer Page, std::initializer_list<Command> Expected)
+    {
+        for (int I=0; I<int(Idle); ++I)
+        {
+            const auto What=Command(I);
+            const auto Slot=Default.Find(Page,What);
+            const bool Available=std::find(Expected.begin(),Expected.end(),What)!=Expected.end();
+            assert(bool(Slot)==Available);
+            if (!Slot) continue;
+            assert(!std::string_view(Describe(What,Page)).empty());
+            for (const bool Shapes : {false,true})
+            {
+                const std::string_view Label=Glyph(*Slot,Shapes);
+                assert(!Label.empty() && Label!="?");
+            }
+        }
+    };
+    CheckPage(Field,{Use,Back,Reload,Pack,Sprint,Fire,Closer,Wider,Refit,Depart,Feedback,Options});
+    CheckPage(Clinic,{Use,Back,First,Second,Desk,Landing,Cot,Taps,Feedback,Options});
+    CheckPage(Rescue,{Use,Back,Reload,Pack,Sprint,Fire,Closer,Wider,Treat,Tow,Feedback,Options});
+    CheckPage(Lost,{First,Second,Closer,Wider,Feedback,Options});
     assert(Default.Read(Layer{255},Button::North)==Idle);
     assert(Default.Read(Field,Button{255})==Idle);
     const auto Original = Default.Encode();
