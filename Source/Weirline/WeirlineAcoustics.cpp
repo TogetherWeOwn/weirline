@@ -123,7 +123,8 @@ void UWeirlineAcoustics::Follow(const FMotorView& View)
         return;
     }
     const auto* PC = GetWorld()->GetFirstPlayerController();
-    const auto* Actor = PC ? PC->GetPawn() : nullptr;
+    if (!PC) return;
+    const APawn* Actor = PC->GetPawn();
     if (!Actor) return;
     Ear = Actor->GetActorLocation();
     const bool bFitted = View.Phase == EMotorPhase::Fitted;
