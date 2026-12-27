@@ -54,3 +54,9 @@ A replay compares the recorded decisions. It cannot prove the origin of the file
 - Give persistent items durable IDs and represent transfers with a unique request ID. A transfer across servers needs durable, atomic recording and a recovery test before it can move anything valuable.
 - Treat authentication, session discovery, authorization across regions, measured latency on real networks and saved progression as separate milestones. Local IP transport cannot prove any of them.
 - Keep accounts, secrets and deployment settings out of clients. Keep the game server authoritative even if matchmaking or persistence later uses another service.
+
+## Station practice
+
+`--station aid`, `--station protected` and `--station contested` select one prepared incident instead of the lookout. In a network game the first courier is the subject. In solo play a stand-in fills that role. The host derives player identity, position and crew membership. A client sends the requested action and last observed incident revision. The motor retains a separate revision, while both sets of actions check the same server-side hands. Actions that fail leave both revisions unchanged.
+
+An incident keeps the loss region even at the pump. The body and a detached pack may travel separately. Admission and deposit are separate transitions. Only the original connected owner can choose a return point. This tests immediate return and custody in a single match. It supplies no account continuity, health balance or durable storage. See [the station drive](../.agents/skills/verify-weirline/features/recovery.md) for controlled departures and late arrival.

@@ -114,13 +114,16 @@ def doctor(ue: Path, env: dict[str, str]) -> None:
 
 def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None = None,
                  probe: str | None = None, frames: tuple[int, int] | None = None, *,
-                 sluice: bool = False, pace: str | None = None) -> list[str]:
+                 sluice: bool = False, pace: str | None = None, station: str | None = None) -> list[str]:
     headless = kind == "host" or probe is not None
     exe = "UnrealEditor-Cmd.exe" if headless else "UnrealEditor.exe"
     path = ue / "Engine/Binaries/Win64" / exe
     if not path.is_file() or not (ROOT / "Binaries/Win64/UnrealEditor-Weirline.dll").is_file():
         raise SystemExit("Build the editor target first.")
     cmd = [str(path), str(PROJECT)]
+    if station is not None and (station not in ("aid", "protected", "contested") or
+                                control or pace or sluice or kind not in ("solo", "host", "join")):
+        raise ValueError("Choose a single relief station without other trials")
     if kind == "edit":
         return cmd + ["-nop4", "-NoLiveCoding"]
     url = f"127.0.0.1:{port}" if kind == "join" else ENTRY + ("?Burden=0" if control else "")
@@ -130,11 +133,15 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
         url += "?Pace=" + pace
     if sluice and kind in ("solo", "host"):
         url += "?Sluice=1"
+    if station and kind in ("solo", "host"):
+        url += "?Station=" + station
     cmd += [url, "-server" if kind == "host" else "-game", "-nop4", "-NoLiveCoding",
             "-nosplash", "-NoHotReload", "-NoSteam", "-MULTIHOME=127.0.0.1",
             "-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False"]
     if sluice and kind in ("solo", "join"):
         cmd.append("-WLSluice")
+    if station and kind in ("solo", "join"):
+        cmd.append("-WLStation")
     if kind == "host":
         cmd += [f"-port={port}"]
     if headless:
@@ -142,7 +149,9 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
                 "-NoLogTimes", "-NoPause", "-NoLogWindow", "-NoAssetRegistryCache",
                 "-nosaveddircleanup", "-NoAnalytics"]
         if frames:
-            if not log or not (probe == "walk" or (sluice and probe in ("direct", "west", "advance", "rush", "escort"))):
+            route = (station and probe in ("relief-treat", "relief-haul", "relief-owner")) or (
+                sluice and probe in ("direct", "west", "advance", "rush", "escort"))
+            if not log or not (probe == "walk" or route):
                 raise ValueError("Frames require a supported probe and its own proof folder")
             cmd += ["-RenderOffScreen", "-windowed", f"-ResX={frames[0]}", f"-ResY={frames[1]}",
                     "-WLFrames=" + log.parent.name]
@@ -166,7 +175,10 @@ def targets(target: str):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["doctor", "sync", "generate", "build",
-                                            "edit", "solo", "host", "join", "pair", "walk", "crossing"])
+                                            "edit", "solo", "host", "join", "pair", "walk", "crossing", "relief"])
+    parser.add_argument("--station", choices=["aid", "protected", "contested"], help="practice one rescue or recovery")
+    parser.add_argument("--treat", action="store_true", help="give aid in place in the relief drive")
+    parser.add_argument("--handoff", action="store_true", help="replace a disconnected helper in the relief drive")
     parser.add_argument("--approach", choices=["direct", "west", "advance", "rush", "escort"], help="route for the crossing test")
     parser.add_argument("--pace", choices=["full", "short"], help="compare sprint duration under load at equal speeds")
     parser.add_argument("--sluice", action="store_true", help="enable the optional lookout trial")
@@ -193,8 +205,14 @@ def main():
         parser.error("Choose --pace full or --pace short for the sprint drive.")
     if args.pace and (args.control or (args.command not in ("solo", "host") and args.approach != "rush")):
         parser.error("Use --pace with solo, host or crossing --approach rush. Leave --control off.")
-    if args.impaired and args.command != "pair" and args.approach not in ("advance", "escort"):
-        parser.error("Use --impaired with pair or crossing --approach advance or escort.")
+    if args.station and (args.command not in ("solo", "host", "join", "relief") or args.pace or args.sluice or args.control):
+        parser.error("Use --station with solo, host, join or relief, without other trials.")
+    if (args.handoff or args.treat) and args.command != "relief":
+        parser.error("Use --treat and --handoff with relief.")
+    if args.treat and args.station not in (None, "aid"):
+        parser.error("Treatment requires a living patient.")
+    if args.impaired and not args.handoff and args.command != "pair" and args.approach not in ("advance", "escort"):
+        parser.error("Use --impaired with pair, relief --handoff or crossing --approach advance or escort.")
     if args.reverse and args.command != "pair":
         parser.error("--reverse is only available for the pair test.")
     if args.crew and args.command != "pair":
@@ -205,8 +223,8 @@ def main():
         parser.error("Use --survey with a rendered walk.")
     if args.sound and (args.command != "walk" or not args.frames):
         parser.error("Use --sound with a rendered walk.")
-    if args.frames and args.command not in ("walk", "crossing"):
-        parser.error("Use --frames with walk or crossing.")
+    if args.frames and args.command not in ("walk", "crossing", "relief"):
+        parser.error("Use --frames with walk, crossing or relief.")
     ue = engine_root()
     env = build_env(args.jobs)
     if args.command == "doctor":
@@ -233,6 +251,10 @@ def main():
             sp.run(command, cwd=ue, env=env, check=True, creationflags=sp.BELOW_NORMAL_PRIORITY_CLASS)
         if args.target == "editor":
             build_info.record(ROOT, ue, REVISION, initial)
+    elif args.command == "relief":
+        from relief import exercise
+        exercise(ue, env, args.station or "aid", args.frames or "standard", args.port,
+                 args.treat, args.handoff, args.impaired)
     elif args.command == "crossing":
         from trial import exercise
         exercise(ue, env, args.approach or "direct", args.frames or "standard", args.port, args.impaired, args.pace)
@@ -244,13 +266,16 @@ def main():
         exercise(ue, env, args.port, args.impaired, args.reverse, args.crew)
     else:
         if args.command in ("solo", "join"):
-            from workshop import verify, verify_lock
+            from workshop import verify, verify_lock, verify_station
             art = verify()
             print("Local artwork", art, flush=True)
             if args.sluice:
                 print("Local trial", verify_lock(art["layout"]), flush=True)
+            if args.station:
+                print("Local station", verify_station(art["layout"]), flush=True)
             build_info.verified(ROOT, ue, REVISION)
-        cmd = start_editor(ue, args.command, args.port, args.control, sluice=args.sluice, pace=args.pace)
+        cmd = start_editor(ue, args.command, args.port, args.control,
+                           sluice=args.sluice, pace=args.pace, station=args.station)
         sp.run(cmd, cwd=ROOT, env=env, check=True)
 
 

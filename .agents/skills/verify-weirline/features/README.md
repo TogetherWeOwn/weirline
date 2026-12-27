@@ -8,6 +8,7 @@ Choose the player or developer action. Paths are relative to the project root. E
 | Claim an item, lose a carrier and join late | [Recovery](recovery.md) | `python -B Tools/dev.py pair` | `Source/Weirline/WeirlineMatch.cpp` |
 | Read the load, objective and station | [Presentation](view.md) | `python -B Tools/dev.py walk --frames standard` | `Source/Weirline/WeirlineHUD.cpp` |
 | Fight or carry past the lookout | [Crossing](crossing.md) | `python -B Tools/dev.py crossing` | `Source/Weirline/WeirlineCrossingProbe.cpp` |
+| Aid a courier and recover a pack | [Station](recovery.md) | `python -B Tools/dev.py relief` | `Source/Weirline/WeirlineReliefProbe.cpp` |
 | Restore the allowed project files | [Content](content.md) | `python -B Tools/depot.py --verify` | `Tools/depot.py` |
 
 For rules alone run `python -B Tools/check.py` under Windows or Linux. Update the recipe when an interaction changes and repeat it from a clean start. Keep a failed interaction visible until the cause is understood.

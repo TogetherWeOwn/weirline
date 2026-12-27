@@ -100,6 +100,19 @@ private:
     void LookAtPoint(AWeirlineRunner& Runner, float X, float Y);
     void Use();
     void Drop();
+    void Haul();
+    void Treat();
+    void OpenPack();
+    void ReturnToDepot();
+    void ReturnToClinic();
+    void RequestAid(uint8 Intent);
+
+    UFUNCTION(Server, Reliable)
+    void ServerAid(uint8 Intent, int64 Seen);
+
+    UFUNCTION(Client, Reliable)
+    void ClientAid(uint8 Reply);
+
     void ZoomIn();
     void ZoomOut();
     void StartSprint();
@@ -144,6 +157,15 @@ private:
     FVector2D ProbeCursor = FVector2D::ZeroVector;
 
     void ExerciseProbe();
+    void ExerciseRelief();
+    FString StationRole;
+    enum class ERescueDrive : uint8
+    {
+        Pad, Loaded, Occupied, Walking, Beside, Seal, Raise, Moving, Down, Reattach,
+        Outside, AtDesk, Inside, Pack, Dropped, Take, Stow, Recovering, Finish
+    };
+    ERescueDrive Route = ERescueDrive::Pad;
+    int64 SeenStation = 0;
     void ExerciseSolo();
     bool FrameReady();
     bool SurveyReady(double Now);

@@ -28,3 +28,23 @@ Use `--port 17778` on every command in a session if the default UDP port 17777 i
 Run `python -B Tools/check.py` and look for `Recovery checks passed`. These portable rules exercise one casualty. A partner can treat a downed person on site or take them to the pump. The earlier location is the fallback if the helper disappears without a valid final position. A loss can occur before or during a move. Its region determines who can take the attached bag even after the body moves. A return to play leaves the original bag with its current holder.
 
 Read `Tests/RecoveryChecks.cpp` for the expected outcomes. In the split load case the owner returns, picks up the motor and travels separately from the helper and bag carrier. All eight subsets of departures must leave the right item in the right place. Delivering a body never transfers the bag. A contested pack settles only at a separate deposit. A protected pack stays reserved for its owner. No service or account balance participates in this test. Session IDs alone cannot restore access after reconnecting.
+
+## Move a courier and bring the kit back
+
+Open `python -B Tools/dev.py solo --station aid`. Find the courier north of the loading pad. With free hands press H to treat, or F to start towing. Q releases the line. Press F again near the clinic pump to finish a tow. Try pressing F while carrying the motor and E during the tow. The second load must always be refused. A solo run uses a practice patient.
+
+Use `--station protected` or `--station contested` to try a loss instead. B takes a pack. B again at the pump banks it. Q drops it. Return the body with F and look for the pack label before and after the move. With the seal on, only the original owner may take it. In a manual loopback test use the same station option with host and both join commands. The first client plays the patient. After a loss press 1 for the depot or 2 for the clinic. The other player can move the body without gaining ownership.
+
+Run these in separate fresh exercises. Repeat at the second window width.
+
+```powershell
+python -B Tools/dev.py relief --treat
+python -B Tools/dev.py relief
+python -B Tools/dev.py relief --station protected
+python -B Tools/dev.py relief --station contested
+python -B Tools/dev.py relief --station protected --handoff --impaired --frames narrow
+python -B Tools/dev.py relief --station contested --handoff
+python -B Tools/dev.py relief --handoff
+```
+
+With a handoff, the host must release a disconnected helper's tow exactly once. The replacement arrives after the release. Check the last position on the owner and replacement, and the admission on the host. A treated owner moves under their own input. After a protected loss the owner returns to the clinic and banks the pack. In the contested exercise the helper banks it first and the returning owner must be unable to take a second copy. Inspect each scene and the stereo take. A missing record, a repeated decision or disagreement between clients invalidates the run.

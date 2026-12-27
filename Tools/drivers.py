@@ -53,7 +53,7 @@ class Session(NamedTuple):
 
 
 @contextmanager
-def crew(ue: Path, env: dict[str, str], port: int, folder: Path, impaired: bool, *, sluice=False):
+def crew(ue: Path, env: dict[str, str], port: int, folder: Path, impaired: bool, *, sluice=False, station=None):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("127.0.0.1", port))
     events = queue.Queue()
@@ -74,7 +74,7 @@ def crew(ue: Path, env: dict[str, str], port: int, folder: Path, impaired: bool,
     def launch(name, role=None, size=None):
         require(name not in children, "Duplicate process name")
         command = start_editor(ue, "host" if name == "host" else "join", port, False,
-                               folder / (name + ".log"), role, size, sluice=sluice)
+                               folder / (name + ".log"), role, size, sluice=sluice, station=station)
         if size:
             command.remove("-nosound")
             command += ["-WLCheckMix"]

@@ -40,6 +40,7 @@ void AWeirlineState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AWeirlineState, Motor);
     DOREPLIFETIME(AWeirlineState, Watcher);
+    DOREPLIFETIME(AWeirlineState, Station);
 }
 
 void AWeirlineState::PostInitializeComponents()
@@ -96,6 +97,13 @@ void AWeirlineGameMode::InitGame(const FString& MapName, const FString& Options,
 {
     Super::InitGame(MapName, Options, Error);
     bCrossing = UGameplayStatics::ParseOption(Options, TEXT("Sluice")) == TEXT("1");
+    StationMode = UGameplayStatics::ParseOption(Options, TEXT("Station"));
+    if (!StationMode.IsEmpty() && (bCrossing || (StationMode != TEXT("aid") &&
+        StationMode != TEXT("protected") && StationMode != TEXT("contested"))))
+    {
+        Error = TEXT("Choose one station exercise");
+        return;
+    }
     const FString Rate = UGameplayStatics::ParseOption(Options, TEXT("Pace"));
     const bool bFree = UGameplayStatics::ParseOption(Options, TEXT("Burden")) == TEXT("0");
     if (Rate.IsEmpty()) CarryMode = bFree ? Weirline::Pace::Free : Weirline::Pace::Legacy;
@@ -160,6 +168,7 @@ void AWeirlineGameMode::Publish(const TCHAR* Reason)
 
 Weirline::Result AWeirlineGameMode::Interact(APlayerController& Sender, Weirline::Request Order)
 {
+    if (!StationMode.IsEmpty() && Match.ReadCase().Version.Value == 0) return Weirline::Result::Invalid;
     const auto* Identity = Sender.GetPlayerState<APlayerState>();
     const APawn* Pawn = Sender.GetPawn();
     if (!IsValid(Identity) || !IsValid(Pawn) || Pawn->GetController() != &Sender)
@@ -178,6 +187,23 @@ Weirline::Result AWeirlineGameMode::Interact(APlayerController& Sender, Weirline
     return Outcome;
 }
 
+Weirline::Recovery::Reply AWeirlineGameMode::Assist(AWeirlineController& Sender,
+                                                   Weirline::Recovery::Order Request)
+{
+    using namespace Weirline::Recovery;
+    const auto* Identity = Sender.GetPlayerState<APlayerState>();
+    const APawn* Body = Sender.GetPawn();
+    if (StationMode.IsEmpty() || !IsValid(Identity) || !IsValid(Body) || Body->GetController() != &Sender)
+        return Reply::Invalid;
+    // The local exercise admits one cooperative crew. Bag access still follows the loss.
+    const Weirline::Recovery::Actor Person{{Identity->GetPlayerId()}, PositionOf(Body), Relation::Partner};
+    const Reply Outcome = Match.Act(Person, Request);
+    UE_LOG(LogTemp, Display, TEXT("WL assist player=%d intent=%d seen=%lld x=%d y=%d result=%d"),
+        Person.Who.Id, int32(Request.Action), Request.Seen.Value, Person.Here.X, Person.Here.Y, int32(Outcome));
+    if (Outcome == Reply::Applied) PublishRelief(uint8(Request.Action));
+    return Outcome;
+}
+
 void AWeirlineGameMode::Detach(AController& Sender)
 {
     const auto* Identity = Sender.GetPlayerState<APlayerState>();
@@ -188,8 +214,15 @@ void AWeirlineGameMode::Detach(AController& Sender)
     const Weirline::Player Who{Identity->GetPlayerId()};
     const auto Here = PositionOf(Sender.GetPawn());
     if (bCrossing) Lookout.Leave(Who);
+    const auto Before = Match.ReadCase().Version;
     if (Match.Release(Who, Here))
     {
+        if (Before != Match.ReadCase().Version)
+        {
+            UE_LOG(LogTemp, Display, TEXT("WL letgo player=%d x=%d y=%d"), Who.Id, Here.X, Here.Y);
+            PublishRelief(uint8(Weirline::Recovery::Intent::SetDown));
+            return;
+        }
         UE_LOG(LogTemp, Display, TEXT("WL release player=%d x=%d y=%d"), Who.Id, Here.X, Here.Y);
         Publish(TEXT("release"));
     }
@@ -314,6 +347,11 @@ void AWeirlineGameMode::HandleReturn(const Weirline::Crossing::Retort& Shot)
 void AWeirlineGameMode::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if (!StationMode.IsEmpty() && GameState && GetWorld()->HasBegunPlay())
+    {
+        if (Match.ReadCase().Version.Value == 0) StartExercise();
+        return;
+    }
     if (!bCrossing || !GameState || !GetWorld()->HasBegunPlay()) return;
     using namespace Weirline::Crossing;
     const double Now = GetWorld()->GetTimeSeconds();

@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
 #include "Rules/Crossing.h"
+#include "Rules/Recovery.h"
 #include "WeirlineMatch.generated.h"
 
 class APlayerStart;
@@ -98,6 +99,56 @@ struct FCrossingEvent
     bool bBlocked = false;
 };
 
+UENUM()
+enum class ERescueStage : uint8 { Inactive, Down, Treated, Lost, Returned };
+
+UENUM()
+enum class EPackPlace : uint8 { Attached, Ground, Held, Stored };
+
+USTRUCT()
+struct FReliefView
+{
+    GENERATED_BODY()
+
+    UPROPERTY()
+    int64 Revision = 0;
+    UPROPERTY()
+    ERescueStage Stage = ERescueStage::Inactive;
+    UPROPERTY()
+    int32 Patient = INDEX_NONE;
+    UPROPERTY()
+    FIntPoint Site = FIntPoint::ZeroValue;
+    UPROPERTY()
+    int32 Tow = INDEX_NONE;
+    UPROPERTY()
+    bool bOpen = false;
+    UPROPERTY()
+    bool bRestarted = false;
+    UPROPERTY()
+    EPackPlace Bag = EPackPlace::Attached;
+    UPROPERTY()
+    FIntPoint BagSite = FIntPoint::ZeroValue;
+    UPROPERTY()
+    int32 Holder = INDEX_NONE;
+    UPROPERTY()
+    double ChangedAt = 0;
+    UPROPERTY()
+    uint8 LastAction = 255;
+
+    bool Enabled() const { return Stage != ERescueStage::Inactive; }
+    bool Lost() const { return Stage == ERescueStage::Lost || Stage == ERescueStage::Returned; }
+    bool Out(int32 Id) const { return Id == Patient && (Stage == ERescueStage::Down || (Lost() && !bRestarted)); }
+    bool HasBag(int32 Id) const { return Id == Holder && Bag == EPackPlace::Held; }
+    bool Carrying(int32 Id) const { return Id >= 0 && (Tow == Id || HasBag(Id)); }
+    bool NetSerialize(FArchive& Ar, UPackageMap* Map, bool& bSuccess);
+};
+
+template<>
+struct TStructOpsTypeTraits<FReliefView> : TStructOpsTypeTraitsBase2<FReliefView>
+{
+    enum { WithNetSerializer = true };
+};
+
 class AWeirlineController;
 
 UCLASS()
@@ -108,6 +159,7 @@ class AWeirlineState : public AGameStateBase
 public:
     const FMotorView& Read() const { return Motor; }
     const FWatchView& Watch() const { return Watcher; }
+    const FReliefView& Relief() const { return Station; }
     AWeirlineYard* GetYard() const;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     virtual void PostInitializeComponents() override;
@@ -124,6 +176,9 @@ private:
 
     UPROPERTY(Replicated)
     FWatchView Watcher;
+
+    UPROPERTY(Replicated)
+    FReliefView Station;
 
     UFUNCTION(NetMulticast, Reliable)
     void ShowEvent(FCrossingEvent Event);
@@ -143,10 +198,15 @@ public:
     virtual AActor* FindPlayerStart_Implementation(AController* Player, const FString& IncomingName) override;
     virtual void Logout(AController* Exiting) override;
     Weirline::Result Interact(APlayerController& Sender, Weirline::Request Order);
+    Weirline::Recovery::Reply Assist(AWeirlineController& Sender, Weirline::Recovery::Order Request);
     void Detach(AController& Sender);
 
 private:
     void Publish(const TCHAR* Reason);
+    void StartExercise();
+    void PublishRelief(uint8 Action);
+    void PlacePatient();
+    FString StationMode;
     UPROPERTY()
     TArray<TObjectPtr<APlayerStart>> PadStarts;
 
@@ -157,6 +217,6 @@ private:
     int32 Serial = 0;
     bool bCrossing = false;
     Weirline::Crossing::Sentry Lookout;
-    Weirline::Run Match;
+    Weirline::Recovery::Exercise Match;
     Weirline::Pace CarryMode = Weirline::Pace::Legacy;
 };

@@ -54,6 +54,24 @@ def verify_lock(layout: str, root: Path = ROOT) -> dict:
     return expected
 
 
+def verify_station(layout: str, root: Path = ROOT) -> dict:
+    where = root / "Local/Station"
+    pack, receipt = where / "Station.wlr", where / "Station.json"
+    if not receipt.is_file() or not pack.is_file():
+        raise ValueError("Restore the private station in Local/Station. See Docs/Assets.md.")
+    size = 16 + 4*(1536*1024 + 512*128) + 18*57600*2
+    if receipt.stat().st_size > 65536 or pack.stat().st_size != size:
+        raise ValueError("Unexpected station kit size")
+    record = json.loads(receipt.read_text(encoding="utf-8"))
+    with pack.open("rb") as stream:
+        magic, code, rate, count = struct.unpack("<4sIII", stream.read(16))
+    expected = {"status": "candidate", "layout": layout, "format": "WLR1", "bytes": size,
+                "sha256": digest(pack), "poses": 96, "objects": 4, "takes": 18}
+    if (magic, f"{code:08x}", rate, count) != (b"WLR1", layout, 48000, 18) or expected != record:
+        raise ValueError("Check the station receipt and the matching yard")
+    return expected
+
+
 def confirm(root: Path, candidate: dict, rows: list[str]):
     runtime = "WL art layout={layout} layers={layers} lamps={lamps} bytes={bytes}".format(**candidate)
     if [r.split("WL art ", 1)[1] for r in rows if "WL art " in r] != [runtime[7:]]:

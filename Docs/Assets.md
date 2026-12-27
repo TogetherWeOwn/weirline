@@ -60,3 +60,9 @@ The trial uses a separate private folder named Local/Sluice with Sluice.wlx and 
 Run `python -B Tools/check.py --lock-kit Local/Sluice/Sluice.wlx` before using the candidate. Start `python -B Tools/dev.py solo --sluice` to try it. For loopback, use `host --sluice` and `join --sluice` on separate command lines. The host needs only the matching executable. A client needs both local kits. Omit the option for the original delivery.
 
 Aim at chest level. Click to fire, press R to change loads and Q to put the motor down. A closing ring marks the watcher's aim. When it turns red the point is fixed and a sidestep can clear the line. A hit makes a courier put down the motor. Two hits make the watcher retreat. Anyone can recover the same motor in this trial. Nothing here changes permanent possessions.
+
+## Practice station
+
+The optional exercise uses the private pair `Local/Station/Station.wlr` and `Local/Station/Station.json` alongside the existing yard. The host needs neither image sheet. Use `python -B Tools/check.py --station-kit Local/Station/Station.wlr` to check the file and play all the clips through the portable mixer. The launcher checks the candidate status, layout and digest. A live run must also report the imported bank and actual sounds heard in its recording.
+
+WLR1 has a 16-byte header with the magic, little-endian layout, sample rate and clip count. Two BGRA sheets carry twelve frames of eight actions and four objects at 128 pixels per cell. The six sounds each have three takes of 57,600 signed 16-bit mono samples at 48 kHz. Keep both files and all output under ignored paths.

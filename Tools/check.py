@@ -47,7 +47,8 @@ def msvc_environment() -> dict[str, str]:
 
 
 def rules(sanitize: bool, trace: Path | None = None, tests: bool = True,
-          field_kit: Path | None = None, lock_kit: Path | None = None) -> int:
+          field_kit: Path | None = None, lock_kit: Path | None = None,
+          station_kit: Path | None = None) -> int:
     sources = [ROOT / "Tests/RunTests.cpp", ROOT / "Tests/Playback.cpp", RULES / "Run.cpp"]
     with tempfile.TemporaryDirectory(prefix="weirline-") as work:
         env = os.environ.copy()
@@ -77,6 +78,12 @@ def rules(sanitize: bool, trace: Path | None = None, tests: bool = True,
             compile_program(rescue, [ROOT / "Tests/RecoveryChecks.cpp", RULES / "Recovery.cpp",
                                      RULES / "Run.cpp"])
             subprocess.run([rescue], cwd=work, env=env, check=True)
+            station = Path(work) / "station.exe"
+            compile_program(station, [ROOT / "Tests/StationChecks.cpp", RULES / "StationKit.cpp",
+                                      RULES / "LockKit.cpp"])
+            subprocess.run([station], cwd=work, env=env, check=True)
+            if station_kit:
+                subprocess.run([station, station_kit.resolve()], cwd=work, env=env, check=True)
             crossing = Path(work) / "crossing.exe"
             compile_program(crossing, [ROOT / "Tests/CrossingChecks.cpp", RULES / "Crossing.cpp",
                                        RULES / "Run.cpp"])
@@ -110,8 +117,10 @@ def main() -> None:
     parser.add_argument("--trace", type=Path, help="replay a private host log with these rules")
     parser.add_argument("--field-kit", type=Path, help="check a private yard with the game's own reader")
     parser.add_argument("--lock-kit", type=Path, help="check the optional crossing kit and sound bank")
+    parser.add_argument("--station-kit", type=Path, help="check the relief station kit and voice layers")
     opts = parser.parse_args()
-    rules(opts.sanitize, opts.trace, field_kit=opts.field_kit, lock_kit=opts.lock_kit)
+    rules(opts.sanitize, opts.trace, field_kit=opts.field_kit, lock_kit=opts.lock_kit,
+          station_kit=opts.station_kit)
 
 
 if __name__ == "__main__":

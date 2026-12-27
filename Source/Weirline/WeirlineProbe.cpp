@@ -29,6 +29,11 @@ void AWeirlineController::ExerciseProbe()
         UE_LOG(LogTemp, Display, TEXT("WL view self=%d rev=%lld phase=%d player=%d x=%d y=%d"),
                LocalId, V.Revision, int32(V.Phase), V.PlayerId, V.Site.X, V.Site.Y);
     }
+    if (!StationRole.IsEmpty())
+    {
+        ExerciseRelief();
+        return;
+    }
     if (bWatchChanges)
     {
         const auto& Trial = State->Watch();

@@ -16,6 +16,14 @@ struct FCanalFeed
     TCircularQueue<Weirline::Sound::Cue> Pending{64};
     TCircularQueue<Weirline::Crossing::Cue> Contacts{64};
     Weirline::Crossing::Waves Bank;
+    struct FAid
+    {
+        int32 Index;
+        float Level;
+        float Pan;
+    };
+    TCircularQueue<FAid> Gestures{32};
+    Weirline::Recovery::Recordings Station;
     std::atomic<float> Flow{0};
     std::atomic<uint32> Heard{0};
     std::atomic<int32> PoweredSamples{0};
@@ -83,11 +91,17 @@ public:
             LockMix.Fire(Feed->Bank, Incoming);
             Batch |= 1u << (8 + static_cast<uint32>(Incoming.Kind));
         }
+        FCanalFeed::FAid Gesture{};
+        while (Feed->Gestures.Dequeue(Gesture))
+        {
+            LockMix.Play(Feed->Station[Gesture.Index], Gesture.Level, Gesture.Pan, 0);
+            Batch |= 1u << (20 + Gesture.Index / 3);
+        }
         const float Current = Feed->Flow.load();
         Mix.SetFlow(Current);
         const std::span<float> Stereo(Out, static_cast<std::size_t>(Count));
         Mix.Render(Stereo);
-        if (!Feed->Bank.front().empty()) LockMix.Mix(Stereo);
+        if (!Feed->Bank.front().empty() || !Feed->Station.front().empty()) LockMix.Mix(Stereo);
         if (Feed->bTest)
         {
 #if !UE_BUILD_SHIPPING
@@ -163,6 +177,7 @@ void UWeirlineAcoustics::Listen()
     {
         Feed = MakeShared<FCanalFeed, ESPMode::ThreadSafe>();
         Feed->Bank = MoveTemp(Trial);
+        Feed->Station = MoveTemp(Help);
 #if !UE_BUILD_SHIPPING
         Feed->bTest = FParse::Param(FCommandLine::Get(), TEXT("WLCheckMix"));
         if (Feed->bTest)
@@ -193,6 +208,8 @@ bool UWeirlineAcoustics::SaveTake(const FString& Folder) const
         return false;
     }
     UE_LOG(LogTemp, Display, TEXT("WL take frames=%d rate=%d"), Count / 2, Feed->Rate.load());
+    if (!Feed->Station.front().empty())
+        UE_LOG(LogTemp, Display, TEXT("WL gestures mask=%u muted=1"), (Feed->Heard.load() >> 20) & 63u);
     return true;
 }
 #endif
@@ -239,6 +256,21 @@ void UWeirlineAcoustics::Prime(Weirline::Crossing::Waves&& Sounds)
 {
     check(!Feed);
     Trial = MoveTemp(Sounds);
+}
+
+void UWeirlineAcoustics::PrimeStation(Weirline::Recovery::Recordings&& Sounds)
+{
+    check(!Feed);
+    Help = MoveTemp(Sounds);
+}
+
+void UWeirlineAcoustics::PlayHelp(Weirline::Recovery::Voice Kind, int64 Revision, const FVector& At)
+{
+    if (!Feed || Feed->Station.front().empty() || Kind >= Weirline::Recovery::Voice::Count || Revision < 0) return;
+    const auto Direction = Locate(Effect::Step, At.X - Ear.X, At.Y - Ear.Y);
+    if (Direction.What == Effect::Quiet) return;
+    const int32 Slot = int32(Kind)*3 + int32(Revision % 3);
+    Feed->Gestures.Enqueue(FCanalFeed::FAid{Slot, FMath::Sqrt(Direction.Level)*.94f, Direction.Pan});
 }
 
 void UWeirlineAcoustics::PlayContact(const FCrossingEvent& Event)

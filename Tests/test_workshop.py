@@ -39,6 +39,31 @@ class WorkshopChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             workshop.confirm(self.root, kit, [self.marker])
 
+    def test_station_kit_receipt_and_site(self):
+        layout = workshop.verify(self.root)["layout"]
+        with self.assertRaisesRegex(ValueError, "Local/Station"):
+            workshop.verify_station(layout, self.root)
+        where = self.root / "Local/Station"
+        where.mkdir()
+        bank = where / "Station.wlr"
+        data = struct.pack("<4sIII", b"WLR1", 0xaaaaaaaa, 48000, 18) + bytes(8627200)
+        bank.write_bytes(data)
+        receipt = {"status": "candidate", "layout": layout, "format": "WLR1", "bytes": len(data),
+                   "sha256": hashlib.sha256(data).hexdigest(), "takes": 18, "poses": 96, "objects": 4}
+        note = where / "Station.json"
+        note.write_text(json.dumps(receipt))
+        self.assertEqual(workshop.verify_station(layout, self.root), receipt)
+        with self.assertRaises(ValueError):
+            workshop.verify_station("bbbbbbbb", self.root)
+        for field, value in (("poses", 95), ("status", "approved"), ("objects", 3)):
+            note.write_text(json.dumps({**receipt, field: value}))
+            with self.assertRaises(ValueError):
+                workshop.verify_station(layout, self.root)
+        note.write_text(json.dumps(receipt))
+        bank.write_bytes(data[:-1] + b"X")
+        with self.assertRaises(ValueError):
+            workshop.verify_station(layout, self.root)
+
     def test_lock_kit_must_share_the_yard_layout(self):
         layout = workshop.verify(self.root)["layout"]
         with self.assertRaisesRegex(ValueError, "Local/Sluice"):

@@ -2,6 +2,7 @@
 
 #include "WeirlineAcoustics.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerState.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -176,6 +177,7 @@ bool AWeirlineYard::OpenWorkshop()
     }
 
     if (FParse::Param(FCommandLine::Get(), TEXT("WLSluice"))) LoadWatcher(Solid);
+    if (FParse::Param(FCommandLine::Get(), TEXT("WLStation"))) LoadStation(Solid);
     const TArray<FVector2D> Full = {{0,0}, {1,0}, {1,1}, {0,1}};
     for (const auto& Lamp : Kit->Lamps)
     {
@@ -293,4 +295,115 @@ void AWeirlineYard::Sighted(const FWatchView& View)
     const double U = Pose.Row / 5.;
     const double D = U + .2;
     Sentinel->UpdateMeshSection(1, Card(201,201,299./320.,18.), {}, {{L,U},{R,U},{R,D},{L,D}}, {}, {});
+}
+
+void AWeirlineYard::LoadStation(UMaterialInterface* Material)
+{
+    using namespace Weirline::Recovery;
+    const auto File = FPaths::ProjectDir() / TEXT("Local/Station/Station.wlr");
+    const auto Bytes = IFileManager::Get().FileSize(*File);
+    TArray<uint8> Bundle;
+    if (Bytes != int64(StationBytes) || !FFileHelper::LoadFileToArray(Bundle,*File) ||
+        Bundle.Num() != Bytes) return;
+    auto Kit = ReadStation({Bundle.GetData(), std::size_t(Bytes)});
+    if (!Kit) return;
+    auto* Figure = Upload(Kit->Poses, false);
+    auto* GearArt = Upload(Kit->Equipment, false);
+    if (!Figure || !GearArt) return;
+    Supplies = GearArt;
+    Ambience->PrimeStation(MoveTemp(Kit->Audio));
+    Passenger = ModelFor(this);
+    Shade(Passenger, Paint[int32(Sheet::Shadow)], 119.);
+    Section(Passenger, 1, ApplyInk(this, Material, Figure), Card(240,240,.68,100.),
+            {{0,0},{1./12.,0},{1./12.,.125},{0,.125}});
+    Passenger->SetVisibility(false);
+    Passenger->RegisterComponent();
+    Satchel = ModelFor(this);
+    Shade(Satchel, Paint[int32(Sheet::Shadow)], 37.);
+    Section(Satchel, 1, ApplyInk(this, Material, GearArt), Card(76.,76.,.88,27.),
+            {{0,0},{.25,0},{.25,1},{0,1}});
+    Satchel->SetVisibility(false);
+    Satchel->RegisterComponent();
+    UE_LOG(LogTemp, Display, TEXT("WL stationkit bytes=%d clips=%d"), Bundle.Num(), int32(Takes));
+}
+
+void AWeirlineYard::UpdateStation(const AWeirlineState& State)
+{
+    using Weirline::Recovery::Intent;
+    using Weirline::Recovery::Voice;
+    const auto& V = State.Relief();
+    const double Now = State.GetServerWorldTimeSeconds();
+    const double Age = FMath::Max(0.,Now-V.ChangedAt);
+    const auto FindCourier = [&State](int32 Id) -> const APawn*
+    {
+        if (Id != INDEX_NONE)
+            for (const auto& Entry : State.PlayerArray)
+                if (Entry && Entry->GetPlayerId() == Id) return Entry->GetPawn();
+        return nullptr;
+    };
+    const APawn* Hauler = FindCourier(V.Tow);
+    const APawn* Handler = FindCourier(V.Holder);
+    FVector Site(V.Site.X,V.Site.Y,0);
+    if (Hauler)
+    {
+        const auto Spot = Hauler->GetActorLocation();
+        const auto Velocity = Hauler->GetVelocity();
+        if (Velocity.Size2D() > 25) TowDirection = Velocity.GetSafeNormal2D();
+        Site = FVector(Spot.X,Spot.Y,0) - TowDirection*153.;
+        if (Velocity.Size2D() > 25 && Now-LastDrag > 1.15)
+        {
+            LastDrag = Now;
+            Ambience->PlayHelp(Voice::Tow, int64(Now), Site);
+        }
+    }
+    const bool bInWard = V.Stage == ERescueStage::Returned;
+    if (bInWard) Site += FVector(-32,108,0);
+    const bool bWell = V.Stage == ERescueStage::Treated;
+    if (bWell && V.LastAction == uint8(Intent::Admit)) Site += FVector(-32,108,0);
+    int32 Row = FMath::Fmod(Now, 6.) < 2.4 ? 1 : 0;
+    int32 Column = int32(FMath::Fmod(Now,1.2)*10.);
+    if (V.Lost()) Row = 7;
+    else if (V.Tow != INDEX_NONE) Row = 6;
+    else if (bWell)
+    {
+        Row = Age < 1.2 ? 2 : Age < 2.4 ? 3 : 4;
+        Column = int32(FMath::Fmod(Age,1.2)*10.);
+    }
+    Column = FMath::Clamp(Column,0,11);
+    const int32 Cell = Row*12 + Column;
+    Passenger->SetVisibility(!bWell || V.Patient == MAX_int32);
+    Passenger->SetRelativeLocation(Site);
+    if (Cell != LastAidFrame)
+    {
+        LastAidFrame = Cell;
+        const double L = (Column*128+.5)/1536., R = (Column*128+127.5)/1536.;
+        const double U = (Row*128+.5)/1024., D = (Row*128+127.5)/1024.;
+        const double Anchor = Row == 4 ? .858 : Row == 3 ? .79 : .68;
+        Passenger->UpdateMeshSection(1, Card(240,240,Anchor,100.), {}, {{L,U},{R,U},{R,D},{L,D}}, {}, {});
+    }
+
+    FVector BagPoint(V.BagSite.X,V.BagSite.Y,0);
+    if (V.Bag == EPackPlace::Attached) BagPoint = Site + FVector(-52,bInWard ? -98 : 98,0);
+    else if (V.Bag == EPackPlace::Held && Handler)
+    {
+        const FVector At = Handler->GetActorLocation();
+        BagPoint = FVector(At.X-39.,At.Y+47.,55.);
+    }
+    Satchel->SetVisibility(V.Lost() && V.Bag != EPackPlace::Stored);
+    Satchel->SetRelativeLocation(BagPoint);
+
+    if (LastRelief && V.Revision != LastRelief && Age < 1.5)
+    {
+        switch (Intent(V.LastAction))
+        {
+        case Intent::Treat: Ambience->PlayHelp(Voice::Wrap,V.Revision,Site); break;
+        case Intent::SetDown: Ambience->PlayHelp(Voice::Strip,V.Revision,V.Bag == EPackPlace::Ground ? BagPoint : Site); break;
+        case Intent::Haul: Ambience->PlayHelp(Voice::Buckle,V.Revision,Site); break;
+        case Intent::TakePack: Ambience->PlayHelp(Voice::Pouch,V.Revision,BagPoint); break;
+        case Intent::Deposit: Ambience->PlayHelp(Voice::Buckle,V.Revision,BagPoint); break;
+        case Intent::Admit: Ambience->PlayHelp(bWell ? Voice::Rise : Voice::Buckle,V.Revision,Site); break;
+        default: break;
+        }
+    }
+    LastRelief = V.Revision;
 }

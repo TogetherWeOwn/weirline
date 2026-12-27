@@ -80,6 +80,7 @@ void AWeirlineYard::Tick(float DeltaSeconds)
     }
     const auto& V = State->Read();
     Ambience->Follow(V);
+    if (State->Relief().Enabled() && Passenger) UpdateStation(*State);
     if (State->Watch().Enabled())
     {
         if (Sentinel) Sighted(State->Watch());

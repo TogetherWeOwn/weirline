@@ -25,6 +25,7 @@ public:
     void Footfall(const FVector& At, bool bLoaded, bool bLeft) const;
     void See(const FCrossingEvent& Event);
     UTexture2D* Flashes() const;
+    UTexture2D* Gear() const { return Supplies; }
     struct FMark
     {
         FCrossingEvent Event;
@@ -40,6 +41,19 @@ private:
     bool OpenWorkshop();
     void LoadWatcher(UMaterialInterface* Material);
     void Sighted(const FWatchView& View);
+    void LoadStation(UMaterialInterface* Material);
+    void UpdateStation(const AWeirlineState& State);
+
+    UPROPERTY()
+    TObjectPtr<UTexture2D> Supplies;
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> Passenger;
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> Satchel;
+    int32 LastAidFrame = INDEX_NONE;
+    int64 LastRelief = 0;
+    double LastDrag = -1.;
+    FVector TowDirection = FVector::ForwardVector;
 
     TArray<FMark> Recent;
     FIntPoint FacingPoint = FIntPoint(-950,0);

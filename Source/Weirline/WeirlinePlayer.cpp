@@ -34,7 +34,9 @@ void AWeirlineController::BeginPlay()
         bPorter = RoleName == TEXT("porter");
         bTrialCheck = RoleName == TEXT("direct") || bWest || bTogether || bRush || bEscort;
         bWatchChanges = bTrialCheck || bPorter || RoleName == TEXT("witness");
-        bWalkingTest = (RoleName == TEXT("walk") && GetNetMode() == NM_Standalone) || bTrialCheck || bPorter;
+        if (RoleName.StartsWith(TEXT("relief-"))) StationRole = RoleName;
+        bWalkingTest = (RoleName == TEXT("walk") && GetNetMode() == NM_Standalone) ||
+            bTrialCheck || bPorter || !StationRole.IsEmpty();
         FString Folder;
         FGuid RunId;
         if (bWalkingTest && FParse::Value(FCommandLine::Get(), TEXT("WLFrames="), Folder) &&
@@ -54,6 +56,11 @@ void AWeirlineController::SetupInputComponent()
     InputComponent->BindKey(EKeys::R, IE_Pressed, this, &AWeirlineController::Reload);
     InputComponent->BindKey(EKeys::E, IE_Pressed, this, &AWeirlineController::Use);
     InputComponent->BindKey(EKeys::Q, IE_Pressed, this, &AWeirlineController::Drop);
+    InputComponent->BindKey(EKeys::H, IE_Pressed, this, &AWeirlineController::Treat);
+    InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AWeirlineController::Haul);
+    InputComponent->BindKey(EKeys::B, IE_Pressed, this, &AWeirlineController::OpenPack);
+    InputComponent->BindKey(EKeys::One, IE_Pressed, this, &AWeirlineController::ReturnToDepot);
+    InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AWeirlineController::ReturnToClinic);
     InputComponent->BindKey(EKeys::LeftShift, IE_Pressed, this, &AWeirlineController::StartSprint);
     InputComponent->BindKey(EKeys::LeftShift, IE_Released, this, &AWeirlineController::StopSprint);
     InputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AWeirlineController::ZoomIn);
@@ -177,7 +184,9 @@ void AWeirlineController::Drop()
 {
     if (const auto* State = GetWorld()->GetGameState<AWeirlineState>())
     {
-        ServerOrder(uint8(Weirline::Action::Drop), State->Read().Revision);
+        if (PlayerState && State->Relief().Carrying(PlayerState->GetPlayerId()))
+            RequestAid(uint8(Weirline::Recovery::Intent::SetDown));
+        else ServerOrder(uint8(Weirline::Action::Drop), State->Read().Revision);
     }
 }
 
@@ -206,7 +215,7 @@ void AWeirlineController::ClientResponse_Implementation(uint8 Outcome)
     case Weirline::Result::Applied: Message.Reset(); break;
     case Weirline::Result::Stale: Message = TEXT("The motor moved. Try again."); break;
     case Weirline::Result::OutOfReach: Message = TEXT("Move closer."); break;
-    case Weirline::Result::Occupied: Message = TEXT("Someone else has the motor."); break;
+    case Weirline::Result::Occupied: Message = TEXT("Cannot lift the motor."); break;
     case Weirline::Result::NotCarrier: Message = TEXT("You are not carrying the motor."); break;
     case Weirline::Result::Complete: Message = TEXT("The pump is running."); break;
     case Weirline::Result::Invalid: Message = TEXT("Cannot do that here."); break;

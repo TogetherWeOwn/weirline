@@ -7,6 +7,84 @@
 #include "WeirlineMatch.h"
 #include "WeirlinePlayer.h"
 
+namespace
+{
+struct FStationPrompt
+{
+    const TCHAR* Task = nullptr;
+    const TCHAR* Record = nullptr;
+    const TCHAR* Action = nullptr;
+    const TCHAR* Mark = nullptr;
+    FIntPoint Goal{};
+    int32 Icon = 1;
+};
+
+FStationPrompt StationPrompt(const FReliefView& R, int32 Id, const FVector& Here, bool bLoaded, double Now)
+{
+    FStationPrompt P;
+    if (!R.Enabled()) return P;
+    const bool bOwner = Id == R.Patient;
+    const bool bPack = R.HasBag(Id);
+    const bool bHome = R.Stage == ERescueStage::Returned;
+    const bool bFresh = Now - R.ChangedAt < 3.;
+    const bool bWaiting = R.Tow != INDEX_NONE;
+    const bool bCanTake = (bOwner || R.bOpen) &&
+        (R.Bag == EPackPlace::Ground || (R.Bag == EPackPlace::Attached && !bWaiting));
+    const auto Near = [&Here](FIntPoint At)
+    {
+        return FVector::Dist2D(Here, FVector(At.X,At.Y,0)) <= Weirline::ReachCm;
+    };
+    P.Record = R.Stage == ERescueStage::Treated ? TEXT("COURIER SAFE") : TEXT("AID NEEDED");
+    if (R.Lost())
+    {
+        P.Icon = 2;
+        if (R.Bag == EPackPlace::Stored) P.Record = R.Holder == Id ? TEXT("PACK BANKED") : TEXT("PACK CLAIMED");
+        else if (R.Bag == EPackPlace::Held) P.Record = bPack ? TEXT("PACK IN HAND") : TEXT("PACK TAKEN");
+        else P.Record = R.bOpen ? TEXT("PACK OPEN") : bOwner ? TEXT("YOUR PACK") : TEXT("PACK SEALED");
+    }
+    if (bLoaded) return P;
+    if (R.Out(Id))
+    {
+        P.Task = R.Lost() ? TEXT("CHOOSE RETURN") : bWaiting ? TEXT("IN TRANSIT") : TEXT("AWAITING AID");
+        P.Action = R.Lost() ? TEXT("1  DEPOT     2  CLINIC") : TEXT("WAIT FOR YOUR CREW");
+    }
+    else if (R.Carrying(Id))
+    {
+        P.Icon = bPack ? 0 : 3;
+        P.Task = bPack ? TEXT("BANK THE PACK") : TEXT("TOW TO CLINIC");
+        P.Goal = {Weirline::Pump.X, Weirline::Pump.Y};
+        P.Mark = TEXT("CLINIC");
+        P.Action = !Near(P.Goal) ? TEXT("Q  SET DOWN") :
+            bPack ? TEXT("B  BANK    Q  SET DOWN") : TEXT("F  ADMIT    Q  SET DOWN");
+    }
+    else if (R.Stage == ERescueStage::Treated)
+    {
+        if (bFresh) P.Task = TEXT("COURIER SAFE");
+    }
+    else if (R.Lost() && bCanTake && (bHome || bOwner || bWaiting || Near(R.BagSite)))
+    {
+        P.Icon = 0;
+        P.Task = bHome && bFresh ? TEXT("BODY RETURNED") : TEXT("RECOVER PACK");
+        P.Goal = R.BagSite;
+        P.Mark = TEXT("PACK");
+        if (Near(P.Goal)) P.Action = !bHome && !bOwner && !bWaiting && Near(R.Site) ?
+            TEXT("F  TOW    B  TAKE PACK") : TEXT("B  TAKE PACK");
+    }
+    else if (bHome)
+    {
+        if (bFresh) P.Task = R.Bag == EPackPlace::Stored ? TEXT("PACK BANKED") : TEXT("BODY RETURNED");
+    }
+    else if (!bWaiting && !bOwner)
+    {
+        P.Goal = R.Site;
+        P.Mark = R.Lost() ? TEXT("BODY") : TEXT("COURIER");
+        P.Task = R.Lost() ? TEXT("RETURN BODY") : Near(R.Site) ? TEXT("TREAT OR TOW") : TEXT("REACH COURIER");
+        if (Near(P.Goal)) P.Action = R.Lost() ? TEXT("F  TOW TO CLINIC") : TEXT("H  TREAT    F  TOW");
+    }
+    return P;
+}
+}
+
 void AWeirlineHUD::DrawHUD()
 {
     Super::DrawHUD();
@@ -24,11 +102,16 @@ void AWeirlineHUD::DrawHUD()
     }
     using Weirline::Sheet;
     const auto& V = State->Read();
-    const bool bLoaded = V.HeldBy(Controller->PlayerState->GetPlayerId());
+    const int32 Id = Controller->PlayerState->GetPlayerId();
+    const auto& R = State->Relief();
+    const bool bLoaded = V.HeldBy(Id);
     const bool bDone = V.Phase == EMotorPhase::Fitted;
-    const bool bTarget = V.Revision >= 0 && (bLoaded || V.Phase == EMotorPhase::Ground);
     const FVector Here = Controller->GetPawn()->GetActorLocation();
-    const Weirline::Point Goal = bLoaded ? Weirline::Pump : Weirline::Point{V.Site.X, V.Site.Y};
+    const auto Aid = StationPrompt(R, Id, Here, bLoaded, State->GetServerWorldTimeSeconds());
+    const bool bMotor = V.Revision >= 0 && (bLoaded || V.Phase == EMotorPhase::Ground);
+    const bool bTarget = Aid.Mark || (!Aid.Task && bMotor);
+    const Weirline::Point Goal = Aid.Mark ? Weirline::Point{Aid.Goal.X, Aid.Goal.Y} :
+        bLoaded ? Weirline::Pump : Weirline::Point{V.Site.X, V.Site.Y};
     const double Distance = FVector::Dist2D(Here, FVector(Goal.X, Goal.Y, 0));
     const bool bNear = Distance <= Weirline::ReachCm;
 
@@ -83,13 +166,13 @@ void AWeirlineHUD::DrawHUD()
 
     for (const auto& Ally : State->PlayerArray)
     {
-        if (!Ally || Ally == Controller->PlayerState || !Ally->GetPawn()) continue;
+        if (!Ally || Ally == Controller->PlayerState || !Ally->GetPawn() || R.Out(Ally->GetPlayerId())) continue;
         FVector2D Spot;
         if (!Controller->ProjectWorldLocationToScreen(Ally->GetPawn()->GetActorLocation(), Spot)) continue;
         const float X = float(Spot.X);
         const float Y = float(Spot.Y) + 52*S;
         if (X < 50*S || X > W-50*S || Y < 116*S || Y > H-148*S) continue;
-        const bool bOnDuty = V.HeldBy(Ally->GetPlayerId());
+        const bool bOnDuty = V.HeldBy(Ally->GetPlayerId()) || R.Carrying(Ally->GetPlayerId());
         const auto Tone = bOnDuty ? Ochre : Sea;
         DrawRect(Ink,X-42*S,Y,84*S,19*S);
         DrawRect(Tone,X-6*S,Y-3*S,12*S,3*S);
@@ -100,6 +183,10 @@ void AWeirlineHUD::DrawHUD()
     if (V.Revision < 0)
     {
         Objective = TEXT("JOINING YARD");
+    }
+    else if (Aid.Task)
+    {
+        Objective = Aid.Task;
     }
     else if (bDone)
     {
@@ -122,13 +209,13 @@ void AWeirlineHUD::DrawHUD()
         Objective = TEXT("ESCORT CARRIER");
     }
     Plate(0, 0, 472, 124, Margin, Margin, .6f);
-    Letter(TEXT("CLINIC   /   03"), Margin + 20*S, Margin + 12*S, 1.56f, Accent);
+    Letter(Aid.Record ? Aid.Record : TEXT("CLINIC   /   03"), Margin + 20*S, Margin + 12*S, 1.56f, Accent);
     Letter(Objective, Margin + 20*S, Margin + 42*S, 2.63f, Paper);
     Plate(bDone ? 640 : 530, 8, 100, 100, W-Margin-62*S, Margin, .62f);
 
     if (bTarget && bReady)
     {
-        const FVector Mark = bLoaded ? FVector(1110, 0, 261) : FVector(V.Site.X, V.Site.Y, 105);
+        const FVector Mark = bLoaded || R.Carrying(Id) ? FVector(1110, 0, 261) : FVector(Goal.X, Goal.Y, 105);
         FVector2D P;
         if (Controller->ProjectWorldLocationToScreen(Mark, P))
         {
@@ -155,7 +242,7 @@ void AWeirlineHUD::DrawHUD()
             const bool bOffTop = P.Y < Y;
             Plate(528, 144, 64, 54, X - 11.2f*S, Y + (bOffTop ? -31.f : 13.f)*S, .35f, Angle);
             Plate(0, 160, 256, 54, X - 79.36f*S, Y - 16.74f*S, .62f);
-            if (!bLoaded && Distance < 45.)
+            if (!Aid.Mark && !bLoaded && Distance < 45.)
             {
                 DrawTexture(Yard->Image(Sheet::Motor), X - 64*S, Y - 15*S, 30*S, 30*S, 0, 0, 1, 1);
                 Letter(TEXT("AT FEET"), X + 14*S, Y - 6.4f*S, 1.55f, Accent, true);
@@ -163,7 +250,7 @@ void AWeirlineHUD::DrawHUD()
             else
             {
                 const FString Title = FString::Printf(TEXT("%s   %.1f M"),
-                    bLoaded ? TEXT("PUMP") : TEXT("MOTOR"), Distance / 100.);
+                    Aid.Mark ? Aid.Mark : bLoaded ? TEXT("PUMP") : TEXT("MOTOR"), Distance / 100.);
                 Letter(Title, X, Y - 6.4f*S, 1.55f, Accent, true);
             }
         }
@@ -171,9 +258,14 @@ void AWeirlineHUD::DrawHUD()
 
     const float Feet = H - Margin;
     Plate(0, 320, 106, 108, Margin, Feet - 68*S, .63f);
-    DrawTexture(Yard->Image(Sheet::Motor), Margin + 4*S, Feet - 64*S, 58*S, 58*S, 0, 0, 1, 1,
-                bLoaded ? FLinearColor::White : FLinearColor(.34f,.34f,.34f,.61f));
-    const FString Tag = bLoaded ? (V.Rate() == Weirline::Pace::Legacy ? TEXT("HEAVY LOAD") : TEXT("CARRYING")) :
+    if (Aid.Task && Yard->Gear())
+        DrawTexture(Yard->Gear(), Margin + 4*S, Feet - 64*S, 58*S, 58*S, .25f*Aid.Icon, 0, .25f, 1);
+    else
+        DrawTexture(Yard->Image(Sheet::Motor), Margin + 4*S, Feet - 64*S, 58*S, 58*S, 0, 0, 1, 1,
+                    bLoaded ? FLinearColor::White : FLinearColor(.34f,.34f,.34f,.61f));
+    const FString Tag = R.HasBag(Id) ? TEXT("PACK") : R.Tow == Id ? TEXT("TOW LINE") :
+                        R.Out(Id) ? TEXT("OFF DUTY") :
+                        bLoaded ? (V.Rate() == Weirline::Pace::Legacy ? TEXT("HEAVY LOAD") : TEXT("CARRYING")) :
                         bDone ? TEXT("INSTALLED") : TEXT("HANDS FREE");
     Plate(0, 160, 256, 54, Margin + 70*S, Feet - 58*S, .52f);
     Letter(Tag, Margin + 82*S, Feet - 50*S, 1.47f, Paper);
@@ -206,7 +298,14 @@ void AWeirlineHUD::DrawHUD()
         DrawRect(Ink, W*.5f - 194*S, Feet - 90*S, 388*S, 35*S);
         Letter(Reply, W*.5f, Feet - 79*S, 1.51f, Ochre, true);
     }
-    if (bReady && bTarget && (bNear || bLoaded))
+    if (Aid.Action)
+    {
+        DrawRect(Ink,W*.5f-153*S,Feet-47*S,306*S,39*S);
+        DrawRect(Sea,W*.5f-153*S,Feet-47*S,4*S,39*S);
+        Letter(Aid.Action,W*.5f,Feet-36*S,1.88f,Paper,true);
+    }
+    else if (bReady && bMotor && !R.Carrying(Id) && !R.Out(Id) &&
+             (bLoaded || FVector::Dist2D(Here,FVector(V.Site.X,V.Site.Y,0)) <= Weirline::ReachCm))
     {
         const float X = W*.5f - 117*S;
         const bool bDrop = bLoaded && !bNear;
@@ -220,6 +319,7 @@ void AWeirlineHUD::DrawHUD()
         }
     }
     const float KeyX = W - Margin - 213*S;
+    if (R.Out(Id)) return;
     if (!bActive)
     {
         Plate(0, 160, 256, 54, KeyX, Feet - 52*S, .83f);

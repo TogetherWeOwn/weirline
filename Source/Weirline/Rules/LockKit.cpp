@@ -80,14 +80,21 @@ Returns::Returns(int OutputRate) : Step(48000. / std::clamp(OutputRate, 16000, 1
 
 void Returns::Fire(const Waves& Sounds, Cue Event)
 {
-    if (Event.Kind >= Sample::Count || !std::isfinite(Event.Pan) || !std::isfinite(Event.Gain) ||
-        !std::isfinite(Event.Delay) || Event.Gain <= 0) return;
+    if (Event.Kind >= Sample::Count) return;
+    Play(Sounds[Repeats * static_cast<std::size_t>(Event.Kind) + Event.Index % Repeats],
+         Event.Gain, Event.Pan, Event.Delay);
+}
+
+void Returns::Play(std::span<const std::int16_t> Clip, float Level, float Pan, float Delay)
+{
+    if (Clip.empty() || !std::isfinite(Pan) || !std::isfinite(Level) ||
+        !std::isfinite(Delay) || Level <= 0) return;
     auto& V = Live[(Next++) % Live.size()];
-    V.Clip = Sounds[Repeats * static_cast<std::size_t>(Event.Kind) + Event.Index % Repeats];
-    V.At = -48000. * std::clamp(Event.Delay, 0.f, .2f);
-    const float Gain = std::min(Event.Gain, 1.f) / 32768.f;
-    V.Left = Gain * (1.f - std::clamp(Event.Pan, 0.f, .95f));
-    V.Right = Gain * (1.f - std::clamp(-Event.Pan, 0.f, .95f));
+    V.Clip = Clip;
+    V.At = -48000. * std::clamp(Delay, 0.f, .2f);
+    const float Gain = std::min(Level, 1.f) / 32768.f;
+    V.Left = Gain * (1.f - std::clamp(Pan, 0.f, .95f));
+    V.Right = Gain * (1.f - std::clamp(-Pan, 0.f, .95f));
 }
 
 void Returns::Mix(std::span<float> Stereo)
