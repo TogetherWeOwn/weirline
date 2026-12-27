@@ -1,0 +1,107 @@
+#include "Controls.h"
+
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <numbers>
+
+using namespace Weirline::Input;
+
+int main()
+{
+    using enum Command;
+    const Bindings Default;
+    constexpr auto Field = Layer::Field;
+    constexpr auto Clinic = Layer::Clinic;
+    constexpr auto Rescue = Layer::Rescue;
+    constexpr auto Lost = Layer::Lost;
+    assert(Default.Read(Field,Button::RightTrigger)==Fire);
+    assert(Default.Read(Clinic,Button::RightTrigger)==Idle);
+    assert(Default.Read(Field,Button::West)==Reload);
+    assert(Default.Read(Clinic,Button::West)==First);
+    assert(Default.Read(Clinic,Button::North)==Second);
+    assert(Default.Read(Field,Button::North)==Pack);
+    assert(Default.Read(Field,Button::Left)==Refit);
+    assert(Default.Read(Rescue,Button::Left)==Treat);
+    assert(Default.Read(Field,Button::Right)==Depart);
+    assert(Default.Read(Rescue,Button::Right)==Tow);
+    assert(Default.Read(Lost,Button::West)==First);
+    assert(Default.Read(Lost,Button::North)==Second);
+    assert(Default.Read(Lost,Button::RightTrigger)==Idle);
+    assert(!Default.Find(Field,Idle));
+    assert(!Default.Find(Clinic,Depart));
+    assert(!Default.Find(Rescue,Refit));
+    assert(!Default.Find(Lost,Use));
+    assert(Default.Read(Layer{255},Button::North)==Idle);
+    assert(Default.Read(Field,Button{255})==Idle);
+    const auto Original = Default.Encode();
+    assert(Bindings::Decode(Original)==Default);
+    for (auto LayerId : {Field,Clinic,Rescue,Lost})
+    {
+        assert(Default.Read(LayerId,Button::Menu)==Options);
+        assert(Default.Read(LayerId,Button::View)==Feedback);
+        for (int I=0; I<Configurable; ++I)
+        {
+            const auto Old = Default.Read(LayerId,Button(I));
+            if (Old==Idle) continue;
+            assert(Default.Find(LayerId,Old)==Button(I));
+            for (int J=0; J<Configurable; ++J)
+            {
+                auto Custom=Default;
+                const auto Other = Custom.Read(LayerId,Button(J));
+                assert(Custom.Assign(LayerId,Old,Button(J)));
+                assert(Custom.Find(LayerId,Old)==Button(J));
+                assert(Custom.Read(LayerId,Button(I))==Other);
+                assert(Bindings::Decode(Custom.Encode())==Custom);
+                for (auto Elsewhere : {Field,Clinic,Rescue,Lost})
+                    if (Elsewhere!=LayerId)
+                        assert(Default.Read(Elsewhere,Button(J))==Custom.Read(Elsewhere,Button(J)));
+                assert(Custom.Assign(LayerId,Old,Button(I)) && Custom==Default);
+            }
+        }
+    }
+    auto Custom=Default;
+    assert(!Custom.Assign(Clinic,Fire,Button::East));
+    assert(!Custom.Assign(Field,Use,Button::Menu));
+    assert(!Custom.Assign(Field,Options,Button::South));
+    assert(Custom==Default);
+    Custom.AimDead=DeadMin;
+    Custom.WalkDead=DeadMax;
+    Custom.Shapes=Custom.ReverseAimY=Custom.SwapSticks=Custom.ToggleSprint=true;
+    assert(Bindings::Decode(Custom.Encode())==Custom);
+    assert(!Bindings::Decode(Original+"A"));
+    auto Duplicate=Original;
+    Duplicate.back()=Duplicate[Original.size()-2];
+    assert(!Bindings::Decode(Duplicate));
+    for (std::size_t I=0; I<Original.size(); ++I)
+    {
+        auto Invalid=Original;
+        Invalid[I]='?';
+        assert(!Bindings::Decode(Invalid));
+        assert(!Bindings::Decode(Original.substr(0,I)));
+    }
+    assert(!Bindings::Decode(Original.substr(0,4)+"04"+Original.substr(6)));
+    assert(!Bindings::Decode(Original.substr(0,6)+"41"+Original.substr(8)));
+    assert(!Trim({.12,.15},20).Active());
+    assert(!Trim({.2,0},20).Active());
+    assert(!Trim({std::numeric_limits<double>::quiet_NaN(),.8},20).Active());
+    assert(!Trim({.7,std::numeric_limits<double>::infinity()},22).Active());
+    assert(std::abs(Trim({.6,0},20).X-.5)<1e-10);
+    assert(Axis(0)==0 && Axis(.34)==1 && Axis(-.91)==-1);
+    for (int Degree=0; Degree<360; ++Degree)
+    {
+        const double Radians = Degree*std::numbers::pi/180.;
+        const double X = std::cos(Radians), Y = std::sin(Radians);
+        assert(!Trim({.19*X,.19*Y},20).Active());
+        for (const double C : {1.,.72,.46})
+        {
+            const auto World = Planar(Trim({X,Y},22),C);
+            assert(std::abs(std::hypot(World.X,World.Y)-1.)<1e-9);
+            assert(std::abs(World.X*C*X-World.Y*Y)<1e-9);
+            assert(World.Y*X+World.X*C*Y>0);
+        }
+    }
+    assert(std::abs(std::hypot(Trim({1,1},22).X,Trim({1,1},22).Y)-1.)<1e-9);
+    std::cout << "Controller contexts, swaps, restoration, drift, proportional speed and screen direction passed.\n";
+}
