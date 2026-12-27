@@ -50,6 +50,8 @@ private:
     TObjectPtr<UProceduralMeshComponent> Passenger;
     UPROPERTY()
     TObjectPtr<UProceduralMeshComponent> Satchel;
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> Lines;
     int32 LastAidFrame = INDEX_NONE;
     int64 LastRelief = 0;
     double LastDrag = -1.;

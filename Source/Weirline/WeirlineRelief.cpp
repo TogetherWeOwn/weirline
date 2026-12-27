@@ -52,6 +52,7 @@ void AWeirlineGameMode::StartExercise()
         }
     }
     if (Id < 0 || !Match.Injure({Id}, {-506,0})) return;
+    UE_LOG(LogTemp, Display, TEXT("WL exercise patient=%d station=%s"), Id, *StationMode);
     if (StationMode != TEXT("aid"))
     {
         Match.RecordLoss(StationMode == TEXT("contested") ? Region::Contested : Region::Protected);

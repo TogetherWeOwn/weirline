@@ -297,6 +297,46 @@ void AWeirlineYard::Sighted(const FWatchView& View)
     Sentinel->UpdateMeshSection(1, Card(201,201,299./320.,18.), {}, {{L,U},{R,U},{R,D},{L,D}}, {}, {});
 }
 
+namespace
+{
+constexpr int32 Links = 9;
+
+TArray<FVector> Bridle(FVector From, FVector To, double Sag)
+{
+    TArray<FVector> Edges;
+    Edges.Reserve(2*(Links+1));
+    const FVector Perp = FVector::CrossProduct(To-From,TowardEye).GetSafeNormal()*2.2;
+    for (int32 I=0; I<=Links; ++I)
+    {
+        const double U = double(I)/Links;
+        const FVector Center = From+(To-From)*U-FVector(0,0,4.*Sag*U*(1.-U));
+        Edges.Add(Center-Perp);
+        Edges.Add(Center+Perp);
+    }
+    return Edges;
+}
+
+void FitLines(UProceduralMeshComponent& Lines, UMaterialInterface* Material)
+{
+    TArray<FVector2D> UV;
+    TArray<int32> Indices;
+    for (int32 I=0; I<=Links; ++I)
+    {
+        UV.Add({.09,0});
+        UV.Add({.91,0});
+        const int32 V = I*2;
+        if (I<Links) Indices.Append({V,V+1,V+2,V+2,V+1,V+3});
+    }
+    for (int32 K=0; K<2; ++K)
+    {
+        Lines.CreateMeshSection(K,Bridle({0,0,0},{105,0,78},6.),Indices,{},UV,{},{},false);
+        Lines.SetMaterial(K,Material);
+    }
+    Lines.SetVisibility(false);
+    Lines.RegisterComponent();
+}
+}
+
 void AWeirlineYard::LoadStation(UMaterialInterface* Material)
 {
     using namespace Weirline::Recovery;
@@ -309,12 +349,16 @@ void AWeirlineYard::LoadStation(UMaterialInterface* Material)
     if (!Kit) return;
     auto* Figure = Upload(Kit->Poses, false);
     auto* GearArt = Upload(Kit->Equipment, false);
-    if (!Figure || !GearArt) return;
+    constexpr uint8 Edge[] = {17,26,32,255,41,108,151,255,83,168,218,255,22,32,44,255};
+    auto* Rope = Upload({4,1,Edge},false);
+    if (!Figure || !GearArt || !Rope) return;
     Supplies = GearArt;
+    Lines = ModelFor(this);
+    FitLines(*Lines,ApplyInk(this,Material,Rope));
     Ambience->PrimeStation(MoveTemp(Kit->Audio));
     Passenger = ModelFor(this);
     Shade(Passenger, Paint[int32(Sheet::Shadow)], 119.);
-    Section(Passenger, 1, ApplyInk(this, Material, Figure), Card(240,240,.68,100.),
+    Section(Passenger, 1, ApplyInk(this, Material, Figure), Card(240,240,.70,14.),
             {{0,0},{1./12.,0},{1./12.,.125},{0,.125}});
     Passenger->SetVisibility(false);
     Passenger->RegisterComponent();
@@ -343,13 +387,28 @@ void AWeirlineYard::UpdateStation(const AWeirlineState& State)
     };
     const APawn* Hauler = FindCourier(V.Tow);
     const APawn* Handler = FindCourier(V.Holder);
+    Lines->SetVisibility(Hauler != nullptr);
     FVector Site(V.Site.X,V.Site.Y,0);
     if (Hauler)
     {
         const auto Spot = Hauler->GetActorLocation();
         const auto Velocity = Hauler->GetVelocity();
-        if (Velocity.Size2D() > 25) TowDirection = Velocity.GetSafeNormal2D();
-        Site = FVector(Spot.X,Spot.Y,0) - TowDirection*153.;
+        const bool bMoving = Velocity.Size2D() > 25;
+        if (bMoving)
+        {
+            const auto Heading = FMath::RInterpConstantTo(TowDirection.Rotation(),
+                Velocity.GetSafeNormal2D().Rotation(), GetWorld()->GetDeltaSeconds(), 365.f);
+            TowDirection = Heading.Vector();
+        }
+        Site = FVector(Spot.X,Spot.Y,0) - TowDirection*181.;
+        for (int32 K=0; K<2; ++K)
+        {
+            const double Side = K == 0 ? -1. : 1.;
+            const double Offset = 60.*(1.-FMath::Abs(TowDirection.Y));
+            const FVector Pin = Site+FVector(38.*TowDirection.X,Side*Offset+88.*TowDirection.Y,37.+Side*19.*TowDirection.Y);
+            const FVector Grip = Spot+FVector(0,Side*18.,-7.);
+            Lines->UpdateMeshSection(K,Bridle(Pin,Grip,bMoving ? 7. : 23.),{},{},{},{});
+        }
         if (Velocity.Size2D() > 25 && Now-LastDrag > 1.15)
         {
             LastDrag = Now;
@@ -378,8 +437,8 @@ void AWeirlineYard::UpdateStation(const AWeirlineState& State)
         LastAidFrame = Cell;
         const double L = (Column*128+.5)/1536., R = (Column*128+127.5)/1536.;
         const double U = (Row*128+.5)/1024., D = (Row*128+127.5)/1024.;
-        const double Anchor = Row == 4 ? .858 : Row == 3 ? .79 : .68;
-        Passenger->UpdateMeshSection(1, Card(240,240,Anchor,100.), {}, {{L,U},{R,U},{R,D},{L,D}}, {}, {});
+        const double Anchor = Row == 4 ? .86 : Row == 3 ? .835 : Row == 2 ? .77 : .70;
+        Passenger->UpdateMeshSection(1, Card(240,240,Anchor,14.), {}, {{L,U},{R,U},{R,D},{L,D}}, {}, {});
     }
 
     FVector BagPoint(V.BagSite.X,V.BagSite.Y,0);

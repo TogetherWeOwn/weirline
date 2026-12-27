@@ -15,13 +15,9 @@ from dev import ROOT, REVISION, start_editor
 from drivers import VIEW, SIMULATION, require, crew, verify_processes
 from history import ORDER, STATE
 from trial import numbers, events
+from station_record import ASSIST, LINE, FIELDS, STATION, host_records
 
-FIELDS = (r"rev=(\d+) stage=(\d+) patient=(\d+) tow=(-?\d+) x=(-?\d+) y=(-?\d+) "
-          r"open=([01]) up=([01]) pack=(\d+) holder=(-?\d+) bx=(-?\d+) by=(-?\d+) action=(\d+)$")
-STATION = re.compile("WL station " + FIELDS)
 TRIAGE = re.compile(r"WL triage self=(\d+) " + FIELDS)
-ASSIST = re.compile(r"WL assist player=(\d+) intent=(\d+) seen=(\d+) x=(-?\d+) y=(-?\d+) result=(\d+)$")
-LINE = re.compile(r"WL letgo player=(\d+) x=(-?\d+) y=(-?\d+)$")
 ACTIVE = re.compile(r"WL owner active x=(-?\d+) y=(-?\d+) rev=(\d+)$")
 SCENE = re.compile(r"WL scene name=(\w+) x=(-?\d+) y=(-?\d+) rev=(\d+) motor=(\d+)$")
 AID_REPLY = re.compile(r"WL aidreply result=(\d+)$")
@@ -261,6 +257,12 @@ def exercise(ue: Path, env, mode, frames, port, treat, transfer, impaired):
     names = walk.check_frames(folder, size, proof["frames"])
     proof["frames"] = {name: build_info.digest(folder / name) for name in names}
     proof["sound"]["take"] = walk.save_take(folder, lines["pilot"])
+    from check import rules
+    history = folder / "station.txt"
+    records = host_records(lines.get("host", lines["pilot"]))
+    history.write_text("\n".join(records) + "\n", encoding="utf-8")
+    proof["replayed"] = rules(False, tests=False, station_trace=history)
+    proof["history"] = build_info.digest(history)
     require(build == build_info.verified(ROOT, ue, REVISION), "Build changed during play")
     proof.update(commit=sp.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                  build=build, workshop=art, bank=bank)

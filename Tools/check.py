@@ -48,7 +48,7 @@ def msvc_environment() -> dict[str, str]:
 
 def rules(sanitize: bool, trace: Path | None = None, tests: bool = True,
           field_kit: Path | None = None, lock_kit: Path | None = None,
-          station_kit: Path | None = None) -> int:
+          station_kit: Path | None = None, station_trace: Path | None = None) -> int:
     sources = [ROOT / "Tests/RunTests.cpp", ROOT / "Tests/Playback.cpp", RULES / "Run.cpp"]
     with tempfile.TemporaryDirectory(prefix="weirline-") as work:
         env = os.environ.copy()
@@ -72,7 +72,14 @@ def rules(sanitize: bool, trace: Path | None = None, tests: bool = True,
             output = ["/Fe:" + str(binary)] if os.name == "nt" else ["-o", binary]
             subprocess.run([*args, *files, *output], cwd=work, env=env, check=True)
 
-        compile_program(exe, sources)
+        if tests or trace is not None:
+            compile_program(exe, sources)
+        if tests or station_trace is not None:
+            incident = Path(work) / "incident.exe"
+            compile_program(incident, [ROOT / "Tests/StationPlayback.cpp", RULES / "Recovery.cpp",
+                                      RULES / "Run.cpp"])
+            if tests:
+                subprocess.run([sys.executable, "-B", "Tests/StationPlaybackChecks.py", incident], cwd=ROOT, check=True)
         if tests:
             rescue = Path(work) / "rescue.exe"
             compile_program(rescue, [ROOT / "Tests/RecoveryChecks.cpp", RULES / "Recovery.cpp",
@@ -105,6 +112,10 @@ def rules(sanitize: bool, trace: Path | None = None, tests: bool = True,
             subprocess.run([sys.executable, "-B", "Tests/PlaybackChecks.py", exe], cwd=ROOT, check=True)
             subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "Tests",
                             "-p", "test_*.py", "-v"], cwd=ROOT, check=True)
+        if station_trace is not None:
+            from station_record import replay_station
+            with station_trace.open(encoding="utf-8-sig", errors="replace") as stream:
+                return replay_station(incident, stream, env)
         if trace is not None:
             with trace.open(encoding="utf-8-sig", errors="replace") as stream:
                 return replay(exe, stream, env)
@@ -118,9 +129,12 @@ def main() -> None:
     parser.add_argument("--field-kit", type=Path, help="check a private yard with the game's own reader")
     parser.add_argument("--lock-kit", type=Path, help="check the optional crossing kit and sound bank")
     parser.add_argument("--station-kit", type=Path, help="check the relief station kit and voice layers")
+    parser.add_argument("--station-trace", type=Path, help="replay a combined motor and incident record")
     opts = parser.parse_args()
+    if opts.trace is not None and opts.station_trace is not None:
+        parser.error("Choose one history at a time")
     rules(opts.sanitize, opts.trace, field_kit=opts.field_kit, lock_kit=opts.lock_kit,
-          station_kit=opts.station_kit)
+          station_kit=opts.station_kit, station_trace=opts.station_trace)
 
 
 if __name__ == "__main__":
