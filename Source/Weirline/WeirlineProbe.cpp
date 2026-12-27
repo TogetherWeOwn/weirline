@@ -29,6 +29,11 @@ void AWeirlineController::ExerciseProbe()
         UE_LOG(LogTemp, Display, TEXT("WL view self=%d rev=%lld phase=%d player=%d x=%d y=%d"),
                LocalId, V.Revision, int32(V.Phase), V.PlayerId, V.Site.X, V.Site.Y);
     }
+    if (bBarrier)
+    {
+        ExerciseBarrier(Now - SinceChange);
+        return;
+    }
     if (!StationRole.IsEmpty())
     {
         ExerciseRelief();
@@ -189,6 +194,22 @@ void AWeirlineController::ExerciseKey(const FKey& Button, bool bDown)
            *Button.GetFName().ToString(), bDown ? TEXT("down") : TEXT("up"));
     InputKey(FInputKeyEventArgs::CreateSimulated(Button, bDown ? IE_Pressed : IE_Released,
                                                  bDown ? 1.f : 0.f));
+}
+
+void AWeirlineController::ExerciseBarrier(double Age)
+{
+    // Start at rest, walk into the pump, mark it, back out, then stand still.
+    constexpr double Times[] = {.55, 8.6, 8.8, 9.0, 10.1, 10.8};
+    if (BarrierStep >= 6 || Age < Times[BarrierStep]) return;
+    switch (BarrierStep++)
+    {
+        case 0: ExerciseKey(EKeys::W, true); break;
+        case 1: ExerciseKey(EKeys::F8, true); break;
+        case 2: ExerciseKey(EKeys::F8, false); break;
+        case 3: ExerciseKey(EKeys::W, false); ExerciseKey(EKeys::S, true); break;
+        case 4: ExerciseKey(EKeys::S, false); break;
+        case 5: UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false); break;
+    }
 }
 
 void AWeirlineController::ExerciseSolo()

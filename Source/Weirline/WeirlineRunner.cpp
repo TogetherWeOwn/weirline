@@ -7,6 +7,7 @@
 #include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
 #include "ProceduralMeshComponent.h"
+#include "Rules/WeirlineSite.h"
 #include "WeirlineMatch.h"
 #include "WeirlineYard.h"
 
@@ -143,3 +144,43 @@ void AWeirlineRunner::Tick(float DeltaSeconds)
         LastBody = Body;
     }
 }
+
+#if !UE_BUILD_SHIPPING
+void AWeirlineRunner::MoveBlockedBy(const FHitResult& Impact)
+{
+    Super::MoveBlockedBy(Impact);
+    if (!bTracing || !Impact.bBlockingHit || FMath::Abs(Impact.ImpactNormal.Z) > .6) return;
+    if (const auto* Component = Impact.GetComponent())
+    {
+        if (!Cast<AWeirlineYard>(Component->GetOwner())) return;
+        const FString Name = Component->GetName();
+        if (!Name.StartsWith(TEXT("YardBounds_"))) return;
+        BlockedBy = FCString::Atoi(*Name + 11);
+        ContactPoint = {FMath::RoundToInt32(Impact.ImpactPoint.X), FMath::RoundToInt32(Impact.ImpactPoint.Y)};
+    }
+}
+
+void AWeirlineRunner::ObserveMovement(int32 North, int32 East, bool bMark, bool bScripted)
+{
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (Now < NextSample && !bMark) return;
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    if (!State || State->Read().Revision < 0 || !GetPlayerState()) return;
+    if (!bTracing)
+    {
+        UE_LOG(LogTemp, Display, TEXT("WLP1 start %08x %d %d %d"),
+            Weirline::SiteLayout, int32(bScripted), int32(State->Read().PaceId), int32(State->Watch().Enabled()));
+        bTracing = true;
+    }
+    NextSample = Now + .1;
+    const FVector P = GetActorLocation();
+    const auto Round = [](double Value) { return FMath::RoundToInt32(Value); };
+    UE_LOG(LogTemp, Display, TEXT("WLP1 step %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d"),
+        Round(Now * 1000.), Round(P.X), Round(P.Y), North, East, Round(GetVelocity().Size2D()),
+        Round(GetActorRotation().Yaw), Round(Camera->OrthoWidth), int32(SprintHeld()), int32(Reserve()),
+        int32(Winded()), int32(State->Read().Phase), State->Watch().Resolve, BlockedBy,
+        ContactPoint.X, ContactPoint.Y, int32(bMark));
+    BlockedBy = INDEX_NONE;
+    ContactPoint = FIntPoint::ZeroValue;
+}
+#endif

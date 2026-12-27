@@ -25,6 +25,9 @@ void AWeirlineController::BeginPlay()
 #if !UE_BUILD_SHIPPING
         FString RoleName;
         bProbe = FParse::Value(FCommandLine::Get(), TEXT("WLProbe="), RoleName);
+        bBarrier = RoleName == TEXT("barrier") && GetNetMode() == NM_Standalone;
+        bObserve = GetNetMode() == NM_Standalone &&
+            (bProbe || FParse::Param(FCommandLine::Get(), TEXT("WLObserve")));
         bClaimAfterRival = RoleName == TEXT("second");
         bContender = RoleName == TEXT("contest") || bClaimAfterRival;
         bWest = RoleName == TEXT("west");
@@ -36,7 +39,7 @@ void AWeirlineController::BeginPlay()
         bWatchChanges = bTrialCheck || bPorter || RoleName == TEXT("witness");
         if (RoleName.StartsWith(TEXT("relief-"))) StationRole = RoleName;
         bWalkingTest = (RoleName == TEXT("walk") && GetNetMode() == NM_Standalone) ||
-            bTrialCheck || bPorter || !StationRole.IsEmpty();
+            bTrialCheck || bPorter || bBarrier || !StationRole.IsEmpty();
         FString Folder;
         FGuid RunId;
         if (bWalkingTest && FParse::Value(FCommandLine::Get(), TEXT("WLFrames="), Folder) &&
@@ -52,6 +55,9 @@ void AWeirlineController::BeginPlay()
 void AWeirlineController::SetupInputComponent()
 {
     Super::SetupInputComponent();
+#if !UE_BUILD_SHIPPING
+    InputComponent->BindKey(EKeys::F8, IE_Pressed, this, &AWeirlineController::MarkPoint);
+#endif
     InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AWeirlineController::Fire);
     InputComponent->BindKey(EKeys::R, IE_Pressed, this, &AWeirlineController::Reload);
     InputComponent->BindKey(EKeys::E, IE_Pressed, this, &AWeirlineController::Use);
@@ -96,6 +102,17 @@ void AWeirlineController::PlayerTick(float DeltaSeconds)
     Runner->AddMovementInput(FVector(X, Y, 0).GetSafeNormal());
 
 #if !UE_BUILD_SHIPPING
+    if (bObserve)
+    {
+        const bool bMark = bMarkPoint;
+        bMarkPoint = false;
+        Runner->ObserveMovement(int32(X), int32(Y), bMark, bProbe);
+        if (bMark)
+        {
+            Message = TEXT("Spot marked");
+            MessageUntil = GetWorld()->GetTimeSeconds() + 1.4;
+        }
+    }
     if (bWalkingTest)
     {
         ExerciseProbe();

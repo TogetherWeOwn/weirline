@@ -26,8 +26,19 @@ public:
     bool SprintHeld() const { return bSprinting; }
     void Zoom(float Amount);
     void SetLookOffset(FVector Offset);
+#if !UE_BUILD_SHIPPING
+    virtual void MoveBlockedBy(const FHitResult& Impact) override;
+    void ObserveMovement(int32 North, int32 East, bool bMark, bool bScripted);
+#endif
 
 private:
+#if !UE_BUILD_SHIPPING
+    int32 BlockedBy = INDEX_NONE;
+    FIntPoint ContactPoint = FIntPoint::ZeroValue;
+    double NextSample = 0;
+    bool bTracing = false;
+#endif
+
     UPROPERTY()
     TObjectPtr<UCameraComponent> Camera;
 
@@ -140,6 +151,12 @@ private:
         WaitForLift, DrawFire, Cover, FollowUp, CatchUp, AtPump
     };
     void ExerciseCrossing();
+    void ExerciseBarrier(double Age);
+    bool bBarrier = false;
+    bool bObserve = false;
+    bool bMarkPoint = false;
+    void MarkPoint() { bMarkPoint = true; }
+    int32 BarrierStep = 0;
     void ExercisePorter();
     void ExerciseKey(const FKey& Button, bool bDown);
     bool bTrialCheck = false;
