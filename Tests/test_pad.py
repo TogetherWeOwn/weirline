@@ -47,6 +47,10 @@ class InputEvidence(unittest.TestCase):
             'WL padedge action=S key=Gamepad_LeftY value=0 consumed=1',
         ]
         self.assertEqual(pad.readings(rows)['shots'], [(-800, 600)])
+        other = [line.replace('RightTrigger', 'LeftTrigger').replace('LeftY', 'RightY') for line in rows]
+        self.assertEqual(pad.readings(other, alternate=True)['shots'], [(-800, 600)])
+        self.assertRaises(RuntimeError, pad.readings, other)
+        self.assertRaises(RuntimeError, pad.readings, rows, True)
         for missing in range(len(rows)):
             with self.subTest(missing=missing):
                 self.assertRaises(RuntimeError, pad.readings, rows[:missing]+rows[missing+1:])

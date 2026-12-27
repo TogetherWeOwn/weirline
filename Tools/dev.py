@@ -217,7 +217,11 @@ def main():
     parser.add_argument("--sound", action="store_true", help="measure the game mixer with its stereo output muted")
     parser.add_argument("--frames", choices=["standard", "narrow"], help="capture a rendered test off screen")
     parser.add_argument("--pad", action="store_true", help="exercise the gamepad path using Unreal key and stick events")
+    parser.add_argument("--alternate", action="store_true", help="exercise a swapped and remapped controller layout")
     args = parser.parse_args()
+    if args.alternate and (not args.pad or args.command != "crossing" or args.haul != "spill" or
+                           args.approach not in (None, "direct")):
+        parser.error("Use --alternate with a direct crossing, --pad, a clinic visit and --haul spill.")
     if args.pad:
         if args.command not in ("crossing", "relief"):
             parser.error("Use --pad with crossing or relief.")
@@ -296,7 +300,8 @@ def main():
                  args.treat, args.handoff, args.impaired)
     elif args.command == "crossing":
         from trial import exercise
-        exercise(ue, env, args.approach or "direct", args.frames or "standard", args.port, args.impaired, args.pace, args.visit, args.haul, args.book, args.repeat)
+        exercise(ue, env, args.approach or "direct", args.frames or "standard", args.port, args.impaired,
+                 args.pace, args.visit, args.haul, args.book, args.repeat, args.alternate)
     elif args.command == "walk":
         from walk import exercise
         exercise(ue, env, args.control, args.frames, args.sound, args.survey)

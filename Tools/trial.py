@@ -187,13 +187,15 @@ def verify(lines, route, size, impaired=False):
 
 
 def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, impaired: bool, pace=None, visit=None,
-             haul=None, book=None, repeat=False):
+             haul=None, book=None, repeat=False, alternate=False):
     build = build_info.verified(ROOT, ue, REVISION)
     candidate = workshop.verify()
     bank = workshop.verify_lock(candidate["layout"])
     folder = ROOT / "Saved" / "Proof" / uuid.uuid4().hex.upper()
     folder.mkdir(parents=True)
     print("Crossing proof:", folder, flush=True)
+    if alternate:
+        pad.alternate_layout(folder)
     size = walk.SIZES[frames]
     log = folder / "pilot.log"
     test = {"reserve": 1, "recount": 2}.get(visit)
@@ -243,7 +245,7 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
         lines = {}
     pilot = log.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     device = {}
-    pad.verify(pilot, device)
+    pad.verify(pilot, device, alternate)
     lines["pilot"] = pilot
     if study:
         if repeat:
