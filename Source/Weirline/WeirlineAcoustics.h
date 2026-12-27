@@ -16,6 +16,9 @@ class UWeirlineAcoustics final : public USynthComponent
 public:
     explicit UWeirlineAcoustics(const FObjectInitializer& Initializer);
     void Listen();
+#if !UE_BUILD_SHIPPING
+    bool SaveTake(const FString& Folder) const;
+#endif
     void Follow(const FMotorView& View);
     void Footfall(const FVector& At, bool bLoaded, bool bLeft);
 

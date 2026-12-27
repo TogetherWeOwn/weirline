@@ -6,7 +6,11 @@
 #include "InputKeyEventArgs.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "UnrealClient.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "WeirlineAcoustics.h"
 #include "WeirlineMatch.h"
+#include "WeirlineYard.h"
 
 void AWeirlineController::ExerciseProbe()
 {
@@ -205,6 +209,19 @@ void AWeirlineController::ExerciseSolo()
     case 4:
         if (FrameReady())
         {
+            if (FParse::Param(FCommandLine::Get(), TEXT("WLCheckMix")))
+            {
+                if (Age < 3.)
+                {
+                    return;
+                }
+                const auto* Yard = GetWorld()->GetGameState<AWeirlineState>()->GetYard();
+                const auto* Audio = Yard ? Yard->FindComponentByClass<UWeirlineAcoustics>() : nullptr;
+                if (!Audio || !Audio->SaveTake(ProofFolder))
+                {
+                    UE_LOG(LogTemp, Error, TEXT("WL could not save the yard generator output"));
+                }
+            }
             bFinished = true;
             UE_LOG(LogTemp, Display, TEXT("WL walk complete"));
             UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);

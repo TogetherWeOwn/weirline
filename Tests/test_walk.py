@@ -110,3 +110,33 @@ class SoloProof(unittest.TestCase):
         lines = [row.replace("seen=0 x=-1042 y=92", "seen=0 x=55 y=79") for row in trip()]
         with self.assertRaisesRegex(RuntimeError, "loading pad"):
             verify(lines, False)
+
+
+class SoundFile(unittest.TestCase):
+    def test_save_the_generated_stereo_frames_without_resampling(self):
+        import struct
+        import tempfile
+        import wave
+        import walk
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            path = folder / "yard.pcm"
+            rate = 16000
+            frames = 4 * rate
+            record = f"LogTemp: Display: WL take frames={frames} rate={rate}"
+            good = struct.pack("<hhhh", 1015, -1317, -990, 1172) * (frames // 2)
+            for raw in (bytes(len(good)), good[:-1], good + bytes(4),
+                        struct.pack("<hh", 317, 317) * frames, struct.pack("<hh", 400, 0) * frames,
+                        struct.pack("<hh", 230, -32768) * frames):
+                path.write_bytes(raw)
+                with self.assertRaises(RuntimeError):
+                    walk.save_take(folder, [record])
+            path.write_bytes(good)
+            for logs in ([], [record, record], [record + "?"], [record.replace("16000", "0")]):
+                with self.assertRaises(RuntimeError):
+                    walk.save_take(folder, logs)
+            result = walk.save_take(folder, [record])
+            with wave.open(str(folder / result["file"]), "rb") as audio:
+                self.assertEqual((audio.getframerate(), audio.getnchannels(), audio.getsampwidth()), (rate, 2, 2))
+                self.assertEqual(audio.readframes(frames), good)
+            self.assertEqual(result["frames"], frames)

@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+from array import array
 import json
 from pathlib import Path
 import re
 import struct
 import subprocess as sp
+import sys
 import time
 import uuid
+import wave
 
 import build_info
 import workshop
@@ -88,6 +91,29 @@ def verify_mix(rows):
     return {"event_mask": events, "powered_samples": samples, "muted": True}
 
 
+def save_take(folder: Path, rows):
+    entries = [line for line in rows if "WL take " in line]
+    require(len(entries) == 1, "Expected one audio capture")
+    take = re.search(r"WL take frames=(\d+) rate=(\d+)$", entries[0])
+    require(take is not None, "Invalid capture metadata")
+    frames, rate = map(int, take.groups())
+    require(16000 <= rate <= 192000 and 4 * rate <= frames <= 30 * rate, "Invalid capture length")
+    source = folder / "yard.pcm"
+    require(source.is_file() and source.stat().st_size == frames * 4, "Incomplete stereo capture")
+    raw = source.read_bytes()
+    samples = array("h", raw)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    left, right = samples[::2], samples[1::2]
+    peaks = [max(abs(min(side)), abs(max(side))) for side in (left, right)]
+    require(min(peaks) > 32 and max(peaks) < 32767 and left != right, "Silent, clipped or dual-mono capture")
+    path = folder / "yard.wav"
+    with wave.open(str(path), "wb") as file:
+        file.setparams((2, 2, rate, frames, "NONE", "NONE"))
+        file.writeframes(raw)
+    return {"file": path.name, "sha256": build_info.digest(path), "frames": frames, "rate": rate, "peaks": peaks}
+
+
 def exercise(ue: Path, env: dict[str, str], control: bool, frames: str | None, sound: bool = False):
     build = build_info.verified(ROOT, ue, REVISION)
     folder = ROOT / "Saved" / "Proof" / uuid.uuid4().hex.upper()
@@ -110,6 +136,7 @@ def exercise(ue: Path, env: dict[str, str], control: bool, frames: str | None, s
     proof = verify(rows, control)
     if sound:
         proof["sound"] = verify_mix(rows)
+        proof["sound"]["take"] = save_take(folder, rows)
     if candidate:
         workshop.confirm(ROOT, candidate, rows)
         proof["workshop"] = candidate

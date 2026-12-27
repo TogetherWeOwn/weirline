@@ -6,6 +6,8 @@
 #include "GameFramework/PlayerController.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "WeirlineMatch.h"
 #include <atomic>
 
@@ -16,6 +18,40 @@ struct FCanalFeed
     std::atomic<uint32> Heard{0};
     std::atomic<int32> PoweredSamples{0};
     bool bTest = false;
+
+#if !UE_BUILD_SHIPPING
+    TArray<int16> Capture;
+    std::atomic<int32> Written{0};
+    std::atomic<int32> Rate{0};
+
+    void Record(const float* Out, int32 Count, int32 SampleRate, bool bStarted)
+    {
+        const int32 At = Written.load();
+        if (At < 0 || (At == 0 && !bStarted))
+        {
+            return;
+        }
+        if (At == 0)
+        {
+            Rate.store(SampleRate);
+        }
+        if (SampleRate != Rate.load() || Count > Capture.Num() - At || Count % 2 != 0)
+        {
+            Written.store(-1);
+            return;
+        }
+        for (int32 I = 0; I < Count; ++I)
+        {
+            if (!FMath::IsFinite(Out[I]) || FMath::Abs(Out[I]) >= 1.f)
+            {
+                Written.store(-1);
+                return;
+            }
+            Capture[At + I] = int16(FMath::RoundToInt(Out[I] * 32767.f));
+        }
+        Written.store(At + Count);
+    }
+#endif
 };
 
 namespace
@@ -26,7 +62,7 @@ class FCanalGenerator final : public ISoundGenerator
 {
 public:
     FCanalGenerator(TSharedRef<FCanalFeed, ESPMode::ThreadSafe> InFeed, int32 Rate)
-        : Feed(MoveTemp(InFeed)), Mix(Rate) {}
+        : Feed(MoveTemp(InFeed)), Mix(Rate), PlaybackRate(Rate) {}
 
     virtual int32 GetNumChannels() const override { return 2; }
 
@@ -44,6 +80,9 @@ public:
         Mix.Render(std::span<float>(Out, static_cast<std::size_t>(Count)));
         if (Feed->bTest)
         {
+#if !UE_BUILD_SHIPPING
+            Feed->Record(Out, Count, PlaybackRate, Batch != 0);
+#endif
             float Peak = 0;
             for (int32 I = 0; I < Count; ++I)
             {
@@ -65,6 +104,7 @@ public:
 private:
     TSharedRef<FCanalFeed, ESPMode::ThreadSafe> Feed;
     Soundscape Mix;
+    const int32 PlaybackRate;
 };
 
 bool OnGrate(double X, double Y)
@@ -111,10 +151,39 @@ void UWeirlineAcoustics::Listen()
     if (!FParse::Param(FCommandLine::Get(), TEXT("nosound")) && GetWorld()->AllowAudioPlayback())
     {
         Feed = MakeShared<FCanalFeed, ESPMode::ThreadSafe>();
+#if !UE_BUILD_SHIPPING
         Feed->bTest = FParse::Param(FCommandLine::Get(), TEXT("WLCheckMix"));
+        if (Feed->bTest)
+        {
+            Feed->Capture.SetNumUninitialized(30 * 192000 * 2);
+        }
+#endif
         Start();
     }
 }
+
+#if !UE_BUILD_SHIPPING
+bool UWeirlineAcoustics::SaveTake(const FString& Folder) const
+{
+    if (!Feed || !Feed->bTest || Folder.IsEmpty())
+    {
+        return false;
+    }
+    const int32 Count = Feed->Written.load();
+    if (Count <= 0)
+    {
+        return false;
+    }
+    const uint8* Data = reinterpret_cast<const uint8*>(Feed->Capture.GetData());
+    const TArrayView64<const uint8> Bytes(Data, int64(Count) * sizeof(int16));
+    if (!FFileHelper::SaveArrayToFile(Bytes, *(Folder / TEXT("yard.pcm"))))
+    {
+        return false;
+    }
+    UE_LOG(LogTemp, Display, TEXT("WL take frames=%d rate=%d"), Count / 2, Feed->Rate.load());
+    return true;
+}
+#endif
 
 void UWeirlineAcoustics::Follow(const FMotorView& View)
 {
