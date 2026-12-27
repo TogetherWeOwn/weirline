@@ -532,8 +532,13 @@ void FWeirlineStudy::Drive(double Now)
             Reloaded.Load(P.SettingsFile);
             if (P.bOpen || P.Map!=Weirline::Input::Bindings{} || Reloaded.Map!=P.Map ||
                 !Reloaded.Status.IsEmpty() || !FPaths::FileExists(P.SettingsFile))
+            {
                 UE_LOG(LogTemp,Error,TEXT("WL layout failed reload"));
-            else UE_LOG(LogTemp,Display,TEXT("WL layout reloaded after swap and restore"));
+            }
+            else
+            {
+                UE_LOG(LogTemp,Display,TEXT("WL layout reloaded after swap and restore"));
+            }
         }
         return;
     }
