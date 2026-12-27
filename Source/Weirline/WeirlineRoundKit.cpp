@@ -32,17 +32,31 @@ void AWeirlineYard::LoadRound()
     TArray<TArray<int16>> Clips;
     const TCHAR* Cues[] = {TEXT("prime"),TEXT("fill"),TEXT("cap"),TEXT("tally"),TEXT("latch"),
         TEXT("paper"),TEXT("cup"),TEXT("boot")};
-    static_assert(UE_ARRAY_COUNT(Cues) == int32(EWardCue::Count));
-    for (const TCHAR* Cue : Cues)
+    const TCHAR* Effects[] = {TEXT("pressure"),TEXT("release"),TEXT("membrane"),
+        TEXT("shelter"),TEXT("bench"),TEXT("strap")};
+    static_assert(UE_ARRAY_COUNT(Cues) == int32(EWardCue::Pressure));
+    static_assert(UE_ARRAY_COUNT(Cues) + UE_ARRAY_COUNT(Effects) == int32(EWardCue::Count));
+    const auto ReadClip = [&Clips](const FString& File)
     {
-        const FString File = Root / (FString(Cue) + TEXT(".pcm"));
         const int64 Count = IFileManager::Get().FileSize(*File);
         TArray<uint8> Bytes;
         if (Count < 2 || Count > 960000 || Count % 2 ||
-            !FFileHelper::LoadFileToArray(Bytes, *File) || Bytes.Num() != Count) return;
+            !FFileHelper::LoadFileToArray(Bytes, *File) || Bytes.Num() != Count) return false;
         auto& Clip = Clips.AddDefaulted_GetRef();
         Clip.SetNumUninitialized(Bytes.Num()/2);
         FMemory::Memcpy(Clip.GetData(),Bytes.GetData(),Bytes.Num());
+        return true;
+    };
+    for (const TCHAR* Cue : Cues)
+        if (!ReadClip(Root / (FString(Cue) + TEXT(".pcm")))) return;
+    if (IFileManager::Get().DirectoryExists(*(Root / TEXT("Pressure"))))
+    {
+        for (const TCHAR* EffectName : Effects)
+        {
+            if (ReadClip(Root / TEXT("Pressure") / (FString(EffectName) + TEXT(".pcm")))) continue;
+            Clips.SetNum(int32(EWardCue::Pressure));
+            break;
+        }
     }
 
     TMap<FName,TObjectPtr<UTexture2D>> Loaded;
@@ -62,9 +76,11 @@ void AWeirlineYard::LoadRound()
         if (auto* ItemIcon = FImageUtils::ImportFileAsTexture2D(FilterPath))
             Loaded.Add(FName(TEXT("filter")),ItemIcon);
     RoomArt = MoveTemp(Loaded);
+    UE_LOG(LogTemp, Display, TEXT("WL pressure cues=%d filter=%d"),
+        Clips.Num()-int32(EWardCue::Pressure),int32(RoomArt.Contains(FName(TEXT("filter")))));
     Ambience->PrimeRoom(MoveTemp(Clips));
     UE_LOG(LogTemp, Display, TEXT("WL round images=%d pages=%d sounds=%d"),
-        RoomArt.Num() - int32(RoomArt.Contains(FName(TEXT("filter")))), Pages.Num(), int32(EWardCue::Count));
+        RoomArt.Num() - int32(RoomArt.Contains(FName(TEXT("filter")))), Pages.Num(), int32(EWardCue::Pressure));
 }
 
 void AWeirlineYard::Sound(EWardCue Cue) const

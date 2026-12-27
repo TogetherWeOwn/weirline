@@ -189,7 +189,8 @@ void AWeirlineHUD::DrawHUD()
     else if (bDone)
     {
         Objective = !bReturn ? TEXT("WATER RESTORED") :
-            Box.Place == ECorePlace::Banked ? (Box.Raw ? TEXT("REFIT THE CORE") : TEXT("FILTER READY")) :
+            Box.Place == ECorePlace::Banked ? (Box.Raw ? TEXT("REFIT THE CORE") :
+            Box.Masks.Contains(Id) ? TEXT("FILTER ON") : Box.Clean ? TEXT("FILTER READY") : TEXT("CREW EQUIPPED")) :
             Box.Place == ECorePlace::Ground ? TEXT("RECOVER CORE") :
             Box.Holding(Id) ? TEXT("BACK TO DEPOT") : TEXT("ESCORT CARRIER");
     }

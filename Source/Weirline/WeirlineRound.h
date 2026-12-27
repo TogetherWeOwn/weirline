@@ -34,4 +34,8 @@ private:
     double Stride = 0.;
 };
 
-enum class EWardCue : uint8 { Turn, Fill, Cap, Tally, Latch, Paper, Cup, Boot, Count };
+enum class EWardCue : uint8
+{
+    Turn, Fill, Cap, Tally, Latch, Paper, Cup, Boot,
+    Pressure, Release, Membrane, Shelter, Bench, Strap, Count
+};

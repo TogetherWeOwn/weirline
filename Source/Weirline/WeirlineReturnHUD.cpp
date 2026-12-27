@@ -44,7 +44,7 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
     }
     if (bAtDepot && !bCarrying && !State.Read().HeldBy(Id))
     {
-        const FString Stock = FString::Printf(TEXT("DEPOT   %d USED   %d READY"),Box.Raw,Box.Clean);
+        const FString Stock = FString::Printf(TEXT("SHELF   %d USED   %d READY"),Box.Raw,Box.Clean);
         Caption(Stock,Edge,Edge+80*S,283*S,Mint);
         if (!bStored && (bReady || Box.Clean || Box.Raw))
         {
@@ -121,7 +121,8 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
     if (bStored)
     {
         if (bAtDepot && State.GetNetMode() == NM_Standalone)
-            Caption(TEXT("N  START NEXT TRIP"),Mid-162*S,Base-135*S,324*S,Mint);
+            Caption(bReady ? TEXT("N  RESTART   /   FILTER STORED") : TEXT("N  START NEXT TRIP"),
+                    Mid-162*S,Base-135*S,324*S,Mint);
         Action = !bAtDepot ? TEXT("CORE AT DEPOT") : Box.Raw ? TEXT("C  REFIT CORE INTO FILTER") :
             bReady ? TEXT("B  RETURN FILTER") : Box.Clean ? TEXT("B  WEAR FILTER") : TEXT("CREW HAS FILTER");
     }

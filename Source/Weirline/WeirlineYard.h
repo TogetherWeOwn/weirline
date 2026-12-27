@@ -48,6 +48,7 @@ private:
     void LoadRound();
     uint8 LastVent = 0;
     int64 LastTransfer = 0;
+    int32 LastRaw = 0;
 
     UPROPERTY()
     TMap<FName, TObjectPtr<UTexture2D>> RoomArt;

@@ -87,12 +87,15 @@ void AWeirlineYard::Tick(float DeltaSeconds)
         {
             using Pulse = Weirline::Store::Effect;
             const auto Signal = Pulse(Locker.Vent);
-            if (Signal == Pulse::Warning) Sound(EWardCue::Turn);
-            else if (Signal == Pulse::Released) Sound(EWardCue::Fill);
-            else if (Signal == Pulse::Protected) Sound(EWardCue::Cap);
+            if (Signal == Pulse::Warning) Sound(EWardCue::Pressure);
+            else if (Signal == Pulse::Released) Sound(EWardCue::Release);
+            else if (Signal == Pulse::Protected) Sound(EWardCue::Membrane);
+            else if (Signal == Pulse::Missed) Sound(EWardCue::Shelter);
         }
         else if (LastTransfer && LastTransfer != Locker.Sequence)
-            Sound(EWardCue::Latch);
+            Sound(LastRaw > Locker.Raw ? EWardCue::Bench :
+                  LastRaw < Locker.Raw ? EWardCue::Latch : EWardCue::Strap);
+        LastRaw = Locker.Raw;
         LastVent = Locker.Vent;
         LastTransfer = Locker.Sequence;
     }

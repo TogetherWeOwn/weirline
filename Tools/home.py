@@ -146,7 +146,10 @@ def check(lines, case, folder, size, before, book):
     require([int(p[4]) for p in photos] == expected, "Wrong hands in capture")
     take = folder/"home"
     names = walk.check_frames(take,size,[n+".png" for n in stages])
-    mix = 17 + {1:2,2:4,3:0}[case]
+    require([line.split("WL pressure ")[1] for line in pilot if "WL pressure " in line]
+            == ["cues=6 filter=1"], "Incomplete depot art or effects")
+    # Bank latch, pressure valve, bench, strap and the reaction for this lane.
+    mix = (1<<4) | (1<<8) | (1<<12) | (1<<13) | (1<<{1:9,2:10,3:11}[case])
     require([line.split("WL room mix=")[1] for line in travel if "WL room mix=" in line]
             == [f"{mix} muted=1"], "Incomplete warning, surge or locker audio")
     proof = dict(book=book, case=case, controls=controls, commands=commands, signals=signals,
@@ -161,7 +164,7 @@ def check(lines, case, folder, size, before, book):
         prefix = [line for line in prefix[:first] if "WL key " not in line] + prefix[first:]
         marker, = [i for i,line in enumerate(prefix) if "WL start round=" in line]
         require([line.split("WL room mix=")[1] for line in prefix[:marker] if "WL room mix=" in line]
-                == ["16 muted=1"], "Missing equipment sound before the clinic")
+                == ["8192 muted=1"], "Missing equipment sound before the clinic")
         prefix = [line for line in prefix[:marker] if "WL room mix=" not in line] + prefix[marker:]
     return proof, prefix + [line for line in travel if not any(t in line for t in ("WL key ","WL take ","WL room mix="))]
 
