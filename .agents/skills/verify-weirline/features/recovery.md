@@ -17,6 +17,8 @@ Use `python -B Tools/dev.py pair` with no manual host running. It creates its ow
 
 Run `python -B Tools/dev.py pair --reverse` to let the second connection claim the motor before the first sends its stale request. The second player must disconnect, the first must finish and the late arrival must have a fresh ID. Combine with `--impaired` to repeat under delay and loss. Keep the ordinary race as a separate test.
 
+For four connected players, run `python -B Tools/dev.py pair --crew` and `python -B Tools/dev.py pair --crew --reverse --impaired`. Check the bank and gate logs as well. Each observer must keep a distinct player ID and see the same five snapshots as the server. These sessions include stationary observers. They do not measure four active players.
+
 ## Gotchas
 
 Use `--port 17778` on every command in a session if the default UDP port 17777 is occupied. In a normal race either connection may win. The late connection is a new player. This does not verify account recovery. The test drives server requests and movement. A separate control test covers keyboard bindings. External routing remains untested. See `Tools/pair.py` and `Source/Weirline/WeirlineMatch.cpp`.

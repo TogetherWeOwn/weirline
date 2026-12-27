@@ -20,6 +20,7 @@ FATAL = re.compile(
     r"Fatal error:|Assertion failed:|Ensure condition failed|LowLevelFatalError"
     r"|\bLog\w+: Error:|FNetGUIDCache::SupportsObject:.*WeirlineYard.*NOT Supported"
 )
+OBSERVERS = ("bank", "gate")
 SIMULATION = {"PktLag": 65, "PktLoss": 2}
 SETTING = re.compile(r"\b(PktLag|PktLoss) set to (\d+)\b")
 
@@ -35,11 +36,13 @@ def check_pad(claims):
     require(positions <= pads and len(positions) == len(claims), "Unexpected or shared loading pad position")
 
 
-def verify(lines: dict[str, list[str]], impaired=False, reverse=False) -> dict:
+def verify(lines: dict[str, list[str]], impaired=False, reverse=False, crew=False) -> dict:
     def parse(role, pattern):
         return [match.groups() for row in lines[role] if (match := pattern.search(row))]
 
-    for name in ("host", "left", "right", "late"):
+    observers = OBSERVERS if crew else ()
+    require(set(lines) == {"host", "left", "right", "late", *observers}, "Unexpected or missing connection")
+    for name in lines:
         require(not any(FATAL.search(row) for row in lines[name]), f"Runtime fault in {name}")
         reported = {(key, int(value)) for key, value in parse(name, SETTING)}
         if impaired:
@@ -77,6 +80,16 @@ def verify(lines: dict[str, list[str]], impaired=False, reverse=False) -> dict:
     require(len(views["late"]) == 1 and views["late"][0][1:] == states[-1][:5] and
             int(views["late"][0][0]) >= 0 and views["late"][0][0] not in owners,
             "A late joiner did not start with the final state")
+    identities = {int(who) for who in owners} | {int(views["late"][0][0])}
+    witnesses = {}
+    for name in observers:
+        snapshots = parse(name, VIEW)
+        require([v[1:] for v in snapshots] == [row[:5] for row in states], f"{name} missed a transfer")
+        identity = int(snapshots[0][0])
+        require(identity >= 0 and identity not in identities and all(int(v[0]) == identity for v in snapshots),
+                f"{name} changed or shared an identity")
+        identities.add(identity)
+        witnesses[name] = identity
     orders = parse("host", ORDER)
     check_pad(orders[:2])
     outcomes = [(actor, act, rev, result) for actor, act, rev, _, _, result in orders]
@@ -85,18 +98,20 @@ def verify(lines: dict[str, list[str]], impaired=False, reverse=False) -> dict:
                          (last, "2", "3", "1")], f"Unexpected order results {outcomes}")
     require(sum("WL reply result=1" in row for row in lines[survivor]) == 2,
             "Both stale requests must be rejected on the surviving client")
-    return {"winner": owners[first], "delivered_by": survivor,
+    return {"winner": owners[first], "delivered_by": survivor, "crew": witnesses,
             "history": steps, "late_revision": 4, "stale_rejections": 2,
             "simulation_requested": SIMULATION if impaired else {}, "reverse": reverse}
 
 
-def exercise(ue: Path, env: dict[str, str], port: int, impaired: bool, reverse: bool = False):
+def exercise(ue: Path, env: dict[str, str], port: int, impaired: bool, reverse: bool = False,
+             crew: bool = False):
     build = build_info.verified(ROOT, ue, REVISION)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("127.0.0.1", port))
     base = ROOT / "Saved" / "Proof"
     base.mkdir(exist_ok=True, parents=True)
     folder = Path(tempfile.mkdtemp(prefix="pair-", dir=base))
+    observers = OBSERVERS if crew else ()
     events = queue.Queue()
     children = {}
     captured = {}
@@ -154,10 +169,13 @@ def exercise(ue: Path, env: dict[str, str], port: int, impaired: bool, reverse: 
         launch("host")
         until("server readiness", lambda: has("host", f"listening on port {port}") and
               has("host", "WL state rev=0 "), 420)
+        for name in observers:
+            launch(name, "watch")
+            until(f"{name} arrival", lambda role=name: has(role, " rev=0 "))
         launch("left", "second" if reverse else "contest")
-        until("first connection", lambda: has("left", " rev=0 "))
+        until("first claimant", lambda: has("left", " rev=0 "))
         launch("right", "contest")
-        until("contested claim", lambda: all(has(key, " rev=1 ") for key in ("left", "right"))
+        until("contested claim", lambda: all(has(key, " rev=1 ") for key in ("left", "right", *observers))
               and any(has(key, "WL reply result=1") for key in ("left", "right")))
         loser = "left" if has("left", "WL reply result=1") else "right"
         stop("right" if loser == "left" else "left")
@@ -167,7 +185,8 @@ def exercise(ue: Path, env: dict[str, str], port: int, impaired: bool, reverse: 
               len([row for row in captured["host"] if "WL order " in row]) >= 5)
         launch("late", "watch")
         until("late connection", lambda: has("late", " rev=4 "))
-        proof = verify(captured, impaired, reverse)
+        until("crew sees the pump", lambda: all(has(key, " rev=4 ") for key in observers))
+        proof = verify(captured, impaired, reverse, crew)
         trace = folder / "history.txt"
         trace.write_text("\n".join(host_events(captured["host"])) + "\n", encoding="utf-8")
         proof.update(seconds=round(time.monotonic() - started, 2),

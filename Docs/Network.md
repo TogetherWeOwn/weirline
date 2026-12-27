@@ -22,6 +22,12 @@ Run `python -B Tools/dev.py pair` after an editor build. The tool reserves no pu
 
 Read `Saved/Proof/pair-*/pass.json` from the run just completed, the exit code and the host and client logs together. The test stops on missing observations, contradictory identities, an extra delivery or a timeout. The fixtures in `Tests/test_pair.py` check that the verifier rejects broken evidence. They cannot prove an engine run.
 
+## Fill the four starting positions
+
+Use `python -B Tools/dev.py pair --crew`. Two observers join before the two claimants. The host, both observers and both claimants run together until all four players see the same carrier. The carrier leaves. Each observer must see every revision in order, and neither can share an identity with either claimant or with the new arrival. The second claimant may arrive with the motor already held. The original two-client race remains a separate test.
+
+Repeat with `--crew --reverse --impaired` to change the claimant order and simulate a poor connection. These are local game processes. Observers track the replicated motor and stay on the pad. Their receipts say nothing about human coordination, rendering performance or four players moving at once.
+
 ## Delay and packet loss
 
 Run `python -B Tools/dev.py pair --impaired` separately. It requests a 65 ms outgoing delay and a 2 percent outgoing loss probability in each process. The host, both original clients and the late arrival must each log both settings. A command line alone proves nothing. Record the results of both runs, including any failures. The same outcomes must hold with either winner.

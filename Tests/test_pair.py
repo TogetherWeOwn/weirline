@@ -125,3 +125,54 @@ class TraceReader(unittest.TestCase):
             lines["host"][3] = lines["host"][3].replace("x=-858 y=92", bad)
             with self.subTest(where=bad), self.assertRaisesRegex(RuntimeError, "loading pad"):
                 verify(lines)
+
+
+def crew_trace():
+    lines = capture()
+    for name, player in (("bank", 15), ("gate", 16)):
+        lines[name] = [row.replace("self=12", f"self={player}") for row in lines["left"] if "WL view" in row]
+    return lines
+
+
+class CrewReader(unittest.TestCase):
+    def test_four_connected_players_and_a_new_arrival(self):
+        proof = verify(crew_trace(), crew=True)
+        self.assertEqual(proof["crew"], {"bank": 15, "gate": 16})
+        self.assertEqual(proof["delivered_by"], "left")
+        with self.assertRaises(RuntimeError):
+            verify(capture(), crew=True)
+        with self.assertRaises(RuntimeError):
+            verify(crew_trace())
+
+    def test_every_witness_must_observe_the_same_transfer(self):
+        for who in ("bank", "gate"):
+            for changed in ("self=13", "phase=1", "x=-858", "player=15", ""):
+                with self.subTest(who=who, change=changed):
+                    lines = crew_trace()
+                    row = lines[who][2]
+                    if changed:
+                        key = changed.split("=")[0]
+                        row = " ".join(changed if v.startswith(key + "=") else v for v in row.split())
+                    lines[who][2] = row if changed else ""
+                    with self.assertRaises(RuntimeError):
+                        verify(lines, crew=True)
+
+    def test_each_connection_has_a_unique_identity(self):
+        for player in (-1, 12, 13, 14, 16):
+            lines = crew_trace()
+            lines["bank"] = [s.replace("self=15", f"self={player}") for s in lines["bank"]]
+            with self.subTest(player=player), self.assertRaises(RuntimeError):
+                verify(lines, crew=True)
+
+    def test_extra_clients_report_network_settings_and_faults(self):
+        lines = crew_trace()
+        for rows in lines.values():
+            rows[:0] = ["PktLag set to 65", "PktLoss set to 2"]
+        verify(lines, impaired=True, crew=True)
+        lines["gate"].pop(0)
+        with self.assertRaises(RuntimeError):
+            verify(lines, impaired=True, crew=True)
+        lines = crew_trace()
+        lines["bank"].append("LogNet: Error: lost connection")
+        with self.assertRaises(RuntimeError):
+            verify(lines, crew=True)
