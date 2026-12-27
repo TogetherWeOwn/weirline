@@ -197,6 +197,8 @@ def main():
     parser.add_argument("--station", choices=["aid", "protected", "contested"], help="practice one rescue or recovery")
     parser.add_argument("--treat", action="store_true", help="give aid in place in the relief drive")
     parser.add_argument("--handoff", action="store_true", help="replace a disconnected helper in the relief drive")
+    parser.add_argument("--haul", choices=["spill","shield","detour"], help="return via a surge or its outer lane")
+    parser.add_argument("--book", help="32 hexadecimal digits for a disposable solo locker")
     parser.add_argument("--visit", choices=["reserve", "recount"], help="continue the crossing through the clinic")
     parser.add_argument("--approach", choices=["direct", "west", "advance", "rush", "escort"], help="route for the crossing test")
     parser.add_argument("--pace", choices=["full", "short"], help="compare sprint duration under load at equal speeds")
@@ -218,6 +220,13 @@ def main():
         parser.error("Choose a port from 1024 through 65535.")
     if args.sluice and args.command not in ("solo", "host", "join"):
         parser.error("Use --sluice with solo, host or join.")
+    if args.haul and not args.visit:
+        parser.error("Use --haul after a --visit.")
+    if args.book is not None and (not args.haul or args.approach == "advance" or
+                                  not re.fullmatch(r"[a-fA-F0-9]{32}", args.book)):
+        parser.error("Use --book with 32 hex digits and a solo --haul.")
+    if args.haul == "shield" and not args.book:
+        parser.error("Use --book with a filter from a previous solo trip.")
     if args.visit and (args.command != "crossing" or args.approach in ("escort", "rush")):
         parser.error("Use --visit with the direct, west or advance crossing.")
     if args.approach and args.command != "crossing":
@@ -277,7 +286,7 @@ def main():
                  args.treat, args.handoff, args.impaired)
     elif args.command == "crossing":
         from trial import exercise
-        exercise(ue, env, args.approach or "direct", args.frames or "standard", args.port, args.impaired, args.pace, args.visit)
+        exercise(ue, env, args.approach or "direct", args.frames or "standard", args.port, args.impaired, args.pace, args.visit, args.haul, args.book)
     elif args.command == "walk":
         from walk import exercise
         exercise(ue, env, args.control, args.frames, args.sound, args.survey)
