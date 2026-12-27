@@ -44,13 +44,16 @@ class FieldNotes(unittest.TestCase):
     def test_shot_labels_use_the_actual_bank_and_ignore_misses(self):
         from fieldnotes import LAYOUT
         from route_view import render
-        rows = [step(0)] + [[2, ms, 5, 1, 0, n, -92, n, -310, 2, blocked, 2]
-                            for ms, n, blocked in [(1,-439,1), (2,0,1), (3,459,1), (4,0,0)]]
+        impacts = [(-432, -313, 1), (0, -310, 1), (459, -310, 1), (0, -310, 0),
+                   (-439, -310, 1), (-434, -313, 1), (-428, -314, 1)]
+        rows = [step(0)] + [[2, ms, 5, 1, 0, n, -92, n, e, 2, blocked, 2]
+                            for ms, (n, e, blocked) in enumerate(impacts, 1)]
         for layout in (HEADER['layout'], LAYOUT):
             record = combine(dict(HEADER, layout=layout), [packet(rows=rows)], 'script')
             html = render(record, summarize(record))
             data = json.loads(html.split('id="packet">')[1].split('</script>')[0])
-            self.assertEqual(data['banks'], {'1':'supplies', '2':'sandbags', '3':'pipes'})
+            self.assertEqual(data['banks'], {'1':'supplies', '2':'sandbags', '3':'pipes',
+                                             '5':'cover', '6':'supplies', '7':'supplies'})
 
     def test_operator_report_keeps_the_assigned_cohort_and_feedback(self):
         comment = [120, 0, 0, "I thought the path was open. 🐾"]
