@@ -106,6 +106,13 @@ TArray<FVector> Card(double Width, double Height, double Anchor, double Bias)
     return {Top - Right, Top + Right, Top + Right - Up, Top - Right - Up};
 }
 
+TArray<FVector> RunnerCard(int32 Layer)
+{
+    // Both layers meet at the waist. The leg sheet reserves 55 more units for the forward boot.
+    const double Anchor = Layer == 1 ? 244. : 299.;
+    return Card(201, 201, Anchor / 320., 18. + Layer);
+}
+
 bool OnCard(UProceduralMeshComponent* Model, int32 Layer, Weirline::Art::Socket Tip,
             bool bMirror, FVector& World)
 {
@@ -235,7 +242,7 @@ UProceduralMeshComponent* AWeirlineYard::Outfit(AActor* Runner) const
     Shade(Model, Paint[int32(Sheet::Shadow)], 96.);
     for (int32 I = 1; I <= 2; ++I)
     {
-        Section(Model, I, Paint[I-1], Card(201, 201, 299./320., 18. + I), Region({4,0,false}));
+        Section(Model, I, Paint[I-1], RunnerCard(I), Region({4,0,false}));
     }
     Model->RegisterComponent();
     return Model;
@@ -243,8 +250,8 @@ UProceduralMeshComponent* AWeirlineYard::Outfit(AActor* Runner) const
 
 void AWeirlineYard::Animate(UProceduralMeshComponent* Model, Weirline::Pose Legs, Weirline::Pose Body) const
 {
-    Model->UpdateMeshSection(1, Card(201, 201, 299./320., 19.), {}, Region(Legs), {}, {});
-    Model->UpdateMeshSection(2, Card(201, 201, 299./320., 20.), {}, Region(Body), {}, {});
+    Model->UpdateMeshSection(1, RunnerCard(1), {}, Region(Legs), {}, {});
+    Model->UpdateMeshSection(2, RunnerCard(2), {}, Region(Body), {}, {});
 }
 
 bool AWeirlineRunner::BarrelTip(FVector& World) const

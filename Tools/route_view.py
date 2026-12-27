@@ -1,7 +1,7 @@
 """A self-contained, offline editor report. Nothing is imported or sent by the page."""
 import json
-from pathlib import Path
 import re
+import zlib
 
 QUESTIONS = [
     ('Open note',),
@@ -15,13 +15,16 @@ QUESTIONS = [
 
 
 def render(record, report):
-    from fieldnotes import OBJECTS, ROOT, validate
+    from fieldnotes import OBJECTS, ROOT, SITES, validate
     validate(record)
-    code = (ROOT / 'Source/Weirline/Rules/WeirlineSite.h').read_text(encoding='utf-8')
+    code = SITES.get(record['layout'])
+    if code is None:
+        header = (ROOT / 'Source/Weirline/Rules/WeirlineSite.h').read_text(encoding='utf-8')
+        code = ''.join(row for row in header.splitlines(keepends=True) if row.startswith('    {'))
     rects = [[0]*6, [0,-935,3060,30,154,0],[-1515,0,30,1840,154,0],
              [0,935,3060,30,154,0],[1515,0,30,1840,154,0]]
     rects += [list(map(float,row.split(','))) for row in re.findall(r'\{([\d., -]+)\},',code)]
-    if f"0x{record['layout']}u" not in code or len(rects) != len(OBJECTS):
+    if f"{zlib.crc32(code.encode()):08x}" != record['layout'] or len(rects) != len(OBJECTS):
         raise ValueError('The replay needs its original layout')
     content = json.dumps(dict(r=record, stats=report, rects=rects, labels=OBJECTS, questions=QUESTIONS),
                          ensure_ascii=True, separators=(',',':')).replace('<',r'\u003c')

@@ -9,9 +9,10 @@ import re
 import subprocess
 import uuid
 from typing import NamedTuple
+from archived_sites import SITES
 
 ROOT = Path(__file__).resolve().parents[1]
-LAYOUT = '6311db73'
+LAYOUT = '44e6bf98'
 OBJECTS = ('Ground', 'West edge', 'South edge', 'East edge', 'North edge',
            'Tow truck', 'Coil shed', 'Parts shelf', 'Sacks by the shed', 'Return relay',
            'Oil tank', 'Clinic feed', 'Pump face', 'West fitting', 'West pipe',
@@ -59,7 +60,8 @@ def validate(record):
     keys = {'v', 'run', 'build', 'layout', 'origin', 'pace', 'watch', 'rows', 'notes', 'complete'}
     if not isinstance(record, dict) or set(record) != keys:
         raise ValueError('Unknown fields')
-    if (type(record['v']) is not int or record['v'] != 1 or record['layout'] != LAYOUT or
+    if (type(record['v']) is not int or record['v'] != 1 or
+            not isinstance(record['layout'], str) or record['layout'] not in (LAYOUT, *SITES) or
             not isinstance(record['run'], str) or not re.fullmatch('[0-9a-f]{32}', record['run']) or
             not isinstance(record['build'], str) or not re.fullmatch('[0-9a-f]{40}(?:[0-9a-f]{24})?', record['build']) or
             record['origin'] not in ('owner', 'script', 'guest') or

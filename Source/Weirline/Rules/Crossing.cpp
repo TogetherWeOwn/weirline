@@ -18,7 +18,7 @@ constexpr double Degrees = 3.14159265358979323846 / 180.;
 
 Contact Surface(std::size_t Index)
 {
-    static_assert(SiteLayout == 0x6311db73u, "Revisit the trial surfaces when the yard changes.");
+    static_assert(SiteLayout == 0x44e6bf98u, "Revisit the trial surfaces when the yard changes.");
     if (Index == 1 || (Index >= 17 && Index <= 22)) return Contact::Wood;
     if (Index >= 13 && Index <= 15) return Contact::Silt;
     return Contact::Steel;

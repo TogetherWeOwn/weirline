@@ -25,6 +25,22 @@ def blocks(rows):
 
 
 class FieldNotes(unittest.TestCase):
+    def test_map_reflects_the_tank_and_sack_positions_at_the_time_of_play(self):
+        from route_view import render
+        from fieldnotes import LAYOUT
+        old = combine(HEADER, [packet()], 'script')
+        new = dict(old, layout=LAYOUT)
+        original = render(old, summarize(old))
+        revised = render(new, summarize(new))
+        self.assertIn('[-213.1,676.3,238.0,346.0,108.0,0.0]', original)
+        self.assertIn('[-1044.01,221.32,46.0,71.0,54.0,-11.0]', original)
+        self.assertIn('[-237.1,676.3,258.0,210.0,190.0,0.0]', revised)
+        self.assertIn('[-1105.55,188.6,46.0,71.0,54.0,-11.0]', revised)
+        self.assertNotIn('[-213.1,676.3', revised)
+        for invalid in ['../../site', '44444444', []]:
+            with self.assertRaises(ValueError):
+                validate(dict(old, layout=invalid))
+
     def test_operator_report_keeps_the_assigned_cohort_and_feedback(self):
         comment = [120, 0, 0, "I thought the path was open. 🐾"]
         rows = [packet(done=0), packet(1, [step(120, mark=1)], [comment, [120, 1, 4, '']])]

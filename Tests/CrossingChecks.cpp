@@ -34,6 +34,10 @@ void Angles()
     Require(Bags && Bags->Blocked && Bags->On == Contact::Silt && Bags->End.Y < -305, "bank blocks");
     const auto Relay = Sight({250, 760}, {250, 13}, Lookout);
     Require(Relay && Relay->Blocked && Relay->On == Contact::Steel && Relay->End.Y > 500, "first steel contact");
+    const auto Passage = Sight({-385,531}, {0,531}, Point{0,531});
+    Require(Passage && Passage->On == Contact::Coat && !Passage->Blocked, "clear oil tank passage");
+    const auto Tank = Sight({-155,385}, {-155,725}, Point{-155,725});
+    Require(Tank && Tank->Blocked && Tank->On == Contact::Steel && Tank->End.Y == 571, "solid oil tank");
     const auto Shed = Sight({-920,0}, {-920,623}, Lookout);
     Require(Shed && Shed->Blocked && Shed->On == Contact::Wood && Shed->End.Y < 410, "shed blocks");
     const auto Off = Sight({1000,-600}, {1000,-750}, Lookout);
