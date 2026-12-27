@@ -102,6 +102,12 @@ private:
     void DetachPad();
     void SelectDevice(bool bGamepad);
     void PressPad(Weirline::Input::Button Which, bool bDown);
+    void ChooseRoute(Weirline::Input::Button Which);
+    void OpenRoute(const FString& Options);
+#if !UE_BUILD_SHIPPING
+    int32 StartStep = 0;
+    void ExerciseMenu();
+#endif
     void PadLook(AWeirlineRunner& Runner);
     void StopPadSprint();
 #if !UE_BUILD_SHIPPING

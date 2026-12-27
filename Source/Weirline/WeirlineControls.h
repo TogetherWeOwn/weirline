@@ -20,6 +20,11 @@ struct FWeirlinePad
     bool bReset = false;
     bool bAwaitCenter = false;
     bool bPausedHere = false;
+    enum class RouteScreen : uint8 { InGame, Picking, Travelling };
+    RouteScreen Screen = RouteScreen::InGame;
+    int32 RouteIndex = 0;
+    bool bAllowRoutes = false;
+    bool bLeave = false;
     int32 Page = 0;
     int32 Row = 0;
     FString Status;

@@ -5,6 +5,7 @@
 #include "HAL/FileManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "WeirlineStudy.h"
+#include "WeirlineRoutes.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -119,7 +120,7 @@ void AWeirlineGameMode::EndPlay(const EEndPlayReason::Type Reason)
 
 void AWeirlineGameMode::StartJourney()
 {
-    if (!FParse::Param(FCommandLine::Get(),TEXT("WLHome")) || WL_PREVIEW ||
+    if (!Weirline::Local::Returning(*GetWorld()) || WL_PREVIEW ||
         FParse::Param(FCommandLine::Get(),TEXT("WLInvite"))) return;
     auto Candidate = MakeShared<FDepotJournal>();
     Weirline::Store::Locker Previous;
@@ -199,7 +200,7 @@ void AWeirlineController::NextTrip()
     const auto Here = GetPawn()->GetActorLocation();
     if (!Weirline::InReach({FMath::RoundToInt32(Here.X),FMath::RoundToInt32(Here.Y)},Weirline::Depot)) return;
     UE_LOG(LogTemp,Display,TEXT("WL next trip serial=%lld"),State->Locker().Sequence);
-    UGameplayStatics::OpenLevel(this,TEXT("/Engine/Maps/Entry"),true,TEXT("Sluice=1?WLNext"));
+    OpenRoute(TEXT("Sluice=1?WLRun=home?WLNext"));
 }
 
 void AWeirlineController::Refit()

@@ -100,11 +100,15 @@ void AWeirlineHUD::DrawControls(const AWeirlineController& PC)
     const FString Return=P.Name(Button::East);
     if (P.bCapture)
         Line(P.Name(Button::Menu)+TEXT("   Cancel     A used button swaps both actions."),25,502,734,23,Orange);
+    else if (P.bLeave)
+        Line(Accept+TEXT("   End trip and return to routes?     Any other button cancels"),25,502,734,23,Orange);
     else if (P.bReset)
         Line(Accept+TEXT("   Reset everything       Any other button cancels"),25,502,734,23,Orange);
     else
     {
-        Line(P.Status,25,502,724,22,Jade);
+        if (P.Status.IsEmpty() && P.bAllowRoutes && P.Screen==FWeirlinePad::RouteScreen::InGame)
+            Line(P.Name(Button::North)+TEXT("   Return to routes     Unfinished trips are lost"),25,502,724,22,Orange);
+        else Line(P.Status,25,502,724,22,Jade);
         Line(TEXT("D-pad left / right    Change page          Up / down    Select"),25,534,730,22,Text);
         Line((bPrefs ? Accept+TEXT(" / ")+P.Name(Button::West)+TEXT("   Change") : Accept+TEXT("   Rebind"))+
             TEXT("          ")+Return+TEXT("   Resume          ")+P.Name(Button::Menu)+TEXT("   Close"),25,562,725,22,Text);

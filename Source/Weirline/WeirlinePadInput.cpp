@@ -7,6 +7,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "WeirlineMatch.h"
 #include "WeirlineStudy.h"
+#include "WeirlineRoutes.h"
 
 void AWeirlineController::SetupPad()
 {
@@ -16,6 +17,9 @@ void AWeirlineController::SetupPad()
     if (bProbe) Folder = ProofFolder.IsEmpty() ? FString() : ProofFolder / TEXT("Settings");
 #endif
     Pad.Load(Folder.IsEmpty() ? FString() : Folder / TEXT("Controller.txt"));
+    Pad.bAllowRoutes = Weirline::Local::Selector(*GetWorld());
+    if (Pad.bAllowRoutes && !GetWorld()->URL.GetOption(TEXT("WLRun="),nullptr))
+        Pad.Screen = FWeirlinePad::RouteScreen::Picking;
     Pad.Devices = IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddWeakLambda(
         this,[this](EInputDeviceConnectionState Connection,FPlatformUserId,FInputDeviceId)
         {
@@ -89,7 +93,24 @@ void AWeirlineController::SelectDevice(bool bGamepad)
 bool AWeirlineController::InputKey(const FInputKeyEventArgs& Params)
 {
     const FKey& Value = Params.Key;
+    if (Pad.Screen==FWeirlinePad::RouteScreen::Travelling) return true;
     if (Playtest && !Playtest->Playing()) return false;
+    if (Pad.Screen==FWeirlinePad::RouteScreen::Picking && !Pad.bOpen && !Value.IsGamepadKey())
+    {
+        using Button = Weirline::Input::Button;
+        if (Params.Event!=IE_Pressed) return true;
+        if (Value==EKeys::F1) PressPad(Button::Menu,true);
+        else
+        {
+            SelectDevice(false);
+            if (Value==EKeys::Up || Value==EKeys::W) ChooseRoute(Button::Up);
+            if (Value==EKeys::Down || Value==EKeys::S) ChooseRoute(Button::Down);
+            if (Value==EKeys::Enter || Value==EKeys::E) ChooseRoute(Button::South);
+            if (Value==EKeys::Escape) ChooseRoute(Button::East);
+        }
+        Pad.Held=0;
+        return true;
+    }
     if (Value.IsGamepadKey())
     {
         if (Params.Event==IE_Axis && Pad.Axis(Value,Params.AmountDepressed))
@@ -111,6 +132,7 @@ bool AWeirlineController::InputKey(const FInputKeyEventArgs& Params)
         {
             using Weirline::Input::Button;
             if (Value==EKeys::Escape || Value==EKeys::F1) PressPad(Button::Menu,true);
+            else if (!Pad.bCapture && Value==EKeys::Y) PressPad(Button::North,true);
             else if (!Pad.bCapture)
             {
                 if (Value==EKeys::Up) PressPad(Button::Up,true);
@@ -150,6 +172,18 @@ void AWeirlineController::PressPad(Weirline::Input::Button Which, bool bDown)
     SelectDevice(true);
     if (Pad.bOpen)
     {
+        if (Pad.bLeave)
+        {
+            Pad.bLeave=false;
+            if (Which==Button::South) OpenRoute(TEXT(""));
+            return;
+        }
+        if (Which==Button::North && Pad.bAllowRoutes &&
+            Pad.Screen==FWeirlinePad::RouteScreen::InGame && !Pad.bReset && !Pad.bCapture)
+        {
+            Pad.bLeave=true;
+            return;
+        }
         Pad.Choose(Which);
         if (!Pad.bOpen)
         {
@@ -166,9 +200,11 @@ void AWeirlineController::PressPad(Weirline::Input::Button Which, bool bDown)
         Pad.bOpen = true;
         Pad.Page=int(Context());
         Pad.Row=0;
+        Pad.Status.Reset();
         Pad.bPausedHere=GetNetMode()==NM_Standalone && !UGameplayStatics::IsGamePaused(this) && SetPause(true);
         return;
     }
+    if (Pad.Screen==FWeirlinePad::RouteScreen::Picking) return ChooseRoute(Which);
     if (!GetPawn()) return;
     switch (Intent)
     {

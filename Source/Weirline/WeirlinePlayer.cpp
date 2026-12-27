@@ -64,6 +64,7 @@ void AWeirlineController::BeginPlay()
         bAutomated = bProbe;
 #endif
         SetupPad();
+        if (Pad.Screen != FWeirlinePad::RouteScreen::InGame) return;
         if (bRemote || (bLocal && GetNetMode() == NM_Standalone))
         {
             Playtest = MakeShared<FWeirlineStudy>(*this, bRemote, bAutomated);
@@ -117,6 +118,13 @@ void AWeirlineController::OnUnPossess()
 void AWeirlineController::PlayerTick(float DeltaSeconds)
 {
     Super::PlayerTick(DeltaSeconds);
+    if (Pad.Screen != FWeirlinePad::RouteScreen::InGame)
+    {
+#if !UE_BUILD_SHIPPING
+        if (bPadTest && Pad.Screen == FWeirlinePad::RouteScreen::Picking) ExerciseMenu();
+#endif
+        return;
+    }
     if (Pad.bOpen || (Playtest && !Playtest->Playing())) return;
     auto* Runner = Cast<AWeirlineRunner>(GetPawn());
     if (!IsLocalController() || !Runner)

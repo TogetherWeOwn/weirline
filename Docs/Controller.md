@@ -4,6 +4,8 @@ A player should be able to finish every route with either input. Add new actions
 
 ## Play
 
+The local development launcher can open a route menu with `-WLRouteMenu`. Use the D-pad to select a route, A to play, Menu to set up controls and B to exit. Up, Down, Enter, F1 and Escape work with a keyboard. To return to the menu from a trip, open controls and press Y then A. Items banked in the locker persist. An unfinished trip ends. The menu starts no recording. The invited build has its own notice and does not use this menu.
+
 Move with the left stick and aim with the right. Release the stick to keep the last bearing. The view stays north up. The center of each stick has an adjustable radial dead zone. The display compresses the north axis, so screen direction is converted back to the ground plane before firing. There is no automatic targeting.
 
 | Action | Controller default | Keyboard or mouse |

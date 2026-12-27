@@ -107,6 +107,7 @@ void AWeirlineHUD::DrawHUD()
     using Cmd = Weirline::Input::Command;
     const auto& Controls = Controller->Controls();
     if (Controls.bOpen) return DrawControls(*Controller);
+    if (Controls.Screen != FWeirlinePad::RouteScreen::InGame) return DrawRoutes(*Controller);
     const auto* Yard = State->GetYard();
     if (!Yard || !Yard->HasArt())
     {

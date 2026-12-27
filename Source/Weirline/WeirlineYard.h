@@ -119,6 +119,7 @@ class AWeirlineHUD : public AHUD
 public:
     virtual void DrawHUD() override;
     void DrawControls(const AWeirlineController& PC);
+    void DrawRoutes(const AWeirlineController& PC);
     void DrawStickAim(const AWeirlineController& PC);
 
 private:

@@ -17,6 +17,7 @@
 #include "Rules/WeirlineSite.h"
 #include "Rules/BarrelSockets.h"
 #include "WeirlinePlayer.h"
+#include "WeirlineRoutes.h"
 
 namespace
 {
@@ -204,11 +205,11 @@ bool AWeirlineYard::OpenWorkshop()
         LayerMesh->RegisterComponent();
     }
 
-    if (FParse::Param(FCommandLine::Get(), TEXT("WLSluice")))
+    if (Weirline::Local::WithLookout(*GetWorld()))
     {
         LoadWatcher(Solid);
         LoadRound();
-        const bool bReturn = FParse::Param(FCommandLine::Get(),TEXT("WLHome"));
+        const bool bReturn = Weirline::Local::Returning(*GetWorld());
         if (bReturn && (!HasRound() || !LoadCargo(Solid)))
         {
             UE_LOG(LogTemp,Error,TEXT("WL return trip requires the clinic and cargo kit."));
