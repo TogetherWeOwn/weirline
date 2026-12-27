@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess as sp
 import sys
+import xml.etree.ElementTree as ET
 
 import build_info
 
@@ -21,6 +22,21 @@ TARGETS = {"editor": "WeirlineEditor", "game": "Weirline", "server": "WeirlineSe
 ENGINE_SCRIPT = Path("Engine/Build/BatchFiles/Build.bat")
 SDK = Path("Engine/Binaries/ThirdParty/DotNet/10.0/win-x64/dotnet.exe")
 GIT_DEPS = Path("Engine/Binaries/DotNET/GitDependencies/win-x64/GitDependencies.exe")
+TURNKEY_IOS = "Engine/Source/Programs/AutomationTool/IOS"
+
+
+def sync_filters(ue: Path) -> list[str]:
+    # Turnkey compiles the iOS automation module even on Windows. Its two
+    # embedded icons disappear with a blanket --exclude=IOS.
+    excluded = {"Linux", "LinuxArm64", "Mac", "Android", "TVOS",
+                f"/{TURNKEY_IOS}/Resources/SourceArt"}
+    for _, node in ET.iterparse(ue / "Engine/Build/Commit.gitdeps.xml"):
+        if node.tag == "File":
+            match = re.match(r"^.*?/IOS(?=/)", node.attrib["Name"], re.IGNORECASE)
+            if match and match[0] != TURNKEY_IOS:
+                excluded.add("/" + match[0])
+        node.clear()
+    return ["--exclude=" + folder for folder in sorted(excluded)]
 
 
 def build_env(jobs: int) -> dict[str, str]:
@@ -66,6 +82,8 @@ def doctor(ue: Path, env: dict[str, str]) -> None:
     record("Git LFS", shutil.which("git-lfs") is not None)
     record("Built-in map", (ue / "Engine/Content/Maps/Entry.umap").is_file())
     record("Engine dependency manager", (ue / GIT_DEPS).is_file())
+    record("AutomationTool icons (run sync if missing)", all(
+        (ue / TURNKEY_IOS / "Resources" / name).is_file() for name in ("GreenCheck.png", "GreyCheck.png")))
     sdk = ue / SDK
     record("Bundled .NET SDK", sdk.is_file() and "10.0." in sp.check_output(
         [sdk, "--list-sdks"], env=env, text=True))
@@ -232,8 +250,7 @@ def main():
     if args.command == "sync":
         args_sync = [str(ue / GIT_DEPS), "--threads=6", "--no-cache",
                      "--http-timeout-multiplier=3", "--max-retries=6"]
-        args_sync += ["--exclude=" + target for target in
-                      ("Linux", "LinuxArm64", "Mac", "Android", "IOS", "TVOS")]
+        args_sync += sync_filters(ue)
         sp.run(args_sync, cwd=ue, env=env, check=True)
     elif args.command in ("build", "generate"):
         doctor(ue, env)
