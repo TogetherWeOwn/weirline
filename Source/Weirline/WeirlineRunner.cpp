@@ -1,4 +1,5 @@
 #include "WeirlinePlayer.h"
+#include "WeirlineStudy.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -145,7 +146,6 @@ void AWeirlineRunner::Tick(float DeltaSeconds)
     }
 }
 
-#if !UE_BUILD_SHIPPING
 void AWeirlineRunner::MoveBlockedBy(const FHitResult& Impact)
 {
     Super::MoveBlockedBy(Impact);
@@ -160,7 +160,7 @@ void AWeirlineRunner::MoveBlockedBy(const FHitResult& Impact)
     }
 }
 
-void AWeirlineRunner::ObserveMovement(int32 North, int32 East, bool bMark, bool bScripted)
+void AWeirlineRunner::ObserveMovement(int32 North, int32 East, bool bMark, bool bScripted, FWeirlineStudy* Study)
 {
     const double Now = GetWorld()->GetTimeSeconds();
     if (Now < NextSample && !bMark) return;
@@ -180,7 +180,13 @@ void AWeirlineRunner::ObserveMovement(int32 North, int32 East, bool bMark, bool 
         Round(GetActorRotation().Yaw), Round(Camera->OrthoWidth), int32(SprintHeld()), int32(Reserve()),
         int32(Winded()), int32(State->Read().Phase), State->Watch().Resolve, BlockedBy,
         ContactPoint.X, ContactPoint.Y, int32(bMark));
+    if (Study)
+    {
+        Study->Record(0, {Round(P.X), Round(P.Y), North, East, Round(GetVelocity().Size2D()),
+            Round(GetActorRotation().Yaw), Round(Camera->OrthoWidth), int32(SprintHeld()), int32(Reserve()),
+            int32(Winded()), int32(State->Read().Phase), State->Watch().Resolve, BlockedBy,
+            ContactPoint.X, ContactPoint.Y, int32(bMark)});
+    }
     BlockedBy = INDEX_NONE;
     ContactPoint = FIntPoint::ZeroValue;
 }
-#endif

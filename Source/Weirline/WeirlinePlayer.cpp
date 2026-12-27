@@ -1,4 +1,5 @@
 #include "WeirlinePlayer.h"
+#include "WeirlineStudy.h"
 
 #include "Components/InputComponent.h"
 #include "Engine/World.h"
@@ -49,15 +50,33 @@ void AWeirlineController::BeginPlay()
             ProofFolder = FPaths::ProjectSavedDir() / TEXT("Proof") / RunId.ToString(EGuidFormats::Digits);
         }
 #endif
+        bool bRemote = WL_PREVIEW != 0;
+        bool bLocal = false;
+        bool bAutomated = false;
+#if WITH_EDITOR && !UE_BUILD_SHIPPING
+        bRemote |= FParse::Param(FCommandLine::Get(), TEXT("WLInvite"));
+        bLocal = FParse::Param(FCommandLine::Get(), TEXT("WLObserve"));
+        bAutomated = bProbe;
+#endif
+        if (bRemote || (bLocal && GetNetMode() == NM_Standalone))
+        {
+            Playtest = MakeShared<FWeirlineStudy>(*this, bRemote, bAutomated);
+            Playtest->Begin();
+        }
     }
+}
+
+void AWeirlineController::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if (Playtest) Playtest->End();
+    Playtest.Reset();
+    Super::EndPlay(Reason);
 }
 
 void AWeirlineController::SetupInputComponent()
 {
     Super::SetupInputComponent();
-#if !UE_BUILD_SHIPPING
     InputComponent->BindKey(EKeys::F8, IE_Pressed, this, &AWeirlineController::MarkPoint);
-#endif
     InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AWeirlineController::Fire);
     InputComponent->BindKey(EKeys::R, IE_Pressed, this, &AWeirlineController::Reload);
     InputComponent->BindKey(EKeys::E, IE_Pressed, this, &AWeirlineController::Use);
@@ -85,6 +104,7 @@ void AWeirlineController::OnUnPossess()
 void AWeirlineController::PlayerTick(float DeltaSeconds)
 {
     Super::PlayerTick(DeltaSeconds);
+    if (Playtest && !Playtest->Playing()) return;
     auto* Runner = Cast<AWeirlineRunner>(GetPawn());
     if (!IsLocalController() || !Runner)
     {
@@ -101,18 +121,25 @@ void AWeirlineController::PlayerTick(float DeltaSeconds)
     const double Y = int32(IsInputKeyDown(EKeys::D)) - int32(IsInputKeyDown(EKeys::A));
     Runner->AddMovementInput(FVector(X, Y, 0).GetSafeNormal());
 
+    bool bRecord = Playtest.IsValid();
+    bool bAutomated = false;
 #if !UE_BUILD_SHIPPING
-    if (bObserve)
+    bRecord |= bObserve;
+    bAutomated = bProbe;
+#endif
+    if (bRecord)
     {
         const bool bMark = bMarkPoint;
         bMarkPoint = false;
-        Runner->ObserveMovement(int32(X), int32(Y), bMark, bProbe);
-        if (bMark)
+        Runner->ObserveMovement(int32(X), int32(Y), bMark, bAutomated, Playtest.Get());
+        if (Playtest) Playtest->Frame(DeltaSeconds, bMark);
+        if (bMark && !Playtest)
         {
             Message = TEXT("Spot marked");
             MessageUntil = GetWorld()->GetTimeSeconds() + 1.4;
         }
     }
+#if !UE_BUILD_SHIPPING
     if (bWalkingTest)
     {
         ExerciseProbe();
@@ -265,6 +292,8 @@ void AWeirlineController::Snapshot()
     Ammo = Rifle.Count();
     Changing = Rifle.Loading();
     Staggered = Rifle.Stunned();
+    if (Playtest) Playtest->Record(3, {Ammo, int32(Changing > 0),
+        int32(Staggered > GetWorld()->GetTimeSeconds())});
     UE_LOG(LogTemp, Display, TEXT("WL kit player=%d rounds=%d loading=%d shaken=%d"),
         PlayerState ? PlayerState->GetPlayerId() : INDEX_NONE, Ammo,
         int32(Changing > 0), int32(Staggered > GetWorld()->GetTimeSeconds()));

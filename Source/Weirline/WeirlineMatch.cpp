@@ -1,4 +1,5 @@
 #include "WeirlineMatch.h"
+#include "WeirlineStudy.h"
 
 #include "Engine/World.h"
 #include "GameFramework/PlayerStart.h"
@@ -178,6 +179,8 @@ Weirline::Result AWeirlineGameMode::Interact(APlayerController& Sender, Weirline
     const auto Here = PositionOf(Pawn);
     const Weirline::Player Who{Identity->GetPlayerId()};
     const auto Outcome = Match.Apply(Who, Here, Order);
+    if (const auto* PC = Cast<AWeirlineController>(&Sender); PC && PC->Study())
+        PC->Study()->Record(1, {int32(Order.Intent), Here.X, Here.Y, int32(Outcome)});
     UE_LOG(LogTemp, Display, TEXT("WL order player=%d action=%d seen=%lld x=%d y=%d result=%d"),
            Who.Id, int32(Order.Intent), Order.Seen.Value, Here.X, Here.Y, int32(Outcome));
     if (Outcome == Weirline::Result::Applied)
@@ -271,6 +274,15 @@ FCrossingEvent Report(Weirline::Crossing::Answer Kind, Weirline::Point From,
 void AWeirlineGameMode::Broadcast(FCrossingEvent Event)
 {
     Event.Serial = ++Serial;
+    if (GetNetMode() == NM_Standalone)
+    {
+        if (const auto* PC = Cast<AWeirlineController>(GetWorld()->GetFirstPlayerController()); PC && PC->Study())
+        {
+            PC->Study()->Record(2, {Event.Kind, int32(Event.SourceId >= 0), int32(Event.StruckId >= 0),
+                Event.From.X, Event.From.Y, Event.To.X, Event.To.Y, Event.Surface,
+                int32(Event.bBlocked), Lookout.Remaining()});
+        }
+    }
     UE_LOG(LogTemp, Display, TEXT("WL crossing seq=%d kind=%d source=%d struck=%d from=%d,%d to=%d,%d surface=%d cover=%d remaining=%d"),
         Serial, Event.Kind, Event.SourceId, Event.StruckId, Event.From.X, Event.From.Y,
         Event.To.X, Event.To.Y, Event.Surface, int32(Event.bBlocked), Lookout.Remaining());

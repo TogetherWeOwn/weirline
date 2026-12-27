@@ -1,0 +1,346 @@
+#include "WeirlineStudy.h"
+
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/PlayerInput.h"
+#include "Kismet/GameplayStatics.h"
+#include "Serialization/JsonWriter.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
+#include "Styling/CoreStyle.h"
+#include "WeirlinePlayer.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SMultiLineEditableTextBox.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Text/STextBlock.h"
+
+namespace
+{
+struct FQuestion
+{
+    const TCHAR* Ask;
+    const TCHAR* Answers[4];
+};
+
+const FQuestion Questions[] = {
+    {TEXT("Leave a note"), {nullptr,nullptr,nullptr,nullptr}},
+    {TEXT("What did you expect at that spot?"),
+        {TEXT("Walk through"),TEXT("Walk around"),TEXT("Interact"),TEXT("Unsure")}},
+    {TEXT("What did you think the last shot did?"),
+        {TEXT("Hit someone"),TEXT("Hit cover"),TEXT("Missed"),TEXT("Unsure")}},
+    {TEXT("How did the movement look?"),
+        {TEXT("Natural"),TEXT("Stiff"),TEXT("Sliding"),TEXT("Unsure")}},
+    {TEXT("What changed when you carried the motor?"),
+        {TEXT("My route"),TEXT("My timing"),TEXT("No change"),TEXT("Unsure")}},
+    {TEXT("How much pressure did you feel on the trip?"),
+        {TEXT("None"),TEXT("A little"),TEXT("A lot"),TEXT("Too much")}},
+    {TEXT("How did you know what to do?"),
+        {TEXT("The scene"),TEXT("The prompts"),TEXT("I knew before"),TEXT("I didn't")}}
+};
+
+const FLinearColor Night(.009f,.019f,.019f,.98f);
+const FLinearColor Moss(.043f,.095f,.09f,1);
+const FLinearColor Amber(.99f,.55f,.13f,1);
+const FLinearColor Haze(.67f,.81f,.78f,1);
+}
+
+const TCHAR* FWeirlineStudy::Prompt() const
+{
+    if (Ms() - LastReply < 2200)
+        return bRemote && Delivered < Sequence ? TEXT("SENDING NOTE") : TEXT("NOTE SAVED");
+    return TEXT("F8  FEEDBACK");
+}
+
+void FWeirlineStudy::PauseAt(EPhase Next)
+{
+    if (!Player.IsValid()) return;
+    if (Phase == EPhase::Form && Text && Next == EPhase::Interrupted)
+    {
+        bReopen = true;
+        Draft = Text->GetText().ToString();
+    }
+    Phase = Next;
+    if (!UGameplayStatics::IsGamePaused(Player.Get()) && !Player->SetPause(true))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("WL study cannot pause"));
+        FPlatformMisc::RequestExit(false);
+        return;
+    }
+    Player->FlushPressedKeys();
+    UE_LOG(LogTemp, Display, TEXT("WL study phase=%d"),int32(Phase));
+    Draw();
+}
+
+void FWeirlineStudy::Hide()
+{
+    if (Panel && Player.IsValid())
+    {
+        if (auto* View = Player->GetWorld()->GetGameViewport()) View->RemoveViewportWidgetContent(Panel.ToSharedRef());
+    }
+    Text.Reset();
+    Panel.Reset();
+}
+
+void FWeirlineStudy::Resume()
+{
+    if (!bAdmitted || bEnding) return;
+    Draft.Reset();
+    Choice = 0;
+    Hide();
+    Player->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false));
+    Player->FlushPressedKeys();
+    Player->SetPause(false);
+    Phase = EPhase::Live;
+    UE_LOG(LogTemp, Display, TEXT("WL study live scripted=%d"),int32(bScripted));
+}
+
+void FWeirlineStudy::OpenForm()
+{
+    Mark = Ms();
+    const auto Fresh = [&](int32 Id) { return !(Asked & (1 << Id)); };
+    if (Mark-LastContact < 3000 && Fresh(1)) Question = 1;
+    else if (Mark-LastShot < 6000 && Fresh(2)) Question = 2;
+    else if (bCarriedSprint && Fresh(4)) Question = 4;
+    else if (bDelivered && Fresh(5)) Question = 5;
+    else if (Mark < 18000 && Fresh(6)) Question = 6;
+    else if (Fresh(3)) Question = 3;
+    else Question = 0;
+    Choice = 0;
+    Error.Reset();
+    Flush(false);
+    if (Playing()) PauseAt(EPhase::Form);
+}
+
+void FWeirlineStudy::Choose(int32 Answer)
+{
+    Choice = Choice == Answer ? 0 : Answer;
+}
+
+void FWeirlineStudy::Submit()
+{
+    if (Phase != EPhase::Form) return;
+    if (Text) Draft = Text->GetText().ToString();
+    Draft = Draft.TrimStartAndEnd().Replace(TEXT("\r"),TEXT(""));
+    if (!Choice && Draft.IsEmpty()) return;
+    if (Draft.Len() > 800) return;
+    for (TCHAR& C : Draft)
+        if ((C < ' ' && C != '\n' && C != '\t') || C == 127) C = ' ';
+    FString Note;
+    auto Json = TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Note);
+    Json->WriteArrayStart();
+    Json->WriteValue(Mark);
+    Json->WriteValue(Choice ? Question : 0);
+    Json->WriteValue(Choice);
+    Json->WriteValue(Draft);
+    Json->WriteArrayEnd();
+    Json->Close();
+    Notes.Add(Note);
+    Flush(false);
+    if (Phase == EPhase::Fault) return;
+    UE_LOG(LogTemp, Display, TEXT("WL study note question=%d"),Choice ? Question : 0);
+    if (Choice) Asked |= 1 << Question;
+    LastReply = Mark;
+    Draft.Reset();
+    Choice = 0;
+    Resume();
+}
+
+void FWeirlineStudy::Draw()
+{
+    Hide();
+    auto* View = Player->GetWorld()->GetGameViewport();
+    if (!View || !FSlateApplication::IsInitialized())
+    {
+#if WITH_EDITOR
+        if (Exercise) return;
+#endif
+        FPlatformMisc::RequestExit(false);
+        return;
+    }
+    auto Content = SNew(SVerticalBox);
+    auto Buttons = SNew(SHorizontalBox);
+    const auto Weak = AsWeak();
+    const auto Label = [&](const FString& Value, int32 Points, FLinearColor Colour)
+    {
+        Content->AddSlot().AutoHeight().Padding(0,0,0,11)
+        [SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(Colour)
+            .Font(FCoreStyle::GetDefaultFontStyle(Points >= 16 ? "Bold" : "Regular", Points))
+            .Text(FText::FromString(Value))];
+    };
+    const auto Action = [&](const TCHAR* Title, void(FWeirlineStudy::*Fn)(), bool Primary)
+    {
+        Buttons->AddSlot().AutoWidth().Padding(0,2,8,2)
+        [SNew(SButton).ContentPadding(FMargin(15,9)).ButtonColorAndOpacity(Primary ? Amber : Moss)
+            .OnClicked_Lambda([Weak,Fn]()
+            {
+                if (auto Self = Weak.Pin()) ((*Self).*Fn)();
+                return FReply::Handled();
+            })
+            .IsEnabled_Lambda([Weak,Fn]()
+            {
+                if (Fn != &FWeirlineStudy::Submit) return true;
+                const auto Self = Weak.Pin();
+                if (!Self || !Self->Text) return false;
+                FString Line = Self->Text->GetText().ToString().TrimStartAndEnd();
+                return (Self->Choice || !Line.IsEmpty()) && Line.Len() <= 800;
+            })
+            [SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",11))
+                .ColorAndOpacity(Primary ? Night : FLinearColor::White).Text(FText::FromString(Title))]];
+    };
+
+    Label(bRemote ? TEXT("WEIRLINE    /    EARLY ACCESS") : TEXT("WEIRLINE    /    LOCAL PLAYTEST"),11,Amber);
+    switch (Phase)
+    {
+    case EPhase::Notice:
+        Label(TEXT("Gameplay recording is required"),20,FLinearColor::White);
+        Label(TEXT("This test sends your in-game route, movement and aim, obstacle contacts, actions, shot results, frame timing, build and an invitation code to our private playtest service."),12,Haze);
+        Label(TEXT("F8 marks a moment. Only comments and answers you submit are included. Keep personal details out. We do not record your screen, microphone, desktop or full engine log."),12,Haze);
+        Label(TEXT("If delivery fails, the game pauses and keeps pending reports here to retry. Declining exits before sending anything."),11,Haze);
+        Action(TEXT("Agree and play"),&FWeirlineStudy::Accept,true);
+        Action(TEXT("Decline and exit"),&FWeirlineStudy::Leave,false);
+        break;
+    case EPhase::Form:
+    {
+        Label(FString::Printf(TEXT("What happened at %d:%02d?"), Mark/60000,Mark/1000%60),20,FLinearColor::White);
+        Label(TEXT("Play is paused. Say anything about the game. Please leave out personal details."),11,Haze);
+        Content->AddSlot().AutoHeight()
+        [SNew(SBox).HeightOverride(82)
+            [SAssignNew(Text,SMultiLineEditableTextBox).Text(FText::FromString(Draft))
+                .HintText(FText::FromString(TEXT("I expected…"))).AutoWrapText(true)]];
+        Content->AddSlot().AutoHeight().HAlign(HAlign_Right).Padding(0,2,0,6)
+        [SNew(STextBlock).ColorAndOpacity(Haze).Text_Lambda([Weak]
+        {
+            const auto Self = Weak.Pin();
+            const int32 Size = Self && Self->Text ? Self->Text->GetText().ToString().Len() : 0;
+            return FText::FromString(FString::Printf(TEXT("%d / 800"),Size));
+        })];
+        if (Question)
+        {
+            Label(TEXT("ONE OPTIONAL QUESTION"),10,Amber);
+            Label(Questions[Question].Ask,13,FLinearColor::White);
+            auto Options = SNew(SHorizontalBox);
+            Content->AddSlot().AutoHeight().Padding(0,0,0,16)[Options];
+            for (int32 I=1; I<=4; ++I)
+            {
+                Options->AddSlot().FillWidth(1).Padding(0,0,4,0)
+                [SNew(SButton).ContentPadding(FMargin(6,8)).HAlign(HAlign_Center)
+                    .ButtonColorAndOpacity_Lambda([Weak,I]()
+                    {
+                        const auto Self = Weak.Pin();
+                        return FSlateColor(Self && Self->Choice == I ? Amber : Moss);
+                    })
+                    .OnClicked_Lambda([Weak,I]()
+                    {
+                        if (auto Self = Weak.Pin()) Self->Choose(I);
+                        return FReply::Handled();
+                    })
+                    [SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",10))
+                        .ColorAndOpacity_Lambda([Weak,I]()
+                        {
+                            const auto Self = Weak.Pin();
+                            return FSlateColor(Self && Self->Choice == I ? Night : FLinearColor::White);
+                        })
+                        .Text(FText::FromString(Questions[Question].Answers[I-1]))]];
+            }
+        }
+        Action(bRemote ? TEXT("Send feedback") : TEXT("Save feedback"),&FWeirlineStudy::Submit,true);
+        Action(TEXT("Just mark it"),&FWeirlineStudy::Resume,false);
+        Action(TEXT("End test"),&FWeirlineStudy::Leave,false);
+        break;
+    }
+    case EPhase::Interrupted:
+        Label(TEXT("Waiting for a receipt"),20,FLinearColor::White);
+        Label(TEXT("Play is paused. Check your connection and invitation. Saved reports stay here for another attempt."),12,Haze);
+        Action(TEXT("Retry"), &FWeirlineStudy::Retry,true);
+        Action(TEXT("Exit"),&FWeirlineStudy::Leave,false);
+        break;
+    case EPhase::Closed:
+        Label(TEXT("Reports received"),20,FLinearColor::White);
+        Label(TEXT("Thank you. Your feedback helps us decide what to test next."),12,Haze);
+        Action(TEXT("Exit"),&FWeirlineStudy::Leave,true);
+        break;
+    case EPhase::Fault:
+        Label(TEXT("Test unavailable"),20,FLinearColor::White);
+        Label(Error.IsEmpty() ? TEXT("The build or its recording could not be verified.") : Error,12,Haze);
+        Action(TEXT("Exit"),&FWeirlineStudy::Leave,true);
+        break;
+    default:
+        Label(bEnding ? TEXT("Delivering saved moments…") : TEXT("Checking access…"),18,FLinearColor::White);
+        break;
+    }
+    Content->AddSlot().AutoHeight()[Buttons];
+    Panel = SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+        .BorderBackgroundColor(FLinearColor(0,0,0,.62f)).HAlign(HAlign_Center).VAlign(VAlign_Center)
+        [SNew(SBox).WidthOverride(566).MaxDesiredHeight(484)
+            [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Night)
+                .Padding(24)[SNew(SScrollBox)+SScrollBox::Slot()[Content]]]];
+    View->AddViewportWidgetContent(Panel.ToSharedRef(),100);
+    Player->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Text ? StaticCastSharedPtr<SWidget>(Text) : Panel));
+}
+
+#if WITH_EDITOR
+#include "UnrealClient.h"
+#include "Misc/Paths.h"
+#include "HAL/FileManager.h"
+
+void FWeirlineStudy::Drive(double Now)
+{
+    if (Phase == EPhase::Live || Phase == EPhase::Connecting || Phase == EPhase::Closing) return;
+    if (Now < ProofAt) return;
+    const auto Check = [&](const TCHAR* Name)
+    {
+        if (Player->GetWorld()->GetGameViewport() && FApp::CanEverRender())
+        {
+            const FString Folder = FPaths::ProjectSavedDir() / TEXT("StudyProof");
+            IFileManager::Get().MakeDirectory(*Folder,true);
+            FScreenshotRequest::RequestScreenshot(Folder / (FString(Name)+TEXT(".png")),true,false);
+        }
+        ProofAt = Now + .55;
+    };
+    if (Phase == EPhase::Notice)
+    {
+        if (ProofStep == 0) { ++ProofStep; ProofAt = Now + .65; return; }
+        if (ProofStep == 1) { ++ProofStep; Check(TEXT("notice")); return; }
+        if (Exercise == 2) Leave();
+        else Accept();
+        return;
+    }
+    if (Phase == EPhase::Form)
+    {
+        if (ProofStep < 3)
+        {
+            ProofStep = 3;
+            Choose(1);
+            Draft = TEXT("Sample response at the pump.");
+            if (Text) Text->SetText(FText::FromString(Draft));
+            ProofAt = Now + .35;
+        }
+        else if (ProofStep == 3) { ++ProofStep; Check(TEXT("form")); }
+        else if (ProofStep == 4)
+        {
+            ++ProofStep;
+            Submit();
+            if (Playing()) OpenForm();
+            Draft = TEXT("Second note. Free text only.");
+            if (Text) Text->SetText(FText::FromString(Draft));
+            ProofAt = Now + .4;
+        }
+        else Submit();
+        return;
+    }
+    if (Phase == EPhase::Interrupted && Exercise == 4 && ProofStep < 10)
+    {
+        ProofStep = 10;
+        Retry();
+        return;
+    }
+    if (Phase == EPhase::Interrupted || Phase == EPhase::Closed || Phase == EPhase::Fault)
+    {
+        UE_LOG(LogTemp, Display, TEXT("WL study exit phase=%d"),int32(Phase));
+        Leave();
+    }
+}
+#endif

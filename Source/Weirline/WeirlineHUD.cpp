@@ -6,6 +6,7 @@
 #include "GameFramework/PlayerState.h"
 #include "WeirlineMatch.h"
 #include "WeirlinePlayer.h"
+#include "WeirlineStudy.h"
 
 namespace
 {
@@ -329,6 +330,11 @@ void AWeirlineHUD::DrawHUD()
         }
     }
     const float KeyX = W - Margin - 213*S;
+    if (Controller->Study() && Controller->Study()->Playing())
+    {
+        Plate(0,160,256,54,KeyX,Feet-97*S,.83f);
+        Letter(Controller->Study()->Prompt(),KeyX+12*S,Feet-91*S,1.4f,Accent);
+    }
     if (R.Out(Id)) return;
     if (!bActive)
     {

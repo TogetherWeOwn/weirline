@@ -10,6 +10,7 @@
 
 class UCameraComponent;
 class UProceduralMeshComponent;
+class FWeirlineStudy;
 
 UCLASS()
 class AWeirlineRunner : public ACharacter
@@ -26,18 +27,14 @@ public:
     bool SprintHeld() const { return bSprinting; }
     void Zoom(float Amount);
     void SetLookOffset(FVector Offset);
-#if !UE_BUILD_SHIPPING
     virtual void MoveBlockedBy(const FHitResult& Impact) override;
-    void ObserveMovement(int32 North, int32 East, bool bMark, bool bScripted);
-#endif
+    void ObserveMovement(int32 North, int32 East, bool bMark, bool bScripted, FWeirlineStudy* Study);
 
 private:
-#if !UE_BUILD_SHIPPING
     int32 BlockedBy = INDEX_NONE;
     FIntPoint ContactPoint = FIntPoint::ZeroValue;
     double NextSample = 0;
     bool bTracing = false;
-#endif
 
     UPROPERTY()
     TObjectPtr<UCameraComponent> Camera;
@@ -77,6 +74,8 @@ public:
     virtual void PlayerTick(float DeltaSeconds) override;
     virtual void SetupInputComponent() override;
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+    FWeirlineStudy* Study() const { return Playtest.Get(); }
     FString Response() const;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     int32 Rounds() const { return Ammo; }
@@ -85,6 +84,9 @@ public:
 
 private:
     friend class AWeirlineGameMode;
+    TSharedPtr<FWeirlineStudy> Playtest;
+    bool bMarkPoint = false;
+    void MarkPoint() { bMarkPoint = true; }
     void Fire();
     void Reload();
     bool AimPoint(float X, float Y, FVector& Aim) const;
@@ -154,8 +156,6 @@ private:
     void ExerciseBarrier(double Age);
     bool bBarrier = false;
     bool bObserve = false;
-    bool bMarkPoint = false;
-    void MarkPoint() { bMarkPoint = true; }
     int32 BarrierStep = 0;
     void ExercisePorter();
     void ExerciseKey(const FKey& Button, bool bDown);

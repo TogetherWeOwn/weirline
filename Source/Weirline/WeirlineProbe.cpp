@@ -11,6 +11,7 @@
 #include "WeirlineAcoustics.h"
 #include "WeirlineMatch.h"
 #include "WeirlineYard.h"
+#include "WeirlineStudy.h"
 
 void AWeirlineController::ExerciseProbe()
 {
@@ -208,7 +209,10 @@ void AWeirlineController::ExerciseBarrier(double Age)
         case 2: ExerciseKey(EKeys::F8, false); break;
         case 3: ExerciseKey(EKeys::W, false); ExerciseKey(EKeys::S, true); break;
         case 4: ExerciseKey(EKeys::S, false); break;
-        case 5: UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false); break;
+        case 5:
+            if (Playtest) Playtest->FinishDrive();
+            else UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
+            break;
     }
 }
 
