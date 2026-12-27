@@ -18,24 +18,21 @@ AWeirlineYard::AWeirlineYard()
     RootComponent->SetMobility(EComponentMobility::Static);
     Ambience = CreateDefaultSubobject<UWeirlineAcoustics>(TEXT("Canal"));
     Ambience->SetupAttachment(GetRootComponent());
-}
+    SetNetAddressable();
 
-void AWeirlineYard::Bound(FVector At, FVector Size, double Heading)
-{
-    auto* Box = NewObject<UBoxComponent>(this);
-    Box->SetMobility(EComponentMobility::Static);
-    Box->SetupAttachment(GetRootComponent());
-    Box->SetRelativeLocationAndRotation(At, FRotator(0, Heading, 0));
-    Box->SetBoxExtent(Size * .5);
-    Box->SetCollisionProfileName(TEXT("BlockAll"));
-    Box->SetGenerateOverlapEvents(false);
-    Box->SetHiddenInGame(true);
-    Box->RegisterComponent();
-}
-
-void AWeirlineYard::BeginPlay()
-{
-    Super::BeginPlay();
+    int32 Index = 0;
+    auto Bound = [this, &Index](FVector At, FVector Size, double Heading = 0)
+    {
+        const FName Name(*FString::Printf(TEXT("YardBounds_%d"), Index++));
+        auto* Box = CreateDefaultSubobject<UBoxComponent>(Name);
+        Box->SetMobility(EComponentMobility::Static);
+        Box->SetupAttachment(GetRootComponent());
+        Box->SetRelativeLocationAndRotation(At, FRotator(0, Heading, 0));
+        Box->SetBoxExtent(Size * .5);
+        Box->SetCollisionProfileName(TEXT("BlockAll"));
+        Box->SetGenerateOverlapEvents(false);
+        Box->SetHiddenInGame(true);
+    };
     Bound({0, 0, -22}, {3000, 1840, 44});
     for (int Sign : {-1, 1})
     {
@@ -47,6 +44,11 @@ void AWeirlineYard::BeginPlay()
         Bound({Piece.North, Piece.East, Piece.Height * .5},
               {Piece.Depth, Piece.Width, Piece.Height}, Piece.Yaw);
     }
+}
+
+void AWeirlineYard::BeginPlay()
+{
+    Super::BeginPlay();
     if (GetNetMode() == NM_DedicatedServer || !FApp::CanEverRender() ||
         FParse::Param(FCommandLine::Get(), TEXT("nullrhi")))
     {

@@ -45,7 +45,9 @@ void AWeirlineState::PostInitializeComponents()
     Super::PostInitializeComponents();
     if (GetWorld()->IsGameWorld())
     {
-        Yard = GetWorld()->SpawnActor<AWeirlineYard>();
+        FActorSpawnParameters Spawn;
+        Spawn.Name = TEXT("WeirlineYard");
+        Yard = GetWorld()->SpawnActor<AWeirlineYard>(Spawn);
     }
 }
 

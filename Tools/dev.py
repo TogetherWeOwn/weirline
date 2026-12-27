@@ -124,7 +124,7 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
         return cmd + ["-nop4", "-NoLiveCoding"]
     url = f"127.0.0.1:{port}" if kind == "join" else ENTRY + ("?Burden=0" if control else "")
     cmd += [url, "-server" if kind == "host" else "-game", "-nop4", "-NoLiveCoding",
-            "-nosplash", "-NoHotReload", "-NoSteam", "-MULTIHOME=127.0.0.1"]
+            "-nosplash", "-NoHotReload", "-NoSteam", "-DisablePlugins=ModelContextProtocol", "-MULTIHOME=127.0.0.1"]
     if kind == "host":
         cmd += [f"-port={port}"]
     if headless:

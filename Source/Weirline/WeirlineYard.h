@@ -27,7 +27,6 @@ public:
     void Animate(UProceduralMeshComponent* Model, Weirline::Pose Legs, Weirline::Pose Body) const;
 
 private:
-    void Bound(FVector At, FVector Size, double Heading = 0);
     bool OpenWorkshop();
 
     UPROPERTY()

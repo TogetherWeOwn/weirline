@@ -16,7 +16,10 @@ from dev import ROOT, REVISION, start_editor
 from history import ORDER, RELEASE, STATE, host_events
 
 VIEW = re.compile(r"WL view self=(-?\d+) rev=(\d+) phase=(\d+) player=(-?\d+) x=(-?\d+) y=(-?\d+)")
-FATAL = re.compile(r"Fatal error:|Assertion failed:|Ensure condition failed|LowLevelFatalError")
+FATAL = re.compile(
+    r"Fatal error:|Assertion failed:|Ensure condition failed|LowLevelFatalError"
+    r"|\bLog\w+: Error:|FNetGUIDCache::SupportsObject:.*WeirlineYard.*NOT Supported"
+)
 SIMULATION = {"PktLag": 65, "PktLoss": 2}
 SETTING = re.compile(r"\b(PktLag|PktLoss) set to (\d+)\b")
 
@@ -31,6 +34,7 @@ def verify(lines: dict[str, list[str]], impaired=False) -> dict:
         return [match.groups() for row in lines[role] if (match := pattern.search(row))]
 
     for name in ("host", "left", "right", "late"):
+        require(not any(FATAL.search(row) for row in lines[name]), f"Runtime fault in {name}")
         reported = {(key, int(value)) for key, value in parse(name, SETTING)}
         if impaired:
             require(reported == set(SIMULATION.items()), f"{name} did not confirm the requested delay and loss")
