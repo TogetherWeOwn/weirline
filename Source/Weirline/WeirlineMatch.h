@@ -277,6 +277,7 @@ public:
     AWeirlineGameMode();
     virtual void InitGame(const FString& MapName, const FString& Options, FString& Error) override;
     virtual void InitGameState() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void Tick(float DeltaSeconds) override;
     void Trigger(AWeirlineController& Sender, FIntPoint Aim, bool bChange);
     virtual AActor* FindPlayerStart_Implementation(AController* Player, const FString& IncomingName) override;

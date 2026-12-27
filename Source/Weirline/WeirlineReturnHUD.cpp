@@ -130,7 +130,7 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
         if (PC.ProjectWorldLocationToScreen(FVector(Goal.X,Goal.Y,50),Spot))
         {
             const float X = FMath::Clamp(float(Spot.X),Edge+88*S,W-Edge-88*S);
-            const float Y = FMath::Clamp(float(Spot.Y)-90*S,Edge+153*S,Base-146*S);
+            const float Y = FMath::Clamp(float(Spot.Y)-(bOnGround ? 138.f : 90.f)*S,Edge+153*S,Base-146*S);
             if (bOnGround && Yard.Picture(TEXT("filter")))
             {
                 DrawRect(Black,X-24*S,Y-48*S,48*S,48*S);

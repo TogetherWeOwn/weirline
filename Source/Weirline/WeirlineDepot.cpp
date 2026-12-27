@@ -13,6 +13,11 @@
 class FDepotJournal final : public Weirline::Store::Journal
 {
 public:
+    ~FDepotJournal() override
+    {
+        if (Db.IsValid() && !Db.Close()) UE_LOG(LogTemp,Error,TEXT("WL locker close failed"));
+    }
+
     bool Open(bool bPersistent, Weirline::Store::Locker& Inventory)
     {
         if (!bPersistent)
@@ -102,6 +107,12 @@ bool FDepotView::NetSerialize(FArchive& Ar, UPackageMap*, bool& bSuccess)
     bSuccess = !Ar.IsError() && Slot <= uint8(ECorePlace::Banked) && Raw >= 0 && Clean >= 0 &&
         Vent <= uint8(Weirline::Store::Effect::Fault) && FMath::IsFinite(Strike);
     return bSuccess;
+}
+
+void AWeirlineGameMode::EndPlay(const EEndPlayReason::Type Reason)
+{
+    Book.Reset();
+    Super::EndPlay(Reason);
 }
 
 void AWeirlineGameMode::StartJourney()
