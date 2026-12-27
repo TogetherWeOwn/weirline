@@ -140,9 +140,9 @@ bool AWeirlineController::SurveyReady(double Now)
     const double Bearing = FMath::RadiansToDegrees(FMath::Atan2(North.X - Pixel.X, Pixel.Y - North.Y));
     const double Lead = (W * .5 - Pixel.X) * East - (H * .5 - Pixel.Y) * Up / Weirline::Foreshortening;
     UE_LOG(LogTemp, Display, TEXT("WL look index=%d loaded=%d heading=%d north=%d width=%d lead=%d px=%d py=%d"),
-        SurveyIndex, int32(V.HeldBy(PlayerState->GetPlayerId())), FMath::RoundToInt(Runner->GetActorRotation().Yaw),
-        FMath::RoundToInt(Bearing), FMath::RoundToInt(100. * W / (Right.X - Pixel.X)),
-        FMath::RoundToInt(1000. * Lead / W), FMath::RoundToInt(Pixel.X), FMath::RoundToInt(Pixel.Y));
+        SurveyIndex, int32(V.HeldBy(PlayerState->GetPlayerId())), FMath::RoundToInt32(Runner->GetActorRotation().Yaw),
+        FMath::RoundToInt32(Bearing), FMath::RoundToInt32(100. * W / (Right.X - Pixel.X)),
+        FMath::RoundToInt32(1000. * Lead / W), FMath::RoundToInt32(Pixel.X), FMath::RoundToInt32(Pixel.Y));
     const auto File = ProofFolder / FString::Printf(TEXT("look-%d.png"), SurveyIndex++);
     FScreenshotRequest::RequestScreenshot(File, false, false);
     AimSince = -1;
@@ -157,8 +157,8 @@ void AWeirlineController::CaptureStrafe()
     {
         const auto Velocity = Runner->GetVelocity();
         UE_LOG(LogTemp, Display, TEXT("WL strafe heading=%d moving=%d speed=%d px=%d py=%d"),
-            FMath::RoundToInt(Runner->GetActorRotation().Yaw), FMath::RoundToInt(Velocity.Rotation().Yaw),
-            FMath::RoundToInt(Velocity.Size2D()), FMath::RoundToInt(Pixel.X), FMath::RoundToInt(Pixel.Y));
+            FMath::RoundToInt32(Runner->GetActorRotation().Yaw), FMath::RoundToInt32(Velocity.Rotation().Yaw),
+            FMath::RoundToInt32(Velocity.Size2D()), FMath::RoundToInt32(Pixel.X), FMath::RoundToInt32(Pixel.Y));
         FScreenshotRequest::RequestScreenshot(ProofFolder / TEXT("strafe.png"), false, false);
         bCapturedStrafe = true;
     }
