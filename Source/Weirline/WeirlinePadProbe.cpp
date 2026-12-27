@@ -68,7 +68,15 @@ void AWeirlineController::GamepadKey(const FKey& Logical, bool bDown)
         Physical==EKeys::Gamepad_RightX || Physical==EKeys::Gamepad_RightY;
     const float Value=!bDown ? 0.f : bStick && (Logical==EKeys::S || Logical==EKeys::A) ? -1.f : 1.f;
     const auto Event=bStick ? IE_Axis : bDown ? IE_Pressed : IE_Released;
-    const bool bConsumed=SendPadEvent(Physical,Event,Value);
+    const uint32 Before = DeliveredPadInputs;
+    const bool bRouted = SendPadEvent(Physical,Event,Value);
+    const uint32 Delivered = DeliveredPadInputs - Before;
+    const bool bConsumed = bRouted && Delivered == 1;
+    if (!bConsumed)
+    {
+        UE_LOG(LogTemp,Error,TEXT("WL gamepad key=%s routed=%d delivered=%u"),
+            *Physical.ToString(),int32(bRouted),Delivered);
+    }
     UE_LOG(LogTemp,Display,TEXT("WL padedge action=%s key=%s value=%d consumed=%d"),
         *Logical.ToString(),*Physical.ToString(),int32(Value),int32(bConsumed));
     if (Logical==EKeys::LeftMouseButton && !bDown)

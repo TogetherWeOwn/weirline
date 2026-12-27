@@ -115,6 +115,7 @@ private:
 #if !UE_BUILD_SHIPPING
     bool bPadTest = false;
     TMap<FKey,FKey> SimulatedKeys;
+    uint32 DeliveredPadInputs = 0;
     bool DriveHeld(const FKey& Key) const;
     void ExerciseAim(FVector At);
     void GamepadKey(const FKey& Button, bool bDown);

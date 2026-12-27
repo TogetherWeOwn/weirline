@@ -124,6 +124,9 @@ bool AWeirlineController::InputKey(const FInputKeyEventArgs& Params)
     {
         if (Params.Event==IE_Axis && Pad.Axis(Value,Params.AmountDepressed))
         {
+#if !UE_BUILD_SHIPPING
+            if (bPadTest) ++DeliveredPadInputs;
+#endif
             if (Pad.Ready() && !Room.bInside && (Pad.Walk().Active() || Pad.Target().Active()))
                 SelectDevice(true);
             return true;
@@ -132,7 +135,12 @@ bool AWeirlineController::InputKey(const FInputKeyEventArgs& Params)
         {
             if (Params.Event==IE_Pressed) SelectDevice(true);
             if (Params.Event==IE_Pressed || Params.Event==IE_Released)
+            {
+#if !UE_BUILD_SHIPPING
+                if (bPadTest) ++DeliveredPadInputs;
+#endif
                 PressPad(*Button,Params.Event==IE_Pressed);
+            }
             return true;
         }
     }
