@@ -564,9 +564,13 @@ void FWeirlineStudy::Drive(double Now)
                 Player->SendPadEvent(LeaveKey,IE_Released,0.f) && P.bLeave;
             Player->LostPad();
             if (!bAsked || P.bLeave || !P.bOpen || P.bActive || P.Held)
+            {
                 UE_LOG(LogTemp,Error,TEXT("WL controller loss left the exit armed"));
+            }
             else
+            {
                 UE_LOG(LogTemp,Display,TEXT("WL controller loss cleared trip exit"));
+            }
         }
         const auto Key=bMixed && MenuStep==7 ? EKeys::BackSpace : FWeirlinePad::Key(Path[MenuStep]);
         ++MenuStep;
@@ -664,11 +668,17 @@ void FWeirlineStudy::Drive(double Now)
             Player->LostPad();
             if (!bReady || bConfirmExit || bTyping || Player->Controls().bActive || !Text ||
                 (bLoseDraft && (Text->GetText().ToString()!=TEXT("go") || Choice!=1)))
+            {
                 UE_LOG(LogTemp,Error,TEXT("WL feedback controller loss did not restore the form"));
+            }
             else if (bLoseExit)
+            {
                 UE_LOG(LogTemp,Display,TEXT("WL controller loss cleared feedback exit"));
+            }
             else
+            {
                 UE_LOG(LogTemp,Display,TEXT("WL controller loss preserved draft and answer"));
+            }
         }
         Tap(bLoseExit ? Button::South : Taps[ProofStep]);
         ++ProofStep;
