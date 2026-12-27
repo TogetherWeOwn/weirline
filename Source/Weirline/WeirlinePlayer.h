@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
 #include "WeirlinePlayer.generated.h"
 
 class UCameraComponent;
@@ -74,9 +75,10 @@ private:
     FString Message;
 
 #if !UE_BUILD_SHIPPING
-    void ExerciseNetwork();
+    void ExerciseProbe();
     void ExerciseSolo();
     bool FrameReady();
+    FKey TappedKey;
     FString ProofFolder;
     int64 RequestedFrame = -1;
     double Halted = -1;
@@ -84,6 +86,7 @@ private:
     bool bWalkingTest = false;
     bool bTriedEarly = false;
     bool bStartedSprint = false;
+    bool bStartedWalk = false;
     bool bSentDrop = false;
     bool bProbe = false;
     bool bContender = false;

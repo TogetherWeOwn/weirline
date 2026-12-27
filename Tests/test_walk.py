@@ -6,25 +6,46 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from walk import verify
 
 
-def trip():
+def trip(sprint=375):
     return [
         "WL state rev=0 phase=0 player=-1 x=-950 y=0 event=start",
         "WL view self=12 rev=0 phase=0 player=-1 x=-950 y=0",
+        "WL key name=E state=down",
         "WL order player=12 action=0 seen=0 x=-1042 y=92 result=0",
         "WL state rev=1 phase=1 player=12 x=0 y=0 event=order",
+        "WL reply result=0",
         "WL view self=12 rev=1 phase=1 player=12 x=0 y=0",
-        "WL sprint speed=375",
+        "WL key name=E state=up",
+        "WL key name=LeftShift state=down",
+        "WL key name=W state=down",
+        "WL key name=W state=up",
+        "WL key name=LeftShift state=up",
+        f"WL sprint speed={sprint}",
+        "WL key name=E state=down",
         "WL order player=12 action=2 seen=1 x=-392 y=92 result=2",
+        "WL reply result=2",
+        "WL key name=E state=up",
+        "WL key name=Q state=down",
         "WL order player=12 action=1 seen=1 x=-392 y=92 result=0",
         "WL state rev=2 phase=0 player=-1 x=-392 y=92 event=order",
+        "WL reply result=0",
         "WL view self=12 rev=2 phase=0 player=-1 x=-392 y=92",
+        "WL key name=Q state=up",
+        "WL key name=E state=down",
         "WL order player=12 action=0 seen=2 x=-392 y=92 result=0",
         "WL state rev=3 phase=1 player=12 x=0 y=0 event=order",
+        "WL reply result=0",
         "WL view self=12 rev=3 phase=1 player=12 x=0 y=0",
+        "WL key name=E state=up",
+        "WL key name=W state=down",
+        "WL key name=W state=up",
         "WL walk speed=300",
-        "WL order player=12 action=2 seen=3 x=872 y=4 result=0",
+        "WL key name=E state=down",
+        "WL order player=12 action=2 seen=3 x=872 y=92 result=0",
         "WL state rev=4 phase=2 player=12 x=950 y=0 event=order",
+        "WL reply result=0",
         "WL view self=12 rev=4 phase=2 player=12 x=950 y=0",
+        "WL key name=E state=up",
         "WL walk complete",
     ]
 
@@ -32,26 +53,37 @@ def trip():
 class SoloProof(unittest.TestCase):
     def test_control_only_changes_sprint(self):
         normal = trip()
-        control = trip()
-        control[5] = "WL sprint speed=540"
+        control = trip(540)
         self.assertEqual(verify(normal, False)["walk_cm_s"], verify(control, True)["walk_cm_s"])
         with self.assertRaises(RuntimeError):
             verify(control, False)
         with self.assertRaises(RuntimeError):
             verify(normal, True)
 
+    def test_actions_without_keys_do_not_prove_controls(self):
+        rows = [line for line in trip() if "WL key" not in line]
+        with self.assertRaisesRegex(RuntimeError, "Unexpected controls"):
+            verify(rows, False)
+        rows = trip()
+        press = rows.index("WL key name=Q state=down")
+        rows[press], rows[press + 1] = rows[press + 1], rows[press]
+        with self.assertRaisesRegex(RuntimeError, "Unexpected controls"):
+            verify(rows, False)
+
     def test_reject_silent_failures(self):
-        for index, before, after in (
-            (6, "result=2", "result=0"),
-            (7, "player=12", "player=14"),
-            (9, "x=-392", "x=-950"),
-            (13, "300", "260"),
-            (16, "rev=4", "rev=3"),
-            (17, "complete", "aborted"),
+        for match, before, after in (
+            ("action=2 seen=1", "result=2", "result=0"),
+            ("action=1 seen=1", "player=12", "player=14"),
+            ("view self=12 rev=2", "x=-392", "x=-950"),
+            ("walk speed=", "300", "260"),
+            ("view self=12 rev=4", "rev=4", "rev=3"),
+            ("walk complete", "complete", "aborted"),
+            ("reply result=2", "result=2", "result=0"),
+            ("key name=Q state=up", "up", "down"),
         ):
-            with self.subTest(index=index):
-                rows = trip()
-                rows[index] = rows[index].replace(before, after)
+            with self.subTest(match=match):
+                rows = [row.replace(before, after) if match in row else row for row in trip()]
+                self.assertNotEqual(rows, trip())
                 with self.assertRaises(RuntimeError):
                     verify(rows, False)
         with self.assertRaises(RuntimeError):

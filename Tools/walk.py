@@ -15,6 +15,21 @@ from history import ORDER, STATE, host_events
 from pair import FATAL, VIEW, require
 
 SIZES = {"standard": (1280, 800), "narrow": (800, 600)}
+KEY = re.compile(r"WL key name=(\w+) state=(down|up)")
+REPLY = re.compile(r"WL reply result=(\d+)")
+
+
+def verify_inputs(rows):
+    sequence = []
+    for row in rows:
+        if key := KEY.search(row):
+            sequence.append(("+" if key[2] == "down" else "-") + key[1].lower())
+        elif order := ORDER.search(row):
+            sequence.append("act" + order[2])
+    expected = ["+e", "act0", "-e", "+leftshift", "+w", "-w", "-leftshift",
+                "+e", "act2", "-e", "+q", "act1", "-q", "+e", "act0", "-e",
+                "+w", "-w", "+e", "act2", "-e"]
+    require(sequence == expected, f"Unexpected controls and actions {sequence}")
 
 
 def verify(rows, control):
@@ -22,6 +37,9 @@ def verify(rows, control):
         return [m.groups() for row in rows if (m := pattern.search(row))]
 
     require(not any(FATAL.search(row) for row in rows), "Runtime fault during the solo walk")
+    verify_inputs(rows)
+    require(events(REPLY) == [("0",), ("2",), ("0",), ("0",), ("0",)],
+            "Unexpected feedback on solo actions")
     states = events(STATE)
     require([(r, p, why) for r, p, _, _, _, why in states] == [
         ("0", "0", "start"), ("1", "1", "order"), ("2", "0", "order"),
@@ -41,7 +59,8 @@ def verify(rows, control):
     require(abs(walk - 300) <= 3 and abs(sprint - (540 if control else 375)) <= 3,
             f"Unexpected speeds {sprint} and {walk}")
     require(sum("WL walk complete" in row for row in rows) == 1, "Solo run did not finish")
-    return {"control": control, "sprint_cm_s": sprint, "walk_cm_s": walk, "installed": 1}
+    return {"control": control, "sprint_cm_s": sprint, "walk_cm_s": walk, "installed": 1,
+            "input": "simulated controller keys"}
 
 
 def images(folder, size):

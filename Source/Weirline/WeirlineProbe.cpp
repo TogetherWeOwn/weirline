@@ -3,11 +3,12 @@
 #if !UE_BUILD_SHIPPING
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
+#include "InputKeyEventArgs.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "UnrealClient.h"
 #include "WeirlineMatch.h"
 
-void AWeirlineController::ExerciseNetwork()
+void AWeirlineController::ExerciseProbe()
 {
     const auto* State = GetWorld()->GetGameState<AWeirlineState>();
     if (!State || !PlayerState || State->Read().Revision < 0)
@@ -96,6 +97,23 @@ bool AWeirlineController::FrameReady()
 void AWeirlineController::ExerciseSolo()
 {
     const double Now = GetWorld()->GetTimeSeconds();
+    const auto Key = [this](const FKey& Button, bool bDown)
+    {
+        UE_LOG(LogTemp, Display, TEXT("WL key name=%s state=%s"),
+               *Button.GetFName().ToString(), bDown ? TEXT("down") : TEXT("up"));
+        InputKey(FInputKeyEventArgs::CreateSimulated(Button, bDown ? IE_Pressed : IE_Released,
+                                                     bDown ? 1.f : 0.f));
+    };
+    if (TappedKey.IsValid())
+    {
+        Key(TappedKey, false);
+        TappedKey = FKey();
+    }
+    const auto Tap = [this, &Key](const FKey& Button)
+    {
+        TappedKey = Button;
+        Key(Button, true);
+    };
     const double Age = Now - SinceChange;
     if (Age < .55 || bFinished)
     {
@@ -109,7 +127,7 @@ void AWeirlineController::ExerciseSolo()
         if (!bSentTake && (ProofFolder.IsEmpty() || Age > 3) && FrameReady())
         {
             bSentTake = true;
-            Use();
+            Tap(EKeys::E);
         }
         break;
 
@@ -118,16 +136,17 @@ void AWeirlineController::ExerciseSolo()
         {
             if (!bStartedSprint)
             {
-                StartSprint();
+                Key(EKeys::LeftShift, true);
+                Key(EKeys::W, true);
                 bStartedSprint = true;
             }
             PeakSpeed = FMath::Max(PeakSpeed, Speed);
             if (Here.X < -430)
             {
-                GetPawn()->AddMovementInput(FVector::ForwardVector);
                 return;
             }
-            StopSprint();
+            Key(EKeys::W, false);
+            Key(EKeys::LeftShift, false);
             Halted = Now;
             UE_LOG(LogTemp, Display, TEXT("WL sprint speed=%d"), FMath::RoundToInt32(PeakSpeed));
             PeakSpeed = 0;
@@ -140,12 +159,12 @@ void AWeirlineController::ExerciseSolo()
         {
             bTriedEarly = true;
             Halted = Now;
-            Use();
+            Tap(EKeys::E);
         }
         else if (!bSentDrop)
         {
             bSentDrop = true;
-            Drop();
+            Tap(EKeys::Q);
         }
         break;
 
@@ -153,23 +172,24 @@ void AWeirlineController::ExerciseSolo()
         if (!bSentRecovery && FrameReady())
         {
             bSentRecovery = true;
-            Use();
+            Tap(EKeys::E);
         }
         break;
 
     case 3:
     {
-        const FVector Delta(Weirline::Pump.X - Here.X, Weirline::Pump.Y - Here.Y, 0);
-        PeakSpeed = FMath::Max(PeakSpeed, Speed);
-        if (Delta.SizeSquared() > FMath::Square(90.0))
+        if (!bStartedWalk)
         {
-            GetPawn()->AddMovementInput(Delta.GetSafeNormal());
+            Key(EKeys::W, true);
+            bStartedWalk = true;
         }
-        else if (!bSentInstall)
+        PeakSpeed = FMath::Max(PeakSpeed, Speed);
+        if (!bSentInstall && Here.X >= Weirline::Pump.X - 95)
         {
+            Key(EKeys::W, false);
             UE_LOG(LogTemp, Display, TEXT("WL walk speed=%d"), FMath::RoundToInt32(PeakSpeed));
             bSentInstall = true;
-            Use();
+            Tap(EKeys::E);
         }
         break;
     }

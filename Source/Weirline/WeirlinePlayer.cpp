@@ -66,15 +66,23 @@ void AWeirlineController::PlayerTick(float DeltaSeconds)
         return;
     }
 #if !UE_BUILD_SHIPPING
-    if (bProbe)
+    if (bProbe && !bWalkingTest)
     {
-        ExerciseNetwork();
+        ExerciseProbe();
         return;
     }
 #endif
     const double X = int32(IsInputKeyDown(EKeys::W)) - int32(IsInputKeyDown(EKeys::S));
     const double Y = int32(IsInputKeyDown(EKeys::D)) - int32(IsInputKeyDown(EKeys::A));
     Runner->AddMovementInput(FVector(X, Y, 0).GetSafeNormal());
+
+#if !UE_BUILD_SHIPPING
+    if (bWalkingTest)
+    {
+        ExerciseProbe();
+        return;
+    }
+#endif
 
     FVector Eye, Ray;
     if (DeprojectMousePositionToWorld(Eye, Ray) && Ray.Z < -0.01)

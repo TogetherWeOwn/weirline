@@ -57,7 +57,7 @@ The hashes catch an accidental stale binary. They do not authenticate a build or
 
 ## Check the player's view
 
-`walk` drives a single player with the same movement, sprint and interaction code as manual play. It measures the loaded sprint, attempts an out-of-reach delivery, sets down the motor, takes it again and walks to the pump. The control run changes sprint speed alone. Both runs must reproduce the server decisions. This is a technical check. It cannot say whether the game feels good.
+`walk` sends simulated E, Q, W and left Shift presses and releases to the local player controller. It checks the input order, actions, replies and resulting positions. This covers the game bindings. It does not cover the physical keyboard, window focus, mouse, zoom or menus. It measures the loaded sprint, attempts an out-of-reach delivery, sets down the motor, takes it again and walks to the pump. The control run changes sprint speed alone. Both runs must reproduce the server decisions. This is a technical check. It cannot say whether the game feels good.
 
 Use a GPU for the two off-screen checks.
 
