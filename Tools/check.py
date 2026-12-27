@@ -73,6 +73,10 @@ def rules(sanitize: bool, trace: Path | None = None, tests: bool = True,
 
         compile_program(exe, sources)
         if tests:
+            rescue = Path(work) / "rescue.exe"
+            compile_program(rescue, [ROOT / "Tests/RecoveryChecks.cpp", RULES / "Recovery.cpp",
+                                     RULES / "Run.cpp"])
+            subprocess.run([rescue], cwd=work, env=env, check=True)
             crossing = Path(work) / "crossing.exe"
             compile_program(crossing, [ROOT / "Tests/CrossingChecks.cpp", RULES / "Crossing.cpp",
                                        RULES / "Run.cpp"])

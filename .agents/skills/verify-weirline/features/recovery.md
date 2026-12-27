@@ -22,3 +22,9 @@ For four connected players, run `python -B Tools/dev.py pair --crew` and `python
 ## Gotchas
 
 Use `--port 17778` on every command in a session if the default UDP port 17777 is occupied. In a normal race either connection may win. The late connection is a new player. This does not verify account recovery. The test drives server requests and movement. A separate control test covers keyboard bindings. External routing remains untested. See `Tools/pair.py` and `Source/Weirline/WeirlineMatch.cpp`.
+
+## Separate a rescue from a transfer of property
+
+Run `python -B Tools/check.py` and look for `Recovery checks passed`. These portable rules exercise one casualty. A partner can treat a downed person on site or take them to the pump. The earlier location is the fallback if the helper disappears without a valid final position. A loss can occur before or during a move. Its region determines who can take the attached bag even after the body moves. A return to play leaves the original bag with its current holder.
+
+Read `Tests/RecoveryChecks.cpp` for the expected outcomes. In the split load case the owner returns, picks up the motor and travels separately from the helper and bag carrier. All eight subsets of departures must leave the right item in the right place. Delivering a body never transfers the bag. A contested pack settles only at a separate deposit. A protected pack stays reserved for its owner. No service or account balance participates in this test. Session IDs alone cannot restore access after reconnecting.
