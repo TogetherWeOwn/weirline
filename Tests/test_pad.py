@@ -1,0 +1,40 @@
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
+import pad
+
+
+class InputEvidence(unittest.TestCase):
+    def test_device_receipts_across_the_visit(self):
+        rows = [
+            'WL key name=LeftMouseButton state=down',
+            'WL padedge action=LeftMouseButton key=Gamepad_RightTrigger value=1 consumed=1',
+            'WL stickshot north=-800 east=600',
+            'WL key name=LeftMouseButton state=up',
+            'WL padedge action=LeftMouseButton key=Gamepad_RightTrigger value=0 consumed=1',
+            'WL start round=1',
+            'WL key name=W state=down',
+            'WL padedge action=W key=Gamepad_DPad_Up value=1 consumed=1',
+            'WL key name=W state=up',
+            'WL padedge action=W key=Gamepad_DPad_Up value=0 consumed=1',
+            'WL start home=1',
+            'WL key name=S state=down',
+            'WL padedge action=S key=Gamepad_LeftY value=-1 consumed=1',
+            'WL key name=S state=up',
+            'WL padedge action=S key=Gamepad_LeftY value=0 consumed=1',
+        ]
+        self.assertEqual(pad.readings(rows)['shots'], [(-800, 600)])
+        for missing in range(len(rows)):
+            with self.subTest(missing=missing):
+                self.assertRaises(RuntimeError, pad.readings, rows[:missing]+rows[missing+1:])
+        for index, before, wrong in [(1, 'RightTrigger', 'LeftTrigger'), (2, '600','500'),
+                                     (7,'consumed=1','consumed=0'), (12,'value=-1','value=1')]:
+            changed = rows.copy()
+            changed[index] = rows[index].replace(before, wrong)
+            self.assertRaises(RuntimeError, pad.readings, changed)
+
+    def test_key_only_or_unmatched_action_is_not_a_device_test(self):
+        for rows in [[], ['WL key name=E state=down'], ['WL padedge action=Q key=Gamepad_FaceButton_Right value=1 consumed=1']]:
+            self.assertRaises(RuntimeError, pad.readings, rows)

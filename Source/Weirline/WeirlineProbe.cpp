@@ -214,6 +214,7 @@ void AWeirlineController::ExerciseKey(const FKey& Button, bool bDown)
 {
     UE_LOG(LogTemp, Display, TEXT("WL key name=%s state=%s"),
            *Button.GetFName().ToString(), bDown ? TEXT("down") : TEXT("up"));
+    if (bPadTest) return GamepadKey(Button,bDown);
     InputKey(FInputKeyEventArgs::CreateSimulated(Button, bDown ? IE_Pressed : IE_Released,
                                                  bDown ? 1.f : 0.f));
 }
@@ -321,7 +322,7 @@ void AWeirlineController::ExerciseBarrier(double Age)
 {
     // Start at rest, walk into the pump, mark it, back out, then stand still.
     constexpr double Times[] = {.55, 8.6, 8.8, 9.0, 10.1, 10.8};
-    if (BarrierStep == 1 && !IsInputKeyDown(EKeys::W))
+    if (BarrierStep == 1 && !DriveHeld(EKeys::W))
     {
         ExerciseKey(EKeys::W, true);
     }

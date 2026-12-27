@@ -8,6 +8,7 @@ import subprocess as sp
 import uuid
 
 import build_info
+import pad
 import walk
 import workshop
 from check import rules
@@ -241,6 +242,8 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
                    check=True, timeout=600, creationflags=sp.BELOW_NORMAL_PRIORITY_CLASS)
         lines = {}
     pilot = log.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    device = {}
+    pad.verify(pilot, device)
     lines["pilot"] = pilot
     if study:
         if repeat:
@@ -280,6 +283,7 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
     host = [row for row in lines.get("host", pilot) if re.search(r"WL (state|order|release) ", row)]
     trace.write_text("\n".join(host_events(host)) + "\n", encoding="utf-8")
     proof["replayed"] = rules(False, trace, tests=False)
+    proof.update(device)
     require(build == build_info.verified(ROOT, ue, REVISION), "Build changed during play")
     proof.update(commit=sp.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                  build=build, workshop=candidate, bank=bank)

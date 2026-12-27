@@ -120,7 +120,8 @@ void AWeirlineController::ExerciseCrossing()
     {
         if (ProjectWorldLocationToScreen(FVector(X,Y,FocusHeight), ProbeCursor))
         {
-            LookAtPoint(*Runner,float(ProbeCursor.X),float(ProbeCursor.Y));
+            if (bPadTest) ExerciseAim(FVector(X,Y,FocusHeight));
+            else LookAtPoint(*Runner,float(ProbeCursor.X),float(ProbeCursor.Y));
         }
     };
     const auto Click = [&](int32 X, int32 Y, EDrive Next)

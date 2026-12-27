@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "InputCoreTypes.h"
 #include "Containers/Ticker.h"
 #include "Interfaces/IHttpRequest.h"
 #include <initializer_list>
@@ -8,6 +9,7 @@
 class AWeirlineController;
 class SMultiLineEditableTextBox;
 class SWidget;
+class SWeirlineNote;
 
 class FWeirlineStudy : public TSharedFromThis<FWeirlineStudy>
 {
@@ -19,9 +21,17 @@ public:
     bool Playing() const { return Phase == EPhase::Live; }
     void Record(int32 Kind, std::initializer_list<int32> Values);
     void Frame(float Delta, bool Marked);
-    const TCHAR* Prompt() const;
+    FString Prompt() const;
 
 private:
+    friend class SWeirlineNote;
+    void PadKey(const FKey& Key);
+    bool bTyping = false;
+    bool bUpper = false;
+    bool bConfirmExit = false;
+    int32 Letter = 0;
+    FString PadText;
+    TCHAR Character(int32 Index) const;
     enum class EPhase { Notice, Connecting, Live, Form, Interrupted, Closing, Closed, Fault };
     EPhase Phase = EPhase::Notice;
     TWeakObjectPtr<AWeirlineController> Player;
@@ -76,6 +86,7 @@ private:
 #if !UE_BUILD_SHIPPING && !WL_PREVIEW
     int32 Exercise = 0;
     int32 ProofStep = 0;
+    int32 MenuStep = 0;
     bool bRetried = false;
     double ProofAt = 0;
     void Drive(double Now);

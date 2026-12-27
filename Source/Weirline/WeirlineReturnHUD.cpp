@@ -9,6 +9,10 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
                               const AWeirlineYard& Yard, float S)
 {
     using Surge = Weirline::Store::Effect;
+    using Cmd = Weirline::Input::Command;
+    const FString PackKey=PC.Bind(Cmd::Pack,TEXT("B"));
+    const FString RefitKey=PC.Bind(Cmd::Refit,TEXT("C"));
+    const FString BackKey=PC.Bind(Cmd::Back,TEXT("Q"));
     using Weirline::Store::Whistle;
     using Weirline::Store::VentSeconds;
     using Weirline::Store::NorthLimit;
@@ -48,8 +52,8 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
         Caption(Stock,Edge,Edge+80*S,283*S,Mint);
         if (!bStored && (bReady || Box.Clean || Box.Raw))
         {
-            const FString Wear = bReady ? TEXT("B  REMOVE FILTER") : Box.Clean ? TEXT("B  WEAR FILTER") : TEXT("");
-            Caption((Box.Raw ? FString(TEXT("C  REFIT    ")) : FString()) + Wear,Edge,Edge+116*S,283*S,White);
+            const FString Wear = bReady ? PackKey+TEXT(" REMOVE FILTER") : Box.Clean ? PackKey+TEXT(" WEAR FILTER") : TEXT("");
+            Caption((Box.Raw ? RefitKey+TEXT(" REFIT   ") : FString()) + Wear,Edge,Edge+116*S,283*S,White);
         }
     }
     if (Box.Place == ECorePlace::None)
@@ -121,10 +125,10 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
     if (bStored)
     {
         if (bAtDepot && State.GetNetMode() == NM_Standalone)
-            Caption(bReady ? TEXT("N  RESTART   /   FILTER STORED") : TEXT("N  START NEXT TRIP"),
+            Caption(PC.Bind(Cmd::Depart,TEXT("N"))+(bReady ? TEXT(" RESTART / FILTER STORED") : TEXT(" START NEXT TRIP")),
                     Mid-162*S,Base-135*S,324*S,Mint);
-        Action = !bAtDepot ? TEXT("CORE AT DEPOT") : Box.Raw ? TEXT("C  REFIT CORE INTO FILTER") :
-            bReady ? TEXT("B  RETURN FILTER") : Box.Clean ? TEXT("B  WEAR FILTER") : TEXT("CREW HAS FILTER");
+        Action = !bAtDepot ? TEXT("CORE AT DEPOT") : Box.Raw ? RefitKey+TEXT(" REFIT CORE INTO FILTER") :
+            bReady ? PackKey+TEXT(" RETURN FILTER") : Box.Clean ? PackKey+TEXT(" WEAR FILTER") : TEXT("CREW HAS FILTER");
     }
     else if (bCarrying || bOnGround)
     {
@@ -147,13 +151,19 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
             const float Tip = Dir > 0 ? Y+44*S : Y-(bOnGround ? 57.f : 10.f)*S;
             for (float Sign : {-1.f,1.f}) DrawLine(X,Tip,X+Sign*8*S,Tip-Dir*7*S,BrassTone,3*S);
         }
-        if (bCarrying) Action = bClose ? TEXT("B  BANK CORE     Q  DROP") : TEXT("S  TO DEPOT     Q  DROP");
+        if (bCarrying)
+        {
+            const FString Toward=PC.Controls().bActive ? TEXT("SOUTH TO DEPOT") : TEXT("S  TO DEPOT");
+            Action=(bClose ? PackKey+TEXT(" BANK CORE") : Toward)+TEXT("    ")+BackKey+TEXT(" DROP");
+        }
         else if (bHot) Action = TEXT("WAIT FOR STEAM");
-        else if (bClose) Action = PC.CanVisit() ? TEXT("B  TAKE CORE     E  CLINIC") : TEXT("B  RECOVER CORE");
+        else if (bClose) Action = PC.CanVisit() ? PackKey+TEXT(" TAKE CORE   ")+PC.Bind(Cmd::Use,TEXT("E"))+
+            TEXT(" CLINIC") : PackKey+TEXT(" RECOVER CORE");
         else Action = TEXT("REACH THE CORE");
     }
     else Action = TEXT("FOLLOW YOUR CREW");
     Caption(Action,Mid-162*S,Base-46*S,324*S,White);
     Caption(bStored ? (State.GetNetMode() == NM_Standalone ? TEXT("SAVED HERE") : TEXT("CREW STOCK")) :
-            TEXT("WASD    SHIFT"),W-Edge-182*S,Base-46*S,182*S,Mint);
+            PC.Controls().bActive ? PC.Bind(Cmd::Sprint,TEXT("SHIFT"))+TEXT("  SPRINT") : FString(TEXT("WASD    SHIFT")),
+            W-Edge-182*S,Base-46*S,182*S,Mint);
 }

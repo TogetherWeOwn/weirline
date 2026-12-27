@@ -164,7 +164,7 @@ void AWeirlineController::ExerciseReturn()
         break;
     case Phase::Walk:
         if (!bLoaded) return;
-        if (HaulTest == 1 && !IsInputKeyDown(EKeys::S)) ExerciseKey(EKeys::S,true);
+        if (HaulTest == 1 && !DriveHeld(EKeys::S)) ExerciseKey(EKeys::S,true);
         if (bDetour && X <= -658)
         {
             ExerciseKey(EKeys::S,false);
@@ -184,7 +184,7 @@ void AWeirlineController::ExerciseReturn()
         Step(Phase::Bank);
         break;
     case Phase::Bank:
-        if (bDetour && IsInputKeyDown(EKeys::S))
+        if (bDetour && DriveHeld(EKeys::S))
         {
             if (X > -854) return;
             ExerciseKey(EKeys::S,false);

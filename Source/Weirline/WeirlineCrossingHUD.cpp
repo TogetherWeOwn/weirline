@@ -80,7 +80,7 @@ FString AWeirlineHUD::DrawCrossing(const AWeirlineState& State, const AWeirlineC
         const double Age = Now - Past.Time;
         if (Age < 0 || Age > .78) continue;
         if (bMine && E.Kind == uint8(Answer::Empty) && !PC.Rounds() && PC.LoadingUntil() <= Clock)
-            Result = TEXT("EMPTY   R TO RELOAD");
+            Result = TEXT("EMPTY   ")+PC.Bind(Weirline::Input::Command::Reload,TEXT("R"))+TEXT(" TO RELOAD");
         if (E.Kind != uint8(Answer::Shot)) continue;
         const auto Hit = Contact(E.Surface);
         const auto Start = ProjectAt(E.From,FocusHeight);

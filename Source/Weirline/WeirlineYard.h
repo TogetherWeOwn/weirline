@@ -118,6 +118,8 @@ class AWeirlineHUD : public AHUD
 
 public:
     virtual void DrawHUD() override;
+    void DrawControls(const AWeirlineController& PC);
+    void DrawStickAim(const AWeirlineController& PC);
 
 private:
     void DrawReturn(const AWeirlineState& State, const AWeirlineController& PC, const AWeirlineYard& Yard, float Scale);

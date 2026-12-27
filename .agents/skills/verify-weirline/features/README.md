@@ -4,6 +4,7 @@ Choose the player or developer action. Paths are relative to the project root. E
 
 | Action | Recipe | Entry point | Start in the code |
 | --- | --- | --- | --- |
+| Play with a controller | [Gamepad](controller.md) | `python -B Tools/dev.py crossing --pad` | `Source/Weirline/WeirlinePadInput.cpp` |
 | Lift, sprint, drop and deliver | [Carry](carry.md) | `python -B Tools/dev.py walk` | `Source/Weirline/WeirlinePlayer.cpp` |
 | Claim an item, lose a carrier and join late | [Recovery](recovery.md) | `python -B Tools/dev.py pair` | `Source/Weirline/WeirlineMatch.cpp` |
 | Read the load, objective and station | [Presentation](view.md) | `python -B Tools/dev.py walk --frames standard` | `Source/Weirline/WeirlineHUD.cpp` |

@@ -59,7 +59,13 @@ void AWeirlineController::ExerciseRelief()
             if (Age > .6)
             {
                 Photo(TEXT("waiting"));
-                Tap(EKeys::F,Step::Beside);
+                if (bPadTest)
+                {
+                    // This invalid request has no control while the patient is down.
+                    RequestAid(uint8(Weirline::Recovery::Intent::Haul));
+                    Next(Step::Beside);
+                }
+                else Tap(EKeys::F,Step::Beside);
             }
             break;
         case Step::Beside:

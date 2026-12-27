@@ -213,9 +213,13 @@ void AWeirlineHUD::DrawRound(const FWardView& Round, const AWeirlineController& 
     Label(bDawn ? TEXT("FIRST LIGHT") : TEXT("NIGHT ROUND"),W*.5f,21*U,11,Accent,true);
     for (int32 I = 0; I < 8; ++I)
         DrawRect(I<int32(At) ? Accent : Rule,W-Pad-(8-I)*19*U,25*U,15*U,6*U);
-    Label(TEXT("A   COT     W   DESK     D   TAPS     S   LANDING"),Pad,Foot+20*U,10,Paper);
-    if (PC.Study() && PC.Study()->Playing()) Label(TEXT("F8  NOTE"),W-Pad-262*U,Foot+20*U,10,Water);
-    Label(TEXT("Q   YARD"),W-Pad-88*U,Foot+20*U,11,Accent);
+    using Cmd=Weirline::Input::Command;
+    const FString Stops=PC.Bind(Cmd::Cot,TEXT("A"))+TEXT(" COT   ")+PC.Bind(Cmd::Desk,TEXT("W"))+TEXT(" DESK   ")+
+        PC.Bind(Cmd::Taps,TEXT("D"))+TEXT(" TAPS   ")+PC.Bind(Cmd::Landing,TEXT("S"))+TEXT(" LANDING");
+    Label(Stops,Pad,Foot+20*U,10,Paper);
+    if (PC.Study() && PC.Study()->Playing())
+        Label(PC.Bind(Cmd::Feedback,TEXT("F8"))+TEXT(" NOTE"),W-Pad-275*U,Foot+20*U,10,Water);
+    Label(PC.Bind(Cmd::Back,TEXT("Q"))+TEXT(" YARD"),W-Pad-118*U,Foot+20*U,11,Accent);
     if (bWalking) return;
 
     const float Left = bDetail ? Panel+Pad : Pad;
@@ -241,9 +245,12 @@ void AWeirlineHUD::DrawRound(const FWardView& Round, const AWeirlineController& 
     for (const auto& Line : Prompts)
     {
         DrawRect(bDetail ? Ink : Board,KeyX,Y,W-KeyX-Pad,53*U);
-        DrawRect(Accent,KeyX,Y,53*U,53*U);
-        Label(Line.Left(1),KeyX+26*U,Y+16*U,17,Ink,true);
-        Label(Line.Mid(4),KeyX+72*U,Y+18*U,13,Paper);
+        const auto What=Line[0]=='1' ? Cmd::First : Line[0]=='2' ? Cmd::Second : Cmd::Use;
+        const FString Key=PC.Bind(What,*Line.Left(1));
+        const float Badge=FMath::Max(53.f,13.f*Key.Len()+12.f);
+        DrawRect(Accent,KeyX,Y,Badge*U,53*U);
+        Label(Key,KeyX+Badge*.5f*U,Y+16*U,Key.Len()>2 ? 12 : 17,Ink,true);
+        Label(Line.Mid(4),KeyX+(Badge+16)*U,Y+18*U,13,Paper);
         Y += 60*U;
     }
 }

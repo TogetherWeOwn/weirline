@@ -14,14 +14,16 @@ struct FStationPrompt
 {
     const TCHAR* Task = nullptr;
     const TCHAR* Record = nullptr;
-    const TCHAR* Action = nullptr;
+    FString Action;
     const TCHAR* Mark = nullptr;
     FIntPoint Goal{};
     int32 Icon = 1;
 };
 
-FStationPrompt StationPrompt(const FReliefView& R, int32 Id, const FVector& Here, bool bLoaded, double Now)
+FStationPrompt StationPrompt(const FReliefView& R, int32 Id, const FVector& Here, bool bLoaded, double Now,
+                             const AWeirlineController& PC)
 {
+    using Cmd = Weirline::Input::Command;
     FStationPrompt P;
     if (!R.Enabled()) return P;
     const bool bOwner = Id == R.Patient;
@@ -48,7 +50,8 @@ FStationPrompt StationPrompt(const FReliefView& R, int32 Id, const FVector& Here
     if (R.Out(Id))
     {
         P.Task = R.Lost() ? TEXT("CHOOSE RETURN") : bWaiting ? TEXT("BEING TOWED") : TEXT("AWAITING AID");
-        P.Action = R.Lost() ? TEXT("1  DEPOT     2  CLINIC") : TEXT("WAIT FOR YOUR CREW");
+        P.Action = R.Lost() ? PC.Bind(Cmd::First,TEXT("1"))+TEXT("  DEPOT    ")+
+            PC.Bind(Cmd::Second,TEXT("2"))+TEXT("  CLINIC") : TEXT("WAIT FOR YOUR CREW");
     }
     else if (R.Carrying(Id))
     {
@@ -56,8 +59,9 @@ FStationPrompt StationPrompt(const FReliefView& R, int32 Id, const FVector& Here
         P.Task = bPack ? TEXT("BANK THE PACK") : TEXT("TOW TO CLINIC");
         P.Goal = {Weirline::Pump.X, Weirline::Pump.Y};
         P.Mark = TEXT("CLINIC");
-        P.Action = !Near(P.Goal) ? TEXT("Q  SET DOWN") :
-            bPack ? TEXT("B  BANK    Q  SET DOWN") : TEXT("F  ADMIT    Q  SET DOWN");
+        if (Near(P.Goal))
+            P.Action = bPack ? PC.Bind(Cmd::Pack,TEXT("B"))+TEXT(" BANK   ") : PC.Bind(Cmd::Tow,TEXT("F"))+TEXT(" ADMIT   ");
+        P.Action += PC.Bind(Cmd::Back,TEXT("Q"))+TEXT(" SET DOWN");
     }
     else if (R.Stage == ERescueStage::Treated)
     {
@@ -69,8 +73,11 @@ FStationPrompt StationPrompt(const FReliefView& R, int32 Id, const FVector& Here
         P.Task = bHome && bFresh ? TEXT("BODY RETURNED") : TEXT("RECOVER PACK");
         P.Goal = R.BagSite;
         P.Mark = TEXT("PACK");
-        if (Near(P.Goal)) P.Action = !bHome && !bOwner && !bWaiting && Near(R.Site) ?
-            TEXT("F  TOW    B  TAKE PACK") : TEXT("B  TAKE PACK");
+        if (Near(P.Goal))
+        {
+            if (!bHome && !bOwner && !bWaiting && Near(R.Site)) P.Action=PC.Bind(Cmd::Tow,TEXT("F"))+TEXT(" TOW   ");
+            P.Action+=PC.Bind(Cmd::Pack,TEXT("B"))+TEXT(" TAKE PACK");
+        }
     }
     else if (bHome)
     {
@@ -81,7 +88,8 @@ FStationPrompt StationPrompt(const FReliefView& R, int32 Id, const FVector& Here
         P.Goal = R.Site;
         P.Mark = R.Lost() ? TEXT("BODY") : TEXT("COURIER");
         P.Task = R.Lost() ? TEXT("RETURN BODY") : Near(R.Site) ? TEXT("TREAT OR TOW") : TEXT("REACH COURIER");
-        if (Near(P.Goal)) P.Action = R.Lost() ? TEXT("F  TOW TO CLINIC") : TEXT("H  TREAT    F  TOW");
+        if (Near(P.Goal)) P.Action = R.Lost() ? PC.Bind(Cmd::Tow,TEXT("F"))+TEXT(" TOW TO CLINIC") :
+            PC.Bind(Cmd::Treat,TEXT("H"))+TEXT(" TREAT   ")+PC.Bind(Cmd::Tow,TEXT("F"))+TEXT(" TOW");
     }
     return P;
 }
@@ -96,6 +104,9 @@ void AWeirlineHUD::DrawHUD()
     {
         return;
     }
+    using Cmd = Weirline::Input::Command;
+    const auto& Controls = Controller->Controls();
+    if (Controls.bOpen) return DrawControls(*Controller);
     const auto* Yard = State->GetYard();
     if (!Yard || !Yard->HasArt())
     {
@@ -121,7 +132,7 @@ void AWeirlineHUD::DrawHUD()
     const auto& Box = State->Locker();
     const bool bReturn = Box.Place != ECorePlace::None;
     const FVector Here = Controller->GetPawn()->GetActorLocation();
-    const auto Aid = StationPrompt(R, Id, Here, bLoaded, State->GetServerWorldTimeSeconds());
+    const auto Aid = StationPrompt(R, Id, Here, bLoaded, State->GetServerWorldTimeSeconds(),*Controller);
     const bool bMotor = V.Revision >= 0 && (bLoaded || V.Phase == EMotorPhase::Ground);
     const bool bTarget = Aid.Mark || (!Aid.Task && bMotor);
     const Weirline::Point Goal = Aid.Mark ? Weirline::Point{Aid.Goal.X, Aid.Goal.Y} :
@@ -155,7 +166,11 @@ void AWeirlineHUD::DrawHUD()
     };
     FString Contact;
     const bool bActive = State->Watch().Enabled() && !bDone;
-    if (bActive) Contact = DrawCrossing(*State, *Controller, *Yard, S);
+    if (bActive)
+    {
+        Contact = DrawCrossing(*State, *Controller, *Yard, S);
+        if (!bLoaded && !R.Out(Id)) DrawStickAim(*Controller);
+    }
     const double Clock = State->GetServerWorldTimeSeconds();
     const bool bStunned = bActive && Controller->SafeAfter() > Clock;
     const bool bChanging = bActive && Controller->LoadingUntil() > Clock;
@@ -302,8 +317,10 @@ void AWeirlineHUD::DrawHUD()
     if (Courier && Weirline::Timed(V.Rate()) && !bDone)
     {
         const auto Tone = Courier->Winded() || Courier->Reserve() < 25 ? Ochre : Sea;
-        const TCHAR* Tip = !Courier->Winded() ? TEXT("SHIFT   SPRINT") :
-                           Courier->SprintHeld() ? TEXT("RELEASE SHIFT") : TEXT("CATCH BREATH");
+        const FString Key = Controller->Bind(Cmd::Sprint,TEXT("SHIFT"));
+        const FString Tip = !Courier->Winded() ? Key+TEXT("   SPRINT") :
+            Courier->SprintHeld() ? (Controls.bActive && Controls.Map.ToggleSprint ? TEXT("TAP ") : TEXT("RELEASE "))+Key :
+            TEXT("CATCH BREATH");
         DrawRect(Ink, Margin, Feet - 110*S, 203*S, 36*S);
         Letter(Tip, Margin + 9*S, Feet - 104*S, 1.48f, Tone);
         DrawRect(FLinearColor(.07f,.095f,.085f), Margin + 9*S, Feet - 89*S, 185*S, 7*S);
@@ -322,33 +339,41 @@ void AWeirlineHUD::DrawHUD()
     if (bReturn)
     {
         if (Controller->Study() && Controller->Study()->Playing())
-            Letter(TEXT("F8  NOTE"),W-Margin-108*S,Feet-84*S,1.58f,Accent);
+            Letter(Controller->Bind(Cmd::Feedback,TEXT("F8"))+TEXT("  NOTE"),W-Margin-139*S,Feet-84*S,1.58f,Accent);
         return;
     }
-    if (Aid.Action)
+    if (!Aid.Action.IsEmpty())
     {
         DrawRect(Ink,W*.5f-153*S,Feet-47*S,306*S,39*S);
         DrawRect(Sea,W*.5f-153*S,Feet-47*S,4*S,39*S);
-        Letter(Aid.Action,W*.5f,Feet-36*S,1.88f,Paper,true);
+        Letter(Aid.Action,W*.5f,Feet-36*S,Aid.Action.Len()>24 ? 1.48f : 1.82f,Paper,true);
     }
     else if (Controller->CanVisit())
     {
         DrawRect(Ink,W*.5f-153*S,Feet-47*S,306*S,39*S);
         DrawRect(Sea,W*.5f-153*S,Feet-47*S,4*S,39*S);
-        Letter(TEXT("E   ENTER CLINIC"),W*.5f,Feet-36*S,1.88f,Paper,true);
+        Letter(Controller->Bind(Cmd::Use,TEXT("E"))+TEXT("   ENTER CLINIC"),W*.5f,Feet-36*S,1.88f,Paper,true);
     }
     else if (bReady && bMotor && !R.Carrying(Id) && !R.Out(Id) &&
              (bLoaded || FVector::Dist2D(Here,FVector(V.Site.X,V.Site.Y,0)) <= Weirline::ReachCm))
     {
         const float X = W*.5f - 117*S;
         const bool bDrop = bLoaded && !bNear;
-        Plate(0, 224, 418, 60, X, Feet - 44*S, .56f);
-        Letter(bDrop ? TEXT("Q") : TEXT("E"), X + 16.5f*S, Feet - 35*S, 1.89f, Ink, true);
         const TCHAR* Verb = bDrop ? TEXT("SET DOWN") : bLoaded ? TEXT("FIT MOTOR") : TEXT("LIFT MOTOR");
-        Letter(Verb, X + 46*S, Feet - 35*S, 1.76f, Paper);
-        if (bLoaded && bNear)
+        if (Controls.bActive)
         {
-            Letter(TEXT("Q DROP"), X + 159*S, Feet - 33.5f*S, 1.31f, Accent);
+            auto Prompt = Controls.Label(Controller->Context(),bDrop ? Cmd::Back : Cmd::Use)+TEXT("  ")+Verb;
+            if (bLoaded && bNear) Prompt+=TEXT("   ")+Controller->Bind(Cmd::Back,TEXT("Q"))+TEXT(" DROP");
+            DrawRect(Ink,W*.5f-153*S,Feet-47*S,306*S,39*S);
+            DrawRect(Sea,W*.5f-153*S,Feet-47*S,4*S,39*S);
+            Letter(Prompt,W*.5f,Feet-36*S,Prompt.Len()>24 ? 1.5f : 1.8f,Paper,true);
+        }
+        else
+        {
+            Plate(0, 224, 418, 60, X, Feet - 44*S, .56f);
+            Letter(bDrop ? TEXT("Q") : TEXT("E"), X + 16.5f*S, Feet - 35*S, 1.89f, Ink, true);
+            Letter(Verb, X + 46*S, Feet - 35*S, 1.76f, Paper);
+            if (bLoaded && bNear) Letter(TEXT("Q DROP"), X + 159*S, Feet - 33.5f*S, 1.31f, Accent);
         }
     }
     const float KeyX = W - Margin - 213*S;
@@ -361,8 +386,17 @@ void AWeirlineHUD::DrawHUD()
     if (!bActive)
     {
         Plate(0, 160, 256, 54, KeyX, Feet - 52*S, .83f);
-        Letter(TEXT("WASD  SHIFT  WHEEL"), KeyX + 16*S, Feet - 46*S, 1.46f, Accent);
-        Letter(TEXT("MOVE  RUN    ZOOM"), KeyX + 16*S, Feet - 27*S, 1.46f, Paper);
+        if (Controls.bActive)
+        {
+            Letter(Controls.Name(Weirline::Input::Button::Menu)+TEXT("   CONTROLS"),KeyX+16*S,Feet-46*S,1.46f,Accent);
+            Letter(Controller->Bind(Cmd::Closer,TEXT(""))+TEXT(" ")+Controller->Bind(Cmd::Wider,TEXT(""))+
+                TEXT("  ZOOM"),KeyX+16*S,Feet-27*S,1.46f,Paper);
+        }
+        else
+        {
+            Letter(TEXT("WASD  SHIFT  WHEEL"), KeyX + 16*S, Feet - 46*S, 1.46f, Accent);
+            Letter(TEXT("MOVE  RUN    ZOOM"), KeyX + 16*S, Feet - 27*S, 1.46f, Paper);
+        }
         return;
     }
     const int32 Count = Controller->Rounds();
@@ -376,8 +410,10 @@ void AWeirlineHUD::DrawHUD()
         DrawRect(Fill,X,Feet-51*S,13*S,12*S);
         DrawRect(Fill,X,Feet-37*S,13*S,2*S);
     }
-    const TCHAR* Help = bStunned ? TEXT("RECOVERING") : bLoaded ? TEXT("Q  FREE HANDS") : bChanging ? TEXT("RELOADING") :
-        Count ? TEXT("CLICK   R RELOAD") : TEXT("EMPTY   R RELOAD");
+    const FString Help = bStunned ? TEXT("RECOVERING") :
+        bLoaded ? Controller->Bind(Cmd::Back,TEXT("Q"))+TEXT("  FREE HANDS") : bChanging ? TEXT("RELOADING") :
+        (Count ? Controller->Bind(Cmd::Fire,TEXT("CLICK")) : FString(TEXT("EMPTY"))) +
+        TEXT("  ")+Controller->Bind(Cmd::Reload,TEXT("R"))+TEXT(" RELOAD");
     Letter(Help, KeyX+14*S, Feet-26*S, 1.48f, (!Count && !bChanging) || bStunned ? Warn : Paper);
     if (!bReady)
     {

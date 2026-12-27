@@ -9,7 +9,7 @@ public class Weirline : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore" });
         PrivateDependencyModuleNames.AddRange(new[] {
-            "ProceduralMeshComponent", "AudioMixer", "SQLiteCore", "HTTP", "Json", "Slate", "SlateCore"
+            "ProceduralMeshComponent", "AudioMixer", "SQLiteCore", "HTTP", "Json", "Slate", "SlateCore", "ApplicationCore"
         });
         PrivateDefinitions.Add("WL_PREVIEW=" + (target.Name == "WeirlinePreview" ? "1" : "0"));
         if (target.Name == "WeirlinePreview")

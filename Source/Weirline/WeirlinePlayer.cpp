@@ -63,6 +63,7 @@ void AWeirlineController::BeginPlay()
         bLocal = FParse::Param(FCommandLine::Get(), TEXT("WLObserve"));
         bAutomated = bProbe;
 #endif
+        SetupPad();
         if (bRemote || (bLocal && GetNetMode() == NM_Standalone))
         {
             Playtest = MakeShared<FWeirlineStudy>(*this, bRemote, bAutomated);
@@ -73,6 +74,7 @@ void AWeirlineController::BeginPlay()
 
 void AWeirlineController::EndPlay(const EEndPlayReason::Type Reason)
 {
+    DetachPad();
     if (Playtest) Playtest->End();
     Playtest.Reset();
     Super::EndPlay(Reason);
@@ -115,7 +117,7 @@ void AWeirlineController::OnUnPossess()
 void AWeirlineController::PlayerTick(float DeltaSeconds)
 {
     Super::PlayerTick(DeltaSeconds);
-    if (Playtest && !Playtest->Playing()) return;
+    if (Pad.bOpen || (Playtest && !Playtest->Playing())) return;
     auto* Runner = Cast<AWeirlineRunner>(GetPawn());
     if (!IsLocalController() || !Runner)
     {
@@ -129,9 +131,13 @@ void AWeirlineController::PlayerTick(float DeltaSeconds)
     }
 #endif
     if (Room.bInside) UpdateRoom(DeltaSeconds);
+    const bool bStick = Pad.Ready() && Pad.bActive && !Room.bInside;
+    const auto Move = bStick ? Weirline::Input::Planar(Pad.Walk(),Weirline::Foreshortening) : Weirline::Input::Stick{};
     const double X = Room.bInside ? 0 : int32(IsInputKeyDown(EKeys::W)) - int32(IsInputKeyDown(EKeys::S));
     const double Y = Room.bInside ? 0 : int32(IsInputKeyDown(EKeys::D)) - int32(IsInputKeyDown(EKeys::A));
-    Runner->AddMovementInput(FVector(X, Y, 0).GetSafeNormal());
+    const FVector Travel = (X!=0 || Y!=0) ? FVector(X,Y,0).GetSafeNormal() : FVector(Move.X,Move.Y,0);
+    Runner->AddMovementInput(Travel.GetSafeNormal(),Travel.Size());
+    if (bStick) PadLook(*Runner);
 
     bool bRecord = Playtest.IsValid();
     bool bAutomated = false;
@@ -143,7 +149,8 @@ void AWeirlineController::PlayerTick(float DeltaSeconds)
     {
         const bool bMark = bMarkPoint;
         bMarkPoint = false;
-        Runner->ObserveMovement(int32(X), int32(Y), bMark, bAutomated, Playtest.Get());
+        Runner->ObserveMovement(Weirline::Input::Axis(Travel.X),Weirline::Input::Axis(Travel.Y),
+                                bMark,bAutomated,Playtest.Get());
         if (Playtest) Playtest->Frame(DeltaSeconds, bMark);
         if (bMark && !Playtest)
         {
@@ -159,7 +166,7 @@ void AWeirlineController::PlayerTick(float DeltaSeconds)
     }
 #endif
 
-    if (Room.bInside) return;
+    if (Room.bInside || Pad.bActive) return;
     float MouseX, MouseY;
     if (GetMousePosition(MouseX, MouseY))
     {
@@ -234,6 +241,8 @@ void AWeirlineController::Use()
     if (Room.bInside) return TurnPage(FWardVisit::Input::Use);
     if (CanVisit())
     {
+        Pad.bSprint = false;
+        Pad.Running.Reset();
         StopSprint();
         Room = FWardVisit{};
         Room.bInside = true;
@@ -255,6 +264,7 @@ void AWeirlineController::Drop()
     if (Room.bInside)
     {
         Room = FWardVisit{};
+        Pad.bAwaitCenter = true;
         return;
     }
     if (const auto* State = GetWorld()->GetGameState<AWeirlineState>())
@@ -376,7 +386,7 @@ void AWeirlineController::ClientHint_Implementation(uint8 Result)
     using Weirline::Crossing::Answer;
     switch (Answer(Result))
     {
-    case Answer::Hands: Message = TEXT("Q  SET DOWN TO FIRE"); break;
+    case Answer::Hands: Message = Bind(Weirline::Input::Command::Back,TEXT("Q")) + TEXT("  SET DOWN TO FIRE"); break;
     case Answer::Full: Message = TEXT("ALREADY FULL"); break;
     default: return;
     }

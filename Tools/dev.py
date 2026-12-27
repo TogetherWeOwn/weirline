@@ -181,6 +181,8 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
         cmd += ["-abslog=" + str(log), "-FORCELOGFLUSH"]
     if probe:
         cmd += ["-WLProbe=" + probe]
+        if os.environ.get("WL_INPUT_PROOF") == "pad":
+            cmd += ["-WLPadTest", "-WLController"]
     return cmd
 
 
@@ -214,7 +216,12 @@ def main():
     parser.add_argument("--survey", action="store_true", help="check aim, strafing and zoom on a rendered walk")
     parser.add_argument("--sound", action="store_true", help="measure the game mixer with its stereo output muted")
     parser.add_argument("--frames", choices=["standard", "narrow"], help="capture a rendered test off screen")
+    parser.add_argument("--pad", action="store_true", help="exercise the gamepad path using Unreal key and stick events")
     args = parser.parse_args()
+    if args.pad:
+        if args.command not in ("crossing", "relief"):
+            parser.error("Use --pad with crossing or relief.")
+        os.environ["WL_INPUT_PROOF"] = "pad"
     if sys.platform != "win32":
         parser.error("Use a Windows engine checkout, or run Tools/check.py for the portable checks.")
     if not 1024 <= args.port <= 65535:

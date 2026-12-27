@@ -7,6 +7,7 @@
 #include "Rules/FieldKit.h"
 #include "Rules/Crossing.h"
 #include "WeirlineRound.h"
+#include "WeirlineControls.h"
 #include "WeirlinePlayer.generated.h"
 
 class UCameraComponent;
@@ -83,12 +84,33 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     const FWardVisit& Visit() const { return Room; }
     bool CanVisit() const;
+    virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+    virtual void FlushPressedKeys() override;
+    const FWeirlinePad& Controls() const { return Pad; }
+    Weirline::Input::Layer Context() const;
+    FString Bind(Weirline::Input::Command What, const TCHAR* Keyboard) const;
+    FVector SightPoint() const;
     int32 Rounds() const { return Ammo; }
     double LoadingUntil() const { return Changing; }
     double SafeAfter() const { return Staggered; }
 
 private:
     friend class AWeirlineGameMode;
+    friend class FWeirlineStudy;
+    FWeirlinePad Pad;
+    void SetupPad();
+    void DetachPad();
+    void SelectDevice(bool bGamepad);
+    void PressPad(Weirline::Input::Button Which, bool bDown);
+    void PadLook(AWeirlineRunner& Runner);
+    void StopPadSprint();
+#if !UE_BUILD_SHIPPING
+    bool bPadTest = false;
+    TMap<FKey,FKey> SimulatedKeys;
+    bool DriveHeld(const FKey& Key) const;
+    void ExerciseAim(FVector At);
+    void GamepadKey(const FKey& Button, bool bDown);
+#endif
     TSharedPtr<FWeirlineStudy> Playtest;
     bool bMarkPoint = false;
     void MarkPoint() { bMarkPoint = true; }
