@@ -1,7 +1,20 @@
 #include "WeirlinePlayer.h"
 
 #if !UE_BUILD_SHIPPING
-#include "InputKeyEventArgs.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
+
+bool AWeirlineController::SendPadEvent(const FKey& Key, EInputEvent Kind, float Value)
+{
+    if (!bPadTest || !FSlateApplication::IsInitialized()) return false;
+    auto& App=FSlateApplication::Get();
+    const FInputDeviceId Device=IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
+    if (Kind==IE_Axis)
+        return App.ProcessAnalogInputEvent(FAnalogInputEvent(Key,FModifierKeysState(),Device,false,0,0,Value,0));
+    const FKeyEvent Button(Key,FModifierKeysState(),Device,false,0,0,0);
+    if (Kind==IE_Pressed) return App.ProcessKeyDownEvent(Button);
+    return App.ProcessKeyUpEvent(Button);
+}
 
 bool AWeirlineController::DriveHeld(const FKey& Value) const
 {
@@ -12,8 +25,14 @@ void AWeirlineController::ExerciseAim(FVector At)
 {
     const FVector Offset = At-GetPawn()->GetActorLocation();
     const auto Direction = FVector2D(Offset.Y,Offset.X*Weirline::Foreshortening).GetSafeNormal();
-    InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_RightX,IE_Axis,Direction.X));
-    InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_RightY,IE_Axis,Direction.Y));
+    const bool bX=SendPadEvent(EKeys::Gamepad_RightX,IE_Axis,Direction.X);
+    const bool bY=SendPadEvent(EKeys::Gamepad_RightY,IE_Axis,Direction.Y);
+    const auto Actual=Pad.Target();
+    if (!bX || !bY || (FVector2D(Actual.X,Actual.Y)-Direction).SizeSquared()>1.e-6)
+    {
+        UE_LOG(LogTemp,Error,TEXT("WL aim failed screen=%.3f,%.3f stick=%.3f,%.3f routed=%d,%d"),
+            Direction.X,Direction.Y,Actual.X,Actual.Y,int32(bX),int32(bY));
+    }
 }
 
 void AWeirlineController::GamepadKey(const FKey& Logical, bool bDown)
@@ -46,13 +65,13 @@ void AWeirlineController::GamepadKey(const FKey& Logical, bool bDown)
     const bool bStick=Physical==EKeys::Gamepad_LeftX || Physical==EKeys::Gamepad_LeftY;
     const float Value=!bDown ? 0.f : bStick && (Logical==EKeys::S || Logical==EKeys::A) ? -1.f : 1.f;
     const auto Event=bStick ? IE_Axis : bDown ? IE_Pressed : IE_Released;
-    const bool bConsumed=InputKey(FInputKeyEventArgs::CreateSimulated(Physical,Event,Value));
+    const bool bConsumed=SendPadEvent(Physical,Event,Value);
     UE_LOG(LogTemp,Display,TEXT("WL padedge action=%s key=%s value=%d consumed=%d"),
         *Logical.ToString(),*Physical.ToString(),int32(Value),int32(bConsumed));
     if (Physical==EKeys::Gamepad_RightTrigger && !bDown)
     {
-        InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_RightX,IE_Axis,0.f));
-        InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_RightY,IE_Axis,0.f));
+        SendPadEvent(EKeys::Gamepad_RightX,IE_Axis,0.f);
+        SendPadEvent(EKeys::Gamepad_RightY,IE_Axis,0.f);
     }
 }
 #endif

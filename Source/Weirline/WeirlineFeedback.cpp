@@ -484,7 +484,6 @@ void FWeirlineStudy::Draw()
 #if !UE_BUILD_SHIPPING && !WL_PREVIEW
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
-#include "InputKeyEventArgs.h"
 
 void FWeirlineStudy::Drive(double Now)
 {
@@ -511,8 +510,10 @@ void FWeirlineStudy::Drive(double Now)
         };
         const auto& P=Player->Controls();
         const auto Key=FWeirlinePad::Key(Path[MenuStep++]);
-        Player->InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Pressed,1.f));
-        Player->InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Released,0.f));
+        if (!Player->SendPadEvent(Key,IE_Pressed,1.f) || !Player->SendPadEvent(Key,IE_Released,0.f))
+        {
+            UE_LOG(LogTemp,Error,TEXT("WL controls menu missed %s"),*Key.ToString());
+        }
         ProofAt=Now+.15;
         if (MenuStep==3)
         {

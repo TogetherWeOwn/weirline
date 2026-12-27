@@ -107,6 +107,7 @@ private:
 #if !UE_BUILD_SHIPPING
     int32 StartStep = 0;
     void ExerciseMenu();
+    bool SendPadEvent(const FKey& Key, EInputEvent Kind, float Value);
 #endif
     void PadLook(AWeirlineRunner& Runner);
     void StopPadSprint();

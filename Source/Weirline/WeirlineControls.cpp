@@ -88,7 +88,8 @@ bool FWeirlinePad::Axis(const FKey& Value, float Level)
     if (Value == EKeys::Gamepad_LeftX) Left.X = Level;
     else if (Value == EKeys::Gamepad_LeftY) Left.Y = Level;
     else if (Value == EKeys::Gamepad_RightX) Right.X = Level;
-    else if (Value == EKeys::Gamepad_RightY) Right.Y = Level;
+    // FSceneViewport flips the physical right Y before sending an axis to the controller.
+    else if (Value == EKeys::Gamepad_RightY) Right.Y = -Level;
     else return false;
     return true;
 }

@@ -6,7 +6,6 @@
 #include "Misc/CommandLine.h"
 #include "WeirlinePlayer.h"
 #if !UE_BUILD_SHIPPING
-#include "InputKeyEventArgs.h"
 #include "UnrealClient.h"
 #endif
 
@@ -74,8 +73,10 @@ void AWeirlineController::ExerciseMenu()
         Index<0 || Index>=int32(UE_ARRAY_COUNT(Weirline::Local::Routes))) return;
     const auto Tap=[this](const FKey& Key)
     {
-        InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Pressed,1.f));
-        InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Released,0.f));
+        if (!SendPadEvent(Key,IE_Pressed,1.f) || !SendPadEvent(Key,IE_Released,0.f))
+        {
+            UE_LOG(LogTemp,Error,TEXT("WL route menu missed %s"),*Key.ToString());
+        }
     };
     if (StartStep==0) Tap(EKeys::Gamepad_DPad_Up);
     else if (StartStep<=Index+1) Tap(EKeys::Gamepad_DPad_Down);
