@@ -6,6 +6,8 @@
 !AGENTS.md
 !Weirline.uproject
 !.github/workflows/*.yml
+!/.agents/skills/verify-weirline/SKILL.md
+!/.agents/skills/verify-weirline/features/*.md
 !Source/**/*.cs
 !Source/**/*.h
 !Source/**/*.cpp

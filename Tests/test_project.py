@@ -23,6 +23,8 @@ class PublicWorkspace(unittest.TestCase):
             "Config/Local.ini", ".env", "Tools/cloud.env", "Secrets/manifest.json",
             "DerivedDataCache/objects", "Source/Weirline/Intermediate/Types.generated.h",
             "Docs/art.png", "Engine/Binaries/Win64/UnrealEditor.exe",
+            ".agents/skills/verify-weirline/private.md", ".agents/skills/other/SKILL.md",
+            ".agents/skills/verify-weirline/features/capture.png",
         ):
             with self.subTest(name=name):
                 self.assertTrue(ignored(name))
@@ -33,6 +35,7 @@ class PublicWorkspace(unittest.TestCase):
             "Source/Weirline/Rules/Run.h", "Source/Weirline/Rules/Run.cpp",
             "Source/Weirline.Build.cs", "Tools/check.py", "Tests/RunTests.cpp",
             "Weirline.uproject", "Weirline.vsconfig",
+            ".agents/skills/verify-weirline/SKILL.md", ".agents/skills/verify-weirline/features/carry.md",
         ):
             with self.subTest(name=name):
                 self.assertFalse(ignored(name))
