@@ -23,19 +23,23 @@ void AWeirlineController::SetupPad()
     Pad.Devices = IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddWeakLambda(
         this,[this](EInputDeviceConnectionState Connection,FPlatformUserId,FInputDeviceId)
         {
-            if (Connection!=EInputDeviceConnectionState::Disconnected || !Pad.bActive) return;
-            FlushPressedKeys();
-            Pad.Left = {};
-            Pad.Right = {};
-            Pad.bCapture = false;
-            Pad.bReset = false;
-            Pad.Status = TEXT("Controller disconnected");
-            if (!Pad.bOpen) SelectDevice(false);
+            if (Connection==EInputDeviceConnectionState::Disconnected) LostPad();
         });
     const auto& URL = GetWorld()->URL;
     if (URL.HasOption(TEXT("WLController")) ||
         (!URL.HasOption(TEXT("WLKeyboard")) && FParse::Param(FCommandLine::Get(),TEXT("WLController"))))
         SelectDevice(true);
+}
+
+void AWeirlineController::LostPad()
+{
+    if (!Pad.bActive && !Pad.bCapture) return;
+    FlushPressedKeys();
+    Pad.Left = {};
+    Pad.Right = {};
+    Pad.Status = TEXT("Controller disconnected");
+    SelectDevice(false);
+    if (Playtest) Playtest->ControllerLost();
 }
 
 void AWeirlineController::DetachPad()
@@ -71,6 +75,9 @@ void AWeirlineController::FlushPressedKeys()
     StopPadSprint();
     Pad.bFire=false;
     Pad.Held=0;
+    Pad.bLeave=false;
+    Pad.bCapture=false;
+    Pad.bReset=false;
     Pad.bAwaitCenter=true;
     Super::FlushPressedKeys();
 }

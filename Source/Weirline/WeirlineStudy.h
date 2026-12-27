@@ -21,6 +21,7 @@ public:
     bool Playing() const { return Phase == EPhase::Live; }
     void Record(int32 Kind, std::initializer_list<int32> Values);
     void Frame(float Delta, bool Marked);
+    void ControllerLost();
     FString Prompt() const;
 
 private:

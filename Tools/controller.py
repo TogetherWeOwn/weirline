@@ -29,6 +29,9 @@ def check_setup(rows, mixed):
             "The restored bindings did not persist")
     signal = f"WL live stick readings and neutral verified mixed={int(mixed)}"
     require(sum(line.endswith(signal) for line in journey) == 1, "Missing stick and resume evidence")
+    loss = [line.split("WL controller loss ", 1)[1] for line in journey if "WL controller loss " in line]
+    expected = ["cleared trip exit", "cleared feedback exit", "preserved draft and answer"] if mixed else []
+    require(loss == expected, "Unexpected controller interruption or lost draft")
     keys = [line for line in journey if "WL slate button=" in line]
     require(len(keys) == 23 and all(line.endswith(" handled=1") for line in keys),
             "The form missed a button")
@@ -83,6 +86,6 @@ def exercise(size, mixed):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--small", action="store_true", help="Run at 800 by 600")
-    parser.add_argument("--mixed", action="store_true", help="Use Backspace once in controller settings")
+    parser.add_argument("--mixed", action="store_true", help="Switch devices and simulate losing the controller")
     args = parser.parse_args()
     exercise((800, 600) if args.small else (1280, 800), args.mixed)

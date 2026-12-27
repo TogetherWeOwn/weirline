@@ -287,6 +287,18 @@ void FWeirlineStudy::PadKey(const FKey& Key)
     Draw();
 }
 
+void FWeirlineStudy::ControllerLost()
+{
+    if (!Panel || !Player.IsValid()) return;
+    if (Phase==EPhase::Form)
+    {
+        if (bTyping) Draft=PadText;
+        else if (Text) Draft=Text->GetText().ToString();
+        bTyping=bConfirmExit=false;
+    }
+    Draw();
+}
+
 void FWeirlineStudy::Draw()
 {
     Hide();
@@ -490,6 +502,7 @@ void FWeirlineStudy::Drive(double Now)
 {
     if (Phase == EPhase::Connecting || Phase == EPhase::Closing) return;
     if (Now < ProofAt) return;
+    const bool bMixed=FParse::Param(FCommandLine::Get(),TEXT("WLKeysInSetup"));
     const auto Check = [&](const TCHAR* Name)
     {
         if (Player->GetWorld()->GetGameViewport() && FApp::CanEverRender())
@@ -512,7 +525,17 @@ void FWeirlineStudy::Drive(double Now)
             Button::South, Button::South, Button::East
         };
         const auto& P=Player->Controls();
-        const bool bMixed=FParse::Param(FCommandLine::Get(),TEXT("WLKeysInSetup"));
+        if (bMixed && MenuStep==3)
+        {
+            const auto LeaveKey=FWeirlinePad::Key(Button::North);
+            const bool bAsked=Player->SendPadEvent(LeaveKey,IE_Pressed,1.f) &&
+                Player->SendPadEvent(LeaveKey,IE_Released,0.f) && P.bLeave;
+            Player->LostPad();
+            if (!bAsked || P.bLeave || !P.bOpen || P.bActive || P.Held)
+                UE_LOG(LogTemp,Error,TEXT("WL controller loss left the exit armed"));
+            else
+                UE_LOG(LogTemp,Display,TEXT("WL controller loss cleared trip exit"));
+        }
         const auto Key=bMixed && MenuStep==7 ? EKeys::BackSpace : FWeirlinePad::Key(Path[MenuStep]);
         ++MenuStep;
         if (!Player->SendPadEvent(Key,IE_Pressed,1.f) || !Player->SendPadEvent(Key,IE_Released,0.f))
@@ -601,7 +624,24 @@ void FWeirlineStudy::Drive(double Now)
             UE_LOG(LogTemp,Error,TEXT("WL controller did not close the form"));
             return Leave();
         }
-        Tap(Taps[ProofStep++]);
+        const bool bLoseExit=bMixed && ProofStep==1;
+        const bool bLoseDraft=bMixed && ProofStep==17;
+        if (bLoseExit || bLoseDraft)
+        {
+            const bool bReady=bLoseExit ? bConfirmExit : bTyping && PadText==TEXT("go") && Choice==1;
+            Player->LostPad();
+            if (!bReady || bConfirmExit || bTyping || Player->Controls().bActive || !Text ||
+                (bLoseDraft && (Text->GetText().ToString()!=TEXT("go") || Choice!=1)))
+                UE_LOG(LogTemp,Error,TEXT("WL feedback controller loss did not restore the form"));
+            else if (bLoseExit)
+                UE_LOG(LogTemp,Display,TEXT("WL controller loss cleared feedback exit"));
+            else
+                UE_LOG(LogTemp,Display,TEXT("WL controller loss preserved draft and answer"));
+        }
+        Tap(bLoseExit ? Button::South : Taps[ProofStep]);
+        ++ProofStep;
+        if ((bLoseExit || bLoseDraft) && (Phase!=EPhase::Form || bConfirmExit || !Player->Controls().bActive))
+            UE_LOG(LogTemp,Error,TEXT("WL controller return submitted an action"));
         ProofAt=Now+.09;
         if (ProofStep==17) Check(TEXT("letters"));
         if (ProofStep==18) Check(TEXT("answer"));

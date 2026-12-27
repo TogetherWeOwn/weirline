@@ -13,13 +13,20 @@ class InputEvidence(unittest.TestCase):
         ready = 'WL live stick readings and neutral verified mixed=1'
         saved = 'WL layout reloaded after swap and restore'
         form = ['WL slate button=Gamepad_DPad_Up handled=1'] * 23
-        rows = [first, ready, saved, *form]
+        lost = ['WL controller loss cleared trip exit', 'WL controller loss cleared feedback exit',
+                'WL controller loss preserved draft and answer']
+        rows = [first, lost[0], ready, saved, *form[:1], lost[1], *form[1:17], lost[2], *form[17:]]
         _, played = controller.check_setup(rows, True)
         self.assertEqual(played, rows[1:])
         self.assertRaises(RuntimeError, controller.check_setup, rows, False)
-        for bad in (rows[1:], [first, *rows], ['WL local record', *rows], [first, *rows[2:]],
-                    [first, ready, *form], rows[:-1], [*rows, form[0]], [*rows, 'LogTemp: Error: missed']):
+        for i in range(len(rows)):
+            self.assertRaises(RuntimeError, controller.check_setup, rows[:i] + rows[i+1:], True)
+        for bad in ([first, *rows], ['WL local record', *rows], [*rows, lost[-1]], [*rows, form[0]],
+                    [*rows, 'LogTemp: Error: missed']):
             self.assertRaises(RuntimeError, controller.check_setup, bad, True)
+        clean = [first, ready[:-1] + '0', saved, *form]
+        controller.check_setup(clean, False)
+        self.assertRaises(RuntimeError, controller.check_setup, [*clean, lost[0]], False)
 
     def test_device_receipts_across_the_visit(self):
         rows = [

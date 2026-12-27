@@ -99,6 +99,7 @@ private:
     friend class FWeirlineStudy;
     FWeirlinePad Pad;
     void SetupPad();
+    void LostPad();
     void DetachPad();
     void SelectDevice(bool bGamepad);
     void PressPad(Weirline::Input::Button Which, bool bDown);
