@@ -81,6 +81,9 @@ def rules(sanitize: bool, trace: Path | None = None, tests: bool = True,
             if tests:
                 subprocess.run([sys.executable, "-B", "Tests/StationPlaybackChecks.py", incident], cwd=ROOT, check=True)
         if tests:
+            ward = Path(work) / "round.exe"
+            compile_program(ward, [ROOT / "Tests/RoundChecks.cpp", RULES / "Round.cpp", RULES / "Run.cpp"])
+            subprocess.run([ward], cwd=work, env=env, check=True)
             rescue = Path(work) / "rescue.exe"
             compile_program(rescue, [ROOT / "Tests/RecoveryChecks.cpp", RULES / "Recovery.cpp",
                                      RULES / "Run.cpp"])
