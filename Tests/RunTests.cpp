@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <limits>
+#include <string_view>
 
 using namespace Weirline;
 
@@ -117,8 +118,15 @@ void Replay()
 }
 }
 
-int main()
+int Playback();
+
+int main(int Argc, char** Argv)
 {
+    if (Argc == 2 && std::string_view(Argv[1]) == "--replay")
+    {
+        return Playback();
+    }
+    Expect(Argc == 1, "unexpected arguments");
     Contest(A, B);
     Contest(B, A);
     Solo();

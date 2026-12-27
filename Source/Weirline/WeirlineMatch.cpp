@@ -135,8 +135,15 @@ Weirline::Result AWeirlineGameMode::Interact(APlayerController& Sender, Weirline
 void AWeirlineGameMode::Detach(AController& Sender)
 {
     const auto* Identity = Sender.GetPlayerState<APlayerState>();
-    if (Identity && Match.Release({Identity->GetPlayerId()}, PositionOf(Sender.GetPawn())))
+    if (!IsValid(Identity))
     {
+        return;
+    }
+    const Weirline::Player Who{Identity->GetPlayerId()};
+    const auto Here = PositionOf(Sender.GetPawn());
+    if (Match.Release(Who, Here))
+    {
+        UE_LOG(LogTemp, Display, TEXT("WL release player=%d x=%d y=%d"), Who.Id, Here.X, Here.Y);
         Publish(TEXT("release"));
     }
 }

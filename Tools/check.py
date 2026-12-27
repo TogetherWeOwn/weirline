@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 
+from history import replay
+
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "Source" / "Weirline" / "Rules"
 
@@ -44,8 +46,8 @@ def msvc_environment() -> dict[str, str]:
     raise SystemExit("No x64 MSVC toolchain found.")
 
 
-def rules(sanitize: bool) -> None:
-    sources = [ROOT / "Tests/RunTests.cpp", RULES / "Run.cpp"]
+def rules(sanitize: bool, trace: Path | None = None, tests: bool = True) -> int:
+    sources = [ROOT / "Tests/RunTests.cpp", ROOT / "Tests/Playback.cpp", RULES / "Run.cpp"]
     with tempfile.TemporaryDirectory(prefix="weirline-") as work:
         env = os.environ.copy()
         exe = Path(work) / "rules.exe"
@@ -64,16 +66,23 @@ def rules(sanitize: bool) -> None:
                 args.extend(["-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
                              "-fno-sanitize-recover=all"])
         subprocess.run(args, cwd=work, env=env, check=True)
-        subprocess.run([exe], cwd=work, env=env, check=True)
+        if tests:
+            subprocess.run([exe], cwd=work, env=env, check=True)
+            subprocess.run([sys.executable, "-B", "Tests/PlaybackChecks.py", exe], cwd=ROOT, check=True)
+            subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "Tests",
+                            "-p", "test_*.py", "-v"], cwd=ROOT, check=True)
+        if trace is not None:
+            with trace.open(encoding="utf-8-sig", errors="replace") as stream:
+                return replay(exe, stream, env)
+        return 0
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sanitize", action="store_true", help="enable address and UB checks")
+    parser.add_argument("--trace", type=Path, help="replay a private host log with these rules")
     opts = parser.parse_args()
-    rules(opts.sanitize)
-    subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "Tests",
-                    "-p", "test_*.py", "-v"], cwd=ROOT, check=True)
+    rules(opts.sanitize, opts.trace)
 
 
 if __name__ == "__main__":

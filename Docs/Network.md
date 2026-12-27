@@ -20,6 +20,18 @@ Run `python -B Tools/dev.py pair` after an editor build. The tool reserves no pu
 
 Read `Saved/Proof/pair-*/pass.json` from the run just completed, the exit code and the host and client logs together. The test stops on missing observations, contradictory identities, an extra delivery or a timeout. The fixtures in `Tests/test_pair.py` check that the verifier rejects broken evidence. They cannot prove an engine run.
 
+## Reproduce a decision
+
+The host records the actor, observed revision, action, server position and outcome for each order that reaches the rules. A carrier release records the leaving actor and last known position. Each change emits a snapshot. The pair check writes these events to `history.txt`, stops the engine processes and feeds only the inputs into a clean instance of the same C++ rules. It requires the outcomes, transitions, reasons and positions to match in order. A failure produces no pass record.
+
+To investigate separately, check out the matching commit and supply the recorded path.
+
+```powershell
+python -B Tools/check.py --trace Saved/Proof/pair-EXAMPLE/history.txt
+```
+
+A replay compares the recorded decisions. It cannot prove the origin of the file, recover unrecorded actions, detect a cleanly truncated final segment or reconstruct movement between requests. The live test separately requires the final revision and rejection of the repeated delivery. Keep all logs local.
+
 ## Boundaries for future changes
 
 - Add loss, rescue and recovery as explicit server transitions. Moving a player or a container must preserve the applicable ownership and access rules.

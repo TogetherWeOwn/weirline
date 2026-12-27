@@ -10,11 +10,11 @@ import tempfile
 import threading
 import time
 
+from check import rules
 from dev import ROOT, start_editor
+from history import ORDER, RELEASE, STATE, host_events
 
 VIEW = re.compile(r"WL view self=(-?\d+) rev=(\d+) phase=(\d+) player=(-?\d+) x=(-?\d+) y=(-?\d+)")
-STATE = re.compile(r"WL state rev=(\d+) phase=(\d+) player=(-?\d+) x=(-?\d+) y=(-?\d+) event=(\w+)")
-ORDER = re.compile(r"WL order player=(-?\d+) action=(\d+) seen=(-?\d+) x=(-?\d+) y=(-?\d+) result=(\d+)")
 FATAL = re.compile(r"Fatal error:|Assertion failed:|Ensure condition failed|LowLevelFatalError")
 
 
@@ -46,10 +46,14 @@ def verify(lines: dict[str, list[str]]) -> dict:
         owners[owner] = name
         require(any(view[1:4] == ("1", "1", first) for view in views[name]), "Clients disagree on carrier")
     require(set(owners) == {first, last}, "Unknown connection claimed the item")
+    releases = parse("host", RELEASE)
+    require(len(releases) == 1 and releases[0][0] == first, "Expected one release by the departing carrier")
+    require(all(int(actor) >= 0 for actor in owners), "A connection has no valid player id")
     survivor = owners[last]
     seen = [view[1:] for view in views[survivor] if int(view[1]) > 0]
     require(seen == [row[:5] for row in states[1:]], "Survivor missed a state or saw a torn snapshot")
-    require(len(views["late"]) == 1 and views["late"][0][1:] == states[-1][:5],
+    require(len(views["late"]) == 1 and views["late"][0][1:] == states[-1][:5] and
+            int(views["late"][0][0]) >= 0 and views["late"][0][0] != last,
             "A late joiner did not start with the final state")
     orders = parse("host", ORDER)
     outcomes = [(actor, act, rev, result) for actor, act, rev, _, _, result in orders]
@@ -137,11 +141,14 @@ def exercise(ue: Path, env: dict[str, str], port: int):
         launch("late", "watch")
         until("late connection", lambda: has("late", " rev=4 "))
         proof = verify(captured)
+        trace = folder / "history.txt"
+        trace.write_text("\n".join(host_events(captured["host"])) + "\n", encoding="utf-8")
         proof.update(seconds=round(time.monotonic() - started, 2),
                      commit=sp.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
-        (folder / "pass.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
-        print("PASS", proof, flush=True)
     finally:
         for name in reversed(children):
             if name not in stopped:
                 stop(name)
+    proof["replayed"] = rules(False, trace, tests=False)
+    (folder / "pass.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
+    print("PASS", proof, flush=True)

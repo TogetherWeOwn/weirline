@@ -13,6 +13,7 @@ def capture():
             "WL order player=13 action=0 seen=0 x=-1042 y=92 result=0",
             "WL state rev=1 phase=1 player=13 x=0 y=0 event=order",
             "WL order player=12 action=0 seen=0 x=-858 y=92 result=1",
+            "WL release player=13 x=-1042 y=92",
             "WL state rev=2 phase=0 player=-1 x=-1042 y=92 event=release",
             "WL order player=12 action=0 seen=2 x=-1020 y=92 result=0",
             "WL state rev=3 phase=1 player=12 x=0 y=0 event=order",
@@ -41,8 +42,10 @@ class TraceReader(unittest.TestCase):
 
     def test_reject_partial_or_contradictory_evidence(self):
         for role, index, before, after in (
-            ("host", 9, "result=1", "result=0"),
-            ("host", 4, "release", "order"),
+            ("host", 10, "result=1", "result=0"),
+            ("host", 4, "player=13", "player=12"),
+            ("host", 5, "release", "order"),
+            ("late", 0, "self=14", "self=12"),
             ("left", 3, "x=-1042", "x=-950"),
             ("right", 0, "player=13", "player=12"),
             ("left", -1, "result=1", "result=0"),
