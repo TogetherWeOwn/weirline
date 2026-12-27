@@ -101,3 +101,7 @@ class SoloProof(unittest.TestCase):
                     verify(rows, False)
         with self.assertRaises(RuntimeError):
             verify(trip() + ["Assertion failed: controller"], False)
+
+    def test_input_error_invalidates_a_finished_walk(self):
+        with self.assertRaises(RuntimeError):
+            verify(trip() + ["LogEnhancedInput: Error: Null player input"], False)

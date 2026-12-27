@@ -91,3 +91,14 @@ class TraceReader(unittest.TestCase):
         lines["host"].append(lines["host"][-2])
         with self.assertRaises(RuntimeError):
             verify(lines)
+
+    def test_faults_in_any_process_override_a_complete_delivery(self):
+        for role in capture():
+            for fault in ("LogEnhancedInput: Error: Null player input",
+                          "LogHttpListener: Error: Unable to bind",
+                          "LogNetPackageMap: Warning: FNetGUIDCache::SupportsObject: BoxComponent /Engine/Maps/Entry.WeirlineYard.Ground NOT Supported."):
+                with self.subTest(role=role, fault=fault):
+                    lines = capture()
+                    lines[role].append(fault)
+                    with self.assertRaises(RuntimeError):
+                        verify(lines)
