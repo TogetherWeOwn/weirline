@@ -88,16 +88,16 @@ Result Run::Apply(Player Who, Point Here, Request Order)
     {
     case Action::Take:
     {
-        const auto* Site = std::get_if<AtRest>(&Current.Cargo);
-        if (!Site)
+        const auto* RestingMotor = std::get_if<AtRest>(&Current.Cargo);
+        if (!RestingMotor)
         {
             return Result::Occupied;
         }
-        if (!InReach(Here, Site->Where))
+        if (!InReach(Here, RestingMotor->Where))
         {
             return Result::OutOfReach;
         }
-        Commit(InTransit{Who, Site->Where});
+        Commit(InTransit{Who, RestingMotor->Where});
         return Result::Applied;
     }
     case Action::Drop:

@@ -85,13 +85,13 @@ void Returns::Fire(const Waves& Sounds, Cue Event)
          Event.Gain, Event.Pan, Event.Delay);
 }
 
-void Returns::Play(std::span<const std::int16_t> Clip, float Level, float Pan, float Delay)
+void Returns::Play(std::span<const std::int16_t> Clip, float Level, float Pan, float StartAfter)
 {
     if (Clip.empty() || !std::isfinite(Pan) || !std::isfinite(Level) ||
-        !std::isfinite(Delay) || Level <= 0) return;
+        !std::isfinite(StartAfter) || Level <= 0) return;
     auto& V = Live[(Next++) % Live.size()];
     V.Clip = Clip;
-    V.At = -48000. * std::clamp(Delay, 0.f, .2f);
+    V.At = -48000. * std::clamp(StartAfter, 0.f, .2f);
     const float Gain = std::min(Level, 1.f) / 32768.f;
     V.Left = Gain * (1.f - std::clamp(Pan, 0.f, .95f));
     V.Right = Gain * (1.f - std::clamp(-Pan, 0.f, .95f));

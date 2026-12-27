@@ -34,7 +34,7 @@ class Returns
 public:
     explicit Returns(int OutputRate);
     void Fire(const Waves& Sounds, Cue Event);
-    void Play(std::span<const std::int16_t> Clip, float Gain, float Pan, float Delay);
+    void Play(std::span<const std::int16_t> Clip, float Gain, float Pan, float StartAfter);
     void Mix(std::span<float> Stereo);
 
 private:

@@ -33,9 +33,9 @@ Reply TakeBag(Loss& Record, Actor Person)
     if (!std::holds_alternative<Attached>(Record.Pack)) return Lift(Record.Pack, Person);
     if (std::holds_alternative<InTransit>(Record.Body)) return Reply::Unavailable;
     const auto* Ground = std::get_if<AtRest>(&Record.Body);
-    const Point Site = Ground ? Ground->Where : Pump;
-    if (!InReach(Person.Here, Site)) return Reply::TooFar;
-    Record.Pack = InTransit{Person.Who, Site};
+    const Point BagPoint = Ground ? Ground->Where : Pump;
+    if (!InReach(Person.Here, BagPoint)) return Reply::TooFar;
+    Record.Pack = InTransit{Person.Who, BagPoint};
     return Reply::Applied;
 }
 

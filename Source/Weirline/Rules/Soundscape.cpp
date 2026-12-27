@@ -14,9 +14,9 @@ float Bound(float Value, float Min, float Max)
     return std::isfinite(Value) ? std::clamp(Value, Min, Max) : 0.f;
 }
 
-float Pulse(float T, float Rise, float Fall)
+float Pulse(float T, float Attack, float Fall)
 {
-    return T <= 0 || T > 12 * Fall ? 0 : std::min(T / Rise, 1.f) * std::exp(-T / Fall);
+    return T <= 0 || T > 12 * Fall ? 0 : std::min(T / Attack, 1.f) * std::exp(-T / Fall);
 }
 
 float Ring(float Time, float Hz, float Decay)

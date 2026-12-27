@@ -12,9 +12,9 @@ void AWeirlineYard::LoadRound()
     const FString Root = FPaths::ProjectDir() / TEXT("Local/Round");
     if (!IFileManager::Get().DirectoryExists(*Root)) return;
 
-    TArray<FString> Lines;
-    if (!FFileHelper::LoadFileToStringArray(Lines, *(Root / TEXT("Book.txt")))) return;
-    for (const auto& Line : Lines)
+    TArray<FString> Entries;
+    if (!FFileHelper::LoadFileToStringArray(Entries, *(Root / TEXT("Book.txt")))) return;
+    for (const auto& Line : Entries)
     {
         TArray<FString> Fields;
         if (Line.ParseIntoArray(Fields,TEXT("|"),false) != 3 || Fields[0].IsEmpty() ||
