@@ -158,6 +158,7 @@ private:
 
     Weirline::Crossing::Carbine Rifle;
     double NextTrigger = 0;
+    double NextReload = 0;
 
     void LookAtPoint(AWeirlineRunner& Runner, float X, float Y);
     void Use();
@@ -238,6 +239,7 @@ private:
     int32 SocketStep = 0;
     int32 ZoomPresses = 0;
     double LastProbeShot = -1.;
+    int32 ReloadAfterShot = -1;
     bool bBarrier = false;
     bool bObserve = false;
     int32 BarrierStep = 0;

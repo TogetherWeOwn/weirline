@@ -44,6 +44,8 @@ def geometry(size, sights, barrels, shots):
 def check(rows, folder, size, alternate):
     verify_processes({'pilot': rows}, False)
     inputs = pad.readings(rows, alternate)
+    reloads = [line.rsplit('state=', 1)[-1] for line in rows if 'WL key name=R state=' in line]
+    require(reloads == ['down', 'up'] * 3, 'Expected one reload press per empty magazine')
     require(inputs['buttons'].get('DPad_Up') == 20, 'Expected ten distinct zoom presses and releases')
     require(sum(line.endswith('WL barrel end shots=16') for line in rows) == 1, 'Incomplete drive')
     for line in rows:

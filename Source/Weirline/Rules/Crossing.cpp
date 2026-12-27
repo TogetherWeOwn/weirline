@@ -186,15 +186,15 @@ void Carbine::Advance(double Now)
 Answer Carbine::Trigger(double Now, bool Carrying, bool Reload)
 {
     Advance(Now);
-    if (Now < Next || !CanLift(Now)) return Answer::Wait;
+    if (!CanLift(Now) || (!Reload && Now < Next)) return Answer::Wait;
     if (Carrying) return Answer::Hands;
     if (Reload)
     {
         if (Remaining == Capacity) return Answer::Full;
-        ReloadAt = Now + ChangeSeconds;
+        ReloadAt = std::max(Now,Next) + ChangeSeconds;
         return Answer::Reload;
     }
-    Next = Now + .315;
+    Next = Now + ShotInterval;
     if (!Remaining) return Answer::Empty;
     --Remaining;
     return Answer::Shot;

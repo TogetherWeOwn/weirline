@@ -276,8 +276,9 @@ void AWeirlineController::ExerciseBarrels()
     }
     if (!Ammo)
     {
-        if (Changing <= 0)
+        if (Changing <= 0 && ReloadAfterShot != SocketStep)
         {
+            ReloadAfterShot = SocketStep;
             TappedKey = EKeys::R;
             ExerciseKey(TappedKey, true);
         }

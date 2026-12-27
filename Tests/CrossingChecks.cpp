@@ -73,6 +73,26 @@ void Angles()
 
 void Cycle()
 {
+    for (double After : {0., .03, .124, .126, .314, .315, .410})
+    {
+        Carbine Early;
+        Require(Early.Trigger(1,false,false)==Answer::Shot, "start recovery");
+        Require(Early.Trigger(1+After,false,true)==Answer::Reload, "one press after a shot starts a change");
+        const double Ready = 1 + (After < .315 ? .315 : After) + ChangeSeconds;
+        Require(Early.Trigger(1+After+.01,false,true)==Answer::Wait, "no second change");
+        Require(!Early.CanLift(Ready-.001) && Early.Trigger(Ready-.001,false,false)==Answer::Wait &&
+            Early.Count()==Capacity-1, "preserve recovery and full change time");
+        Require(Early.Trigger(Ready+.001,false,false)==Answer::Shot && Early.Count()==Capacity-1,
+            "one press fills the magazine before the next shot");
+    }
+    Carbine Interrupted;
+    Require(Interrupted.Trigger(0,false,false)==Answer::Shot &&
+        Interrupted.Trigger(.015,true,true)==Answer::Hands && !Interrupted.Loading(), "no change with a load");
+    Require(Interrupted.Trigger(.03,false,true)==Answer::Reload, "start early change");
+    Interrupted.Stagger(.24);
+    Require(Interrupted.Trigger(.4,false,true)==Answer::Wait, "stagger blocks a fresh change");
+    Interrupted.Advance(3.);
+    Require(!Interrupted.Loading() && Interrupted.Count()==Capacity-1, "interrupted change stays cancelled");
     Carbine Rifle;
     Require(Rifle.Trigger(0,true,false)==Answer::Hands && Rifle.Count()==5, "motor needs both hands");
     Require(Rifle.Trigger(.5,false,true)==Answer::Full, "no reload at capacity");

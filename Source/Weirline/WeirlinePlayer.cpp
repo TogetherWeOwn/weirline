@@ -368,8 +368,9 @@ void AWeirlineController::ServerTrigger_Implementation(FIntPoint Aim, bool bChan
 {
     auto* Mode = GetWorld()->GetAuthGameMode<AWeirlineGameMode>();
     const double Now = GetWorld()->GetTimeSeconds();
-    if (!Mode || Now < NextTrigger) return;
-    NextTrigger = Now + .125;
+    double& NextRequest = bChange ? NextReload : NextTrigger;
+    if (!Mode || Now < NextRequest) return;
+    NextRequest = Now + .125;
     Mode->Trigger(*this, Aim, bChange);
 }
 
