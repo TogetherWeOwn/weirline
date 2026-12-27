@@ -216,7 +216,9 @@ void AWeirlineHUD::DrawHUD()
         Objective = TEXT("ESCORT CARRIER");
     }
     Plate(0, 0, 472, 124, Margin, Margin, .6f);
-    Letter(Aid.Record ? Aid.Record : TEXT("CLINIC   /   03"), Margin + 20*S, Margin + 12*S, 1.56f, Accent);
+    const bool bClear = bActive && State->Watch().Resolve == 0;
+    const TCHAR* Heading = Aid.Record ? Aid.Record : bClear ? TEXT("LOOKOUT GONE") : TEXT("CLINIC   /   03");
+    Letter(Heading, Margin + 20*S, Margin + 12*S, 1.56f, bClear ? Sea : Accent);
     Letter(Objective, Margin + 20*S, Margin + 42*S, 2.63f, Paper);
     Plate(bDone ? 640 : 530, 8, 100, 100, W-Margin-62*S, Margin, .62f);
 

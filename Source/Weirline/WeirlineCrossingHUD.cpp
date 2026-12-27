@@ -78,7 +78,10 @@ FString AWeirlineHUD::DrawCrossing(const AWeirlineState& State, const AWeirlineC
         const auto& E = Past.Event;
         const bool bMine = E.SourceId == Self;
         const double Age = Now - Past.Time;
-        if (E.Kind != uint8(Answer::Shot) || Age < 0 || Age > .78) continue;
+        if (Age < 0 || Age > .78) continue;
+        if (bMine && E.Kind == uint8(Answer::Empty) && !PC.Rounds() && PC.LoadingUntil() <= Clock)
+            Result = TEXT("EMPTY   R TO RELOAD");
+        if (E.Kind != uint8(Answer::Shot)) continue;
         const auto Hit = Contact(E.Surface);
         const auto Start = ProjectAt(E.From,FocusHeight);
         const auto End = ProjectAt(E.To, Hit == Contact::Coat ? FocusHeight :
@@ -113,7 +116,32 @@ FString AWeirlineHUD::DrawCrossing(const AWeirlineState& State, const AWeirlineC
         Burst(End,Hit,Age-Arrival,.226f,Hit==Contact::Coat ? 92 : 72,0);
         if (bMine)
         {
-            if (Hit == Contact::Coat) Result = Watch.Resolve == 0 ? TEXT("WATCHER RETREATED") : TEXT("HIT");
+            if (Age < .40 && (Hit == Contact::Coat || E.bBlocked))
+            {
+                const auto DrawStroke = [&](FVector2D A, FVector2D B, FLinearColor Tone)
+                {
+                    Stroke(End + A*S, End + B*S, FLinearColor::Black, 6);
+                    Stroke(End + A*S, End + B*S, Tone, 3);
+                };
+                if (Hit == Contact::Coat)
+                {
+                    const double Gap = 9. + 8. * FMath::Max(0., 1. - Age/.12);
+                    for (int X : {-1,1})
+                        for (int Y : {-1,1})
+                        {
+                            const FVector2D Ray(X,Y);
+                            DrawStroke(Ray*Gap, Ray*(Gap+9.), FLinearColor::White);
+                        }
+                }
+                else
+                {
+                    const auto Along = (End - Start).GetSafeNormal();
+                    const FVector2D Across(-Along.Y, Along.X);
+                    for (int Side : {-1,1})
+                        DrawStroke(Across*(Side*6.), Across*(Side*20.), Amber);
+                }
+            }
+            if (Hit == Contact::Coat) Result = Watch.Resolve == 0 ? TEXT("HIT   LOOKOUT RETREATED") : TEXT("LOOKOUT HIT");
             else if (!E.bBlocked) Result = TEXT("WIDE");
             else if (Hit == Contact::Steel) Result = TEXT("BLOCKED BY METAL");
             else if (Hit == Contact::Wood) Result = TEXT("BLOCKED BY TIMBER");

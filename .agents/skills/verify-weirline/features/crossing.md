@@ -29,6 +29,10 @@ python -B Tools/dev.py crossing --approach advance --impaired
 
 Look at pass.json, history.txt and the PNGs in each printed proof directory. Direct and advance should show warning, impact, blocked sandbags, hit, retreat, timber, wide shot, empty, reload and flow. West should show the turn, shelter and rejoin without a release. Listen to yard.wav at low volume. Footsteps, contacts, the empty cue and pump should be distinct. Confirm the actions on screen match what the player can do. Recheck the ordinary walk and pair after a change to shared controls or networking.
 
+## Read the shot
+
+Compare the direct run at both window sizes. The lookout's incoming warning has a ring and a broken line. Only the shooter should see four white diagonal strokes on a confirmed lookout hit. Check the first hit in interrupt and the second in retreat. The objective panel should retain LOOKOUT GONE after the impact fades. Sandbags and timber should each show a broken amber bar across the shot. Wide shots should show neither mark. Pull the empty trigger to see the reload key. The prompt should clear when the reload starts. In an escort run the carrier should see the retreat without a personal hit mark.
+
 ## Gotchas
 
 Solo uses a fixed simulation step. Advance uses actual loopback timing. A rendered courier joins a server with a second, observing client. Both clients must see the same ownership and impact sequence. The host trace replays motor orders, including any forced release. It does not replay aim. Projected pixel coordinates can move impact locations slightly across viewport sizes. Do not use the fixed step for a frame rate claim or label the observer a second active courier.
