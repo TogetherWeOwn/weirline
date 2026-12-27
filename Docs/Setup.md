@@ -1,6 +1,6 @@
 # Prepare a Windows workspace
 
-Use separate sibling directories. Keep the engine source, binary content and generated files out of the source tree. Choose a drive with room for a full source build, compiler intermediates and the shader cache.
+Use separate sibling directories. Keep the engine source, binary content and generated files out of the source tree. Choose a drive with room for a full source build, compiler intermediates and the shader cache. The Windows rendering target uses Direct3D 12 and Shader Model 6. Confirm the adapter and the selected feature level in the launch log. A cold shader cache can take several minutes. Server and headless movement checks use no graphics device.
 
 ```text
 Work/
