@@ -64,7 +64,8 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
     const bool bHot = Vent == Surge::Released && Until > -VentSeconds;
     if (Vent == Surge::Warning || bHot)
     {
-        const auto Shade = bReady ? Mint : bHot ? Heat : BrassTone;
+        const bool bWide = FMath::Abs(Pos.Y) > EastLimit || Pos.X < -NorthLimit;
+        const auto Shade = bHot ? Heat : bWide || bReady ? Mint : BrassTone;
         const double Progress = FMath::Clamp(bHot ? -Until / VentSeconds : 1. - Until / Whistle,0.,1.);
         const auto Map = [&](double X, double Y, FVector2D& Point)
         {
@@ -98,6 +99,7 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
         }
         const float Left = Mid-168*S;
         const FString Warning = bHot ? TEXT("HOT   /   WAIT FOR STEAM") :
+            bWide ? TEXT("SAFE HERE   /   HOLD THIS LINE") :
             bReady ? TEXT("SURGE   /   FILTER ON") : TEXT("SURGE   /   STEP OUTSIDE LINES");
         Caption(Warning,Left,Edge,336*S,Shade);
         DrawRect(Black,Left,Edge+34*S,336*S,6*S);
@@ -118,6 +120,8 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
     FString Action;
     if (bStored)
     {
+        if (bAtDepot && State.GetNetMode() == NM_Standalone)
+            Caption(TEXT("N  START NEXT TRIP"),Mid-162*S,Base-135*S,324*S,Mint);
         Action = !bAtDepot ? TEXT("CORE AT DEPOT") : Box.Raw ? TEXT("C  REFIT CORE INTO FILTER") :
             bReady ? TEXT("B  RETURN FILTER") : Box.Clean ? TEXT("B  WEAR FILTER") : TEXT("CREW HAS FILTER");
     }

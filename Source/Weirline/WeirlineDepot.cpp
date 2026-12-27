@@ -3,6 +3,8 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
 #include "HAL/FileManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "WeirlineStudy.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -187,6 +189,17 @@ void AWeirlineGameMode::AdvanceDepot(Weirline::Player Who, Weirline::Point Here,
 void AWeirlineGameMode::Recall(Weirline::Player Who, Weirline::Point Here)
 {
     if (Home.Leave(Who,Here,*Book) || Book->Failed()) PublishDepot();
+}
+
+void AWeirlineController::NextTrip()
+{
+    if (GetNetMode() != NM_Standalone || !GetPawn() || Room.bInside || (Playtest && !Playtest->Playing())) return;
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    if (!State || State->Locker().bFault || State->Locker().Place != ECorePlace::Banked) return;
+    const auto Here = GetPawn()->GetActorLocation();
+    if (!Weirline::InReach({FMath::RoundToInt32(Here.X),FMath::RoundToInt32(Here.Y)},Weirline::Depot)) return;
+    UE_LOG(LogTemp,Display,TEXT("WL next trip serial=%lld"),State->Locker().Sequence);
+    UGameplayStatics::OpenLevel(this,TEXT("/Engine/Maps/Entry"),true,TEXT("Sluice=1?WLNext"));
 }
 
 void AWeirlineController::Refit()

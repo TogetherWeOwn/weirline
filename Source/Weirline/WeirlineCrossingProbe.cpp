@@ -64,6 +64,11 @@ void AWeirlineController::ExerciseCrossing()
     auto* Runner = Cast<AWeirlineRunner>(GetPawn());
     if (bFinished || !State || !Runner) return;
     const auto& V = State->Read();
+    if (HaulTest && GetWorld()->URL.HasOption(TEXT("WLNext")))
+    {
+        ExerciseDeparture();
+        return;
+    }
     if (bHauling) return ExerciseReturn();
     if (PageIndex >= 0) return ExerciseWard();
     const auto& Guard = State->Watch();

@@ -197,6 +197,7 @@ def main():
     parser.add_argument("--station", choices=["aid", "protected", "contested"], help="practice one rescue or recovery")
     parser.add_argument("--treat", action="store_true", help="give aid in place in the relief drive")
     parser.add_argument("--handoff", action="store_true", help="replace a disconnected helper in the relief drive")
+    parser.add_argument("--repeat", action="store_true", help="start a second solo trip from the depot")
     parser.add_argument("--haul", choices=["spill","shield","detour"], help="return via a surge or its outer lane")
     parser.add_argument("--book", help="32 hexadecimal digits for a disposable solo locker")
     parser.add_argument("--visit", choices=["reserve", "recount"], help="continue the crossing through the clinic")
@@ -220,6 +221,8 @@ def main():
         parser.error("Choose a port from 1024 through 65535.")
     if args.sluice and args.command not in ("solo", "host", "join"):
         parser.error("Use --sluice with solo, host or join.")
+    if args.repeat and (args.haul != "spill" or args.approach not in (None,"direct") or args.book):
+        parser.error("Use --repeat on a direct --haul spill with a fresh test locker.")
     if args.haul and not args.visit:
         parser.error("Use --haul after a --visit.")
     if args.book is not None and (not args.haul or args.approach == "advance" or
@@ -286,7 +289,7 @@ def main():
                  args.treat, args.handoff, args.impaired)
     elif args.command == "crossing":
         from trial import exercise
-        exercise(ue, env, args.approach or "direct", args.frames or "standard", args.port, args.impaired, args.pace, args.visit, args.haul, args.book)
+        exercise(ue, env, args.approach or "direct", args.frames or "standard", args.port, args.impaired, args.pace, args.visit, args.haul, args.book, args.repeat)
     elif args.command == "walk":
         from walk import exercise
         exercise(ue, env, args.control, args.frames, args.sound, args.survey)

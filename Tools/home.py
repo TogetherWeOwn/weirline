@@ -164,3 +164,34 @@ def check(lines, case, folder, size, before, book):
                 == ["16 muted=1"], "Missing equipment sound before the clinic")
         prefix = [line for line in prefix[:marker] if "WL room mix=" not in line] + prefix[marker:]
     return proof, prefix + [line for line in travel if not any(t in line for t in ("WL key ","WL take ","WL room mix="))]
+
+
+def new_trip(pilot, book, folder, size, build):
+    import fieldnotes
+    from drivers import verify_processes
+    verify_processes({"pilot":pilot},False)
+    cut, = [i for i,line in enumerate(pilot) if line.endswith("WL crossing complete path=direct")]
+    first, second = pilot[:cut+1], pilot[cut+1:]
+    require([line.split("WL next trip serial=")[1] for line in second if "WL next trip serial=" in line]
+            == ["5"], "No unique restart from the banked state")
+    require([line.split("WL departure equipped serial=")[1] for line in second if "WL departure equipped serial=" in line]
+            == ["7"], "Stored filter did not come back")
+    require(list(events(second,"key",walk.KEY)) == [("N","down"),("B","down"),("B","up")], "Bad replay controls")
+    require(len(list(events(second,"view",VIEW))) == 1, "Missing or unexpected motor change")
+    user, rev, phase, owner, x, y = next(events(second,"view",VIEW))
+    require((rev,phase,owner,x,y) == ("0","0","-1","-950","0"), "Pump did not reset")
+    more = numbers(second, "transfer", TRANSFER)
+    require(more == [(6,6,0,-1,0,0),(7,6,3,int(user),2,0)], "Unrelated or missing transfer on restart")
+    record = load(ROOT,book)
+    require(record == numbers(first,"transfer",TRANSFER) + more and
+            inventory(record) == (set(),set(),{int(user):2},{}), "Restart changed credit")
+    ids = fieldnotes.launch_records(pilot,"home")
+    require(len(ids)==2, "Two trips must produce two records")
+    reports = []
+    for name in ids:
+        row = fieldnotes.read_native(ROOT / "Saved" / "Playtests" / "script" / name)
+        require(row["build"]==build and row["complete"] and row["origin"]=="script", "Incomplete replay record")
+        path, report = fieldnotes.save(row,folder/"reports")
+        reports.append([name,report["samples"],str(path.relative_to(folder))])
+    walk.check_frames(folder/"home",size,["depart.png"])
+    return dict(transfers=more, recordings=reports, image=build_info.digest(folder/"home/depart.png")), first

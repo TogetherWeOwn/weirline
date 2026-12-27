@@ -271,6 +271,24 @@ def save(record, directory):
     return output, report
 
 
+def launch_records(source, route):
+    names = []
+    waiting = True
+    for line in source:
+        if found := re.search(r'WL local record ([0-9a-f]{32})$',line):
+            if not waiting or found[1] in names:
+                raise RuntimeError('Overlapping recordings')
+            names.append(found[1])
+            waiting = False
+        elif re.search(r'WL next trip serial=[1-9][0-9]*$',line):
+            if route != 'home' or waiting:
+                raise RuntimeError('Unexpected trip boundary')
+            waiting = True
+    if waiting:
+        raise RuntimeError('Missing recording for this trip')
+    return names
+
+
 def local(route, folder):
     import dev
     import build_info
@@ -292,17 +310,16 @@ def local(route, folder):
     print('Local developer test. Press F8 to mark a moment. Exit to save your map.', flush=True)
     result = subprocess.run([*cmd, '-WLObserve', '-NoAnalytics'], cwd=ROOT, env=dev.build_env(2))
     with log.open(encoding='utf-8-sig', errors='replace') as source:
-        matches = [m[1] for line in source if (m := re.search(r'WL local record ([0-9a-f]{32})$',line))]
-    if len(matches) != 1:
-        raise RuntimeError('No unique native recording for this launch')
-    record = read_native(ROOT / 'Saved' / 'Playtests' / 'owner' / matches[0])
-    if record['build'] != build:
-        raise RuntimeError('Unexpected build identifier')
-    if (record['origin'], record['pace'], record['watch']) != ('owner', pace, watch):
-        raise RuntimeError('Unexpected route or scripted input')
-    output, report = save(record, folder)
-    print(output)
-    print(f"{report['samples']} samples, {len(report['marks'])} marks, {len(report['blocks'])} pauses at obstacles.")
+        matches = launch_records(source, route)
+    for name in matches:
+        record = read_native(ROOT / 'Saved' / 'Playtests' / 'owner' / name)
+        if record['build'] != build:
+            raise RuntimeError('Unexpected build identifier')
+        if (record['origin'], record['pace'], record['watch']) != ('owner', pace, watch):
+            raise RuntimeError('Unexpected route or scripted input')
+        output, report = save(record, folder)
+        print(output)
+        print(f"{report['samples']} samples, {len(report['marks'])} marks, {len(report['blocks'])} pauses at obstacles.")
     return result.returncode
 
 

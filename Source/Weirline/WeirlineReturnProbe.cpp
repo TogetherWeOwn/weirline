@@ -5,9 +5,49 @@
 #include "GameFramework/PlayerState.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "UnrealClient.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "WeirlineAcoustics.h"
 #include "WeirlineMatch.h"
 #include "WeirlineYard.h"
+
+void AWeirlineController::ExerciseDeparture()
+{
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    const auto& Box = State->Locker();
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (StepStart < 0) StepStart = Now;
+    const double Age = Now - StepStart;
+    if (TappedKey.IsValid())
+    {
+        ExerciseKey(TappedKey,false);
+        TappedKey = FKey();
+    }
+    if (Age > 6. || Box.bFault || Box.Place != ECorePlace::None || State->Read().Revision != 0 ||
+        State->Ward().Step != 0 || !State->Watch().Enabled() || State->Watch().Resolve != 2)
+    {
+        UE_LOG(LogTemp,Error,TEXT("WL new departure failed"));
+    }
+    else if (!bFittedFilter)
+    {
+        if (Age < 1.1 || !Box.Clean) return;
+        bFittedFilter = true;
+        TappedKey = EKeys::B;
+        ExerciseKey(TappedKey,true);
+        return;
+    }
+    else if (Age < 1.8 || !Box.Masks.Contains(PlayerState->GetPlayerId())) return;
+    else if (!bCapturedPage)
+    {
+        bCapturedPage = true;
+        FScreenshotRequest::RequestScreenshot(ProofFolder/TEXT("home/depart.png"),false,false);
+        return;
+    }
+    else if (FScreenshotRequest::IsScreenshotRequested() || Age < 2.4) return;
+    else UE_LOG(LogTemp,Display,TEXT("WL departure equipped serial=%lld"),Box.Sequence);
+    bFinished = true;
+    UKismetSystemLibrary::QuitGame(this,this,EQuitPreference::Quit,false);
+}
 
 void AWeirlineController::ExerciseReturn()
 {
@@ -175,6 +215,13 @@ void AWeirlineController::ExerciseReturn()
         auto* Audio = State->GetYard()->FindComponentByClass<UWeirlineAcoustics>();
         if (!Audio || !Audio->SaveTake(ProofFolder / TEXT("home")))
             UE_LOG(LogTemp,Error,TEXT("WL return sound missing"));
+        if (FParse::Param(FCommandLine::Get(),TEXT("WLRepeat")))
+        {
+            bFinished = true;
+            UE_LOG(LogTemp,Display,TEXT("WL crossing complete path=direct"));
+            ExerciseKey(EKeys::N,true);
+            return;
+        }
         UE_LOG(LogTemp,Display,TEXT("WL crossing complete path=%s"),
             bWest ? TEXT("west") : bTogether ? TEXT("advance") : TEXT("direct"));
         return Quit();

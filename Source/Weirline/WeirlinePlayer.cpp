@@ -90,6 +90,7 @@ void AWeirlineController::SetupInputComponent()
     InputComponent->BindKey(EKeys::Q, IE_Pressed, this, &AWeirlineController::Drop);
     InputComponent->BindKey(EKeys::H, IE_Pressed, this, &AWeirlineController::Treat);
     InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AWeirlineController::Haul);
+    InputComponent->BindKey(EKeys::N, IE_Pressed, this, &AWeirlineController::NextTrip);
     InputComponent->BindKey(EKeys::C, IE_Pressed, this, &AWeirlineController::Refit);
     InputComponent->BindKey(EKeys::B, IE_Pressed, this, &AWeirlineController::OpenPack);
     InputComponent->BindKey(EKeys::One, IE_Pressed, this, &AWeirlineController::ReturnToDepot);

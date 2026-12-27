@@ -186,7 +186,7 @@ def verify(lines, route, size, impaired=False):
 
 
 def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, impaired: bool, pace=None, visit=None,
-             haul=None, book=None):
+             haul=None, book=None, repeat=False):
     build = build_info.verified(ROOT, ue, REVISION)
     candidate = workshop.verify()
     bank = workshop.verify_lock(candidate["layout"])
@@ -228,6 +228,8 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
     else:
         command = start_editor(ue, "solo", port, False, log, route, size, sluice=True, pace=pace)
         if study:
+            if repeat:
+                command.extend(["-WLRepeat", "-WLObserve"])
             command.extend(["-WLHome", "-WLHaul=" + str(study), "-WLBook=" + book])
         if test:
             command.append("-WLVisit=" + str(test))
@@ -240,7 +242,12 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
     pilot = log.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     lines["pilot"] = pilot
     if study:
-        delivery, pilot = home.check(lines, study, folder, size, before, book)
+        if repeat:
+            continuation, pilot = home.new_trip(pilot, book, folder, size, build["inputs"])
+            lines["pilot"] = pilot
+        delivery, pilot = home.check(lines, study, folder, size, before, None if repeat else book)
+        if repeat:
+            delivery.update(book=book, departure=continuation)
         lines["pilot"] = pilot
     if test:
         import ward

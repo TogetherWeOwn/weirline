@@ -133,6 +133,7 @@ private:
     void Haul();
     void Treat();
     void Refit();
+    void NextTrip();
     void RequestCore(uint8 Intent);
     UFUNCTION(Server, Reliable)
     void ServerCore(uint8 Intent, int64 Seen);
@@ -182,6 +183,7 @@ private:
         Hot, Retry, Recover, Walk, Rejoin, Bank, Refit, Wear, Remove, Finish
     };
     void ExerciseReturn();
+    void ExerciseDeparture();
     EHomeDrive HomeDrive = EHomeDrive::Collect;
     int32 HaulTest = 0;
     int64 SeenDepot = 0;

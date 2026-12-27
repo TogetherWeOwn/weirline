@@ -36,3 +36,19 @@ class ReceiptChecks(unittest.TestCase):
     def test_reject_owner_file(self):
         for name in ["home", "../home", "0"*31, "a"*32, "1"*32+".sqlite"]:
             self.assertRaises(RuntimeError, home.load, Path.cwd(), name)
+
+
+class RestartChecks(unittest.TestCase):
+    def test_only_a_depot_restart_can_start_a_second_log(self):
+        import fieldnotes
+        one = "WL local record " + "e"*32
+        two = "WL local record " + "c"*32
+        boundary = "WL next trip serial=5"
+        proof = [one, boundary, two]
+        self.assertEqual(fieldnotes.launch_records(proof,"home"), ["e"*32,"c"*32])
+        for route in ["yard","crossing","a","b"]:
+            self.assertEqual(fieldnotes.launch_records([one],route),["e"*32])
+            self.assertRaises(RuntimeError,fieldnotes.launch_records,proof,route)
+        for bad in [[], [boundary,one], [one,two], [one,boundary], [one,boundary,one],
+                    [one,boundary,boundary,two], [one,"WL next trip serial=0",two]]:
+            self.assertRaises(RuntimeError,fieldnotes.launch_records,bad,"home")
