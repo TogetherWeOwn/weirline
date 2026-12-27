@@ -1,6 +1,8 @@
 #include "WeirlineStudy.h"
 
 #include "Engine/GameViewportClient.h"
+#include "Engine/UserInterfaceSettings.h"
+#include "UnrealClient.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerInput.h"
@@ -13,6 +15,7 @@
 #include "Widgets/Input/SMultiLineEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
@@ -290,11 +293,16 @@ void FWeirlineStudy::Draw()
         break;
     }
     Content->AddSlot().AutoHeight()[Buttons];
+    const FIntPoint Pixels = View->Viewport ? View->Viewport->GetSizeXY() : FIntPoint(1280,800);
+    const float Scale = GetDefault<UUserInterfaceSettings>()->GetDPIScaleBasedOnSize(Pixels);
+    const float Fit = FMath::Min3(1.f,Pixels.X / 620.f,Pixels.Y / 530.f);
+    const float ReadingScale = FMath::Max(1.f, Fit / FMath::Max(.5f, Scale));
     Panel = SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
         .BorderBackgroundColor(FLinearColor(0,0,0,.62f)).HAlign(HAlign_Center).VAlign(VAlign_Center)
+        [SNew(SDPIScaler).DPIScale(ReadingScale)
         [SNew(SBox).WidthOverride(566).MaxDesiredHeight(484)
             [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Night)
-                .Padding(24)[SNew(SScrollBox)+SScrollBox::Slot()[Content]]]];
+                .Padding(24)[SNew(SScrollBox)+SScrollBox::Slot()[Content]]]]];
     View->AddViewportWidgetContent(Panel.ToSharedRef(),100);
     FInputModeUIOnly Mode;
     if (Text) Mode.SetWidgetToFocus(Text);
@@ -303,7 +311,6 @@ void FWeirlineStudy::Draw()
 }
 
 #if WITH_EDITOR
-#include "UnrealClient.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 

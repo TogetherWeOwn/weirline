@@ -201,6 +201,10 @@ void AWeirlineController::ExerciseBarrier(double Age)
 {
     // Start at rest, walk into the pump, mark it, back out, then stand still.
     constexpr double Times[] = {.55, 8.6, 8.8, 9.0, 10.1, 10.8};
+    if (BarrierStep == 1 && !IsInputKeyDown(EKeys::W))
+    {
+        ExerciseKey(EKeys::W, true);
+    }
     if (BarrierStep >= 6 || Age < Times[BarrierStep]) return;
     switch (BarrierStep++)
     {
