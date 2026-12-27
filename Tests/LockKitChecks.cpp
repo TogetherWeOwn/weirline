@@ -121,10 +121,10 @@ int main(int argc,char** argv)
     B.pop_back();
     Check(!ReadLockKit(B),"truncation");
     B.push_back(0);
-    std::fill(B.end()-1920,B.end(),0);
+    std::fill(B.end()-1920,B.end(),std::uint8_t{0});
     Check(!ReadLockKit(B),"silent take");
     B=Fixture();
-    std::fill_n(B.begin()+16, 192*4, 0);
+    std::fill_n(B.begin()+16, 192*4, std::uint8_t{0});
     Check(!ReadLockKit(B),"missing pose");
     std::cout << "PASS lock kit, channel timing, placement and overlap\n";
 }
