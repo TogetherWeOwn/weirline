@@ -10,7 +10,8 @@ BUTTONS = {
     'E': 'FaceButton_Bottom', 'Q': 'FaceButton_Right', 'B': 'FaceButton_Top',
     'One': 'FaceButton_Left', 'Two': 'FaceButton_Top', 'R': 'FaceButton_Left',
     'C': 'DPad_Left', 'N': 'DPad_Right', 'H': 'DPad_Left', 'F': 'DPad_Right',
-    'LeftShift': 'LeftShoulder', 'LeftMouseButton': 'RightTrigger', 'F8': 'Special_Left'
+    'LeftShift': 'LeftShoulder', 'LeftMouseButton': 'RightTrigger', 'F8': 'Special_Left',
+    'MouseScrollUp': 'DPad_Up', 'MouseScrollDown': 'DPad_Down'
 }
 AXES = {'W': 'LeftY', 'S': 'LeftY', 'A': 'LeftX', 'D': 'LeftX'}
 SWAPPED_AXES = {'W': 'RightY', 'S': 'RightY', 'A': 'RightX', 'D': 'RightX'}

@@ -288,10 +288,21 @@ void AWeirlineController::ExerciseBarrels()
     const FVector Aim = FVector(Position.X, Position.Y, Weirline::Crossing::FocusHeight) +
         FRotator(0,Heading,0).Vector() * 260.;
     if (!ProjectWorldLocationToScreen(Aim, ProbeCursor)) return;
-    LookAtPoint(*Runner,float(ProbeCursor.X),float(ProbeCursor.Y));
+    if (bPadTest)
+    {
+        ExerciseAim(Aim);
+        if (SocketStep == 8 && ZoomPresses < 10)
+        {
+            TappedKey = EKeys::MouseScrollUp;
+            ExerciseKey(TappedKey,true);
+            ++ZoomPresses;
+            return;
+        }
+    }
+    else LookAtPoint(*Runner,float(ProbeCursor.X),float(ProbeCursor.Y));
     if (AimSince < 0.)
     {
-        if (SocketStep == 8) Runner->Zoom(-1200);
+        if (SocketStep == 8 && !bPadTest) Runner->Zoom(-1200);
         AimSince = Now;
         return;
     }
@@ -303,6 +314,14 @@ void AWeirlineController::ExerciseBarrels()
     if (FMath::Abs(FMath::FindDeltaAngleDegrees(Runner->GetActorRotation().Yaw, Heading)) > 1.) return;
     if (RequestedFrame != SocketStep)
     {
+        if (bPadTest)
+        {
+            FVector2D Start, End;
+            if (!ProjectWorldLocationToScreen(FVector(Position.X,Position.Y,Weirline::Crossing::FocusHeight),Start) ||
+                !ProjectWorldLocationToScreen(SightPoint(),End)) return;
+            UE_LOG(LogTemp,Display,TEXT("WL sight id=%d start=%.3f,%.3f end=%.3f,%.3f"),
+                SocketStep,Start.X,Start.Y,End.X,End.Y);
+        }
         RequestedFrame = SocketStep;
         if (SocketStep == 0) ProbeLanes(*Runner);
         const auto File = ProofFolder / FString::Printf(TEXT("before-%02d.png"), SocketStep);

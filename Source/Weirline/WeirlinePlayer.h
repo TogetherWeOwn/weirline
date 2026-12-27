@@ -232,6 +232,7 @@ private:
     void ExerciseBarrels();
     bool bSocketTest = false;
     int32 SocketStep = 0;
+    int32 ZoomPresses = 0;
     double LastProbeShot = -1.;
     bool bBarrier = false;
     bool bObserve = false;
