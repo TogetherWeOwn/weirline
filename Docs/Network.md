@@ -26,6 +26,8 @@ Run `python -B Tools/dev.py pair --impaired` separately. It requests a 65 ms out
 
 These values are a test case. They are not measurements of round-trip time or how many packets were actually lost. Use a packet trace to answer those questions. A successful simulated run cannot establish internet performance.
 
+Run `python -B Tools/dev.py pair --reverse` to let the second connection claim the motor before the first sends its stale request. The second player must disconnect, the first must finish and the late arrival must have a fresh ID. Combine with `--impaired` to repeat under delay and loss. Keep the ordinary race as a separate test.
+
 ## Reproduce a decision
 
 The host records the actor, observed revision, action, server position and outcome for each order that reaches the rules. A carrier release records the leaving actor and last known position. Each change emits a snapshot. The pair check writes these events to `history.txt`, stops the engine processes and feeds only the inputs into a clean instance of the same C++ rules. It requires the outcomes, transitions, reasons and positions to match in order. A failure produces no pass record.

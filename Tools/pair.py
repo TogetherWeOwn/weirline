@@ -29,7 +29,7 @@ def require(ok, why):
         raise RuntimeError(why)
 
 
-def verify(lines: dict[str, list[str]], impaired=False) -> dict:
+def verify(lines: dict[str, list[str]], impaired=False, reverse=False) -> dict:
     def parse(role, pattern):
         return [match.groups() for row in lines[role] if (match := pattern.search(row))]
 
@@ -63,11 +63,13 @@ def verify(lines: dict[str, list[str]], impaired=False) -> dict:
     releases = parse("host", RELEASE)
     require(len(releases) == 1 and releases[0][0] == first, "Expected one release by the departing carrier")
     require(all(int(actor) >= 0 for actor in owners), "A connection has no valid player id")
+    if reverse:
+        require(owners[first] == "right", "The second connection must win the reversed claim")
     survivor = owners[last]
     seen = [view[1:] for view in views[survivor] if int(view[1]) > 0]
     require(seen == [row[:5] for row in states[1:]], "Survivor missed a state or saw a torn snapshot")
     require(len(views["late"]) == 1 and views["late"][0][1:] == states[-1][:5] and
-            int(views["late"][0][0]) >= 0 and views["late"][0][0] != last,
+            int(views["late"][0][0]) >= 0 and views["late"][0][0] not in owners,
             "A late joiner did not start with the final state")
     orders = parse("host", ORDER)
     outcomes = [(actor, act, rev, result) for actor, act, rev, _, _, result in orders]
@@ -78,10 +80,10 @@ def verify(lines: dict[str, list[str]], impaired=False) -> dict:
             "Both stale requests must be rejected on the surviving client")
     return {"winner": owners[first], "delivered_by": survivor,
             "history": steps, "late_revision": 4, "stale_rejections": 2,
-            "simulation_requested": SIMULATION if impaired else {}}
+            "simulation_requested": SIMULATION if impaired else {}, "reverse": reverse}
 
 
-def exercise(ue: Path, env: dict[str, str], port: int, impaired: bool):
+def exercise(ue: Path, env: dict[str, str], port: int, impaired: bool, reverse: bool = False):
     build = build_info.verified(ROOT, ue, REVISION)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("127.0.0.1", port))
@@ -145,7 +147,7 @@ def exercise(ue: Path, env: dict[str, str], port: int, impaired: bool):
         launch("host")
         until("server readiness", lambda: has("host", f"listening on port {port}") and
               has("host", "WL state rev=0 "), 420)
-        launch("left", "contest")
+        launch("left", "second" if reverse else "contest")
         until("first connection", lambda: has("left", " rev=0 "))
         launch("right", "contest")
         until("contested claim", lambda: all(has(key, " rev=1 ") for key in ("left", "right"))
@@ -158,7 +160,7 @@ def exercise(ue: Path, env: dict[str, str], port: int, impaired: bool):
               len([row for row in captured["host"] if "WL order " in row]) >= 5)
         launch("late", "watch")
         until("late connection", lambda: has("late", " rev=4 "))
-        proof = verify(captured, impaired)
+        proof = verify(captured, impaired, reverse)
         trace = folder / "history.txt"
         trace.write_text("\n".join(host_events(captured["host"])) + "\n", encoding="utf-8")
         proof.update(seconds=round(time.monotonic() - started, 2),

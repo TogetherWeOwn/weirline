@@ -93,6 +93,7 @@ private:
     bool bSentDrop = false;
     bool bProbe = false;
     bool bContender = false;
+    bool bClaimAfterRival = false;
     bool bSentTake = false;
     bool bSentRecovery = false;
     bool bSentInstall = false;

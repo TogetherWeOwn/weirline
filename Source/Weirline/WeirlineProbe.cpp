@@ -34,7 +34,8 @@ void AWeirlineController::ExerciseProbe()
     {
         return;
     }
-    if (!bSentTake && V.Revision <= 1 && State->PlayerArray.Num() >= 2 && Now - SinceChange > .30)
+    const bool bMayClaim = !bClaimAfterRival || V.Revision == 1;
+    if (!bSentTake && bMayClaim && V.Revision <= 1 && State->PlayerArray.Num() >= 2 && Now - SinceChange > .30)
     {
         bSentTake = true;
         ServerOrder(uint8(Weirline::Action::Take), 0);

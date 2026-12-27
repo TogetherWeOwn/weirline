@@ -162,6 +162,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=3, choices=range(1, 25))
     parser.add_argument("--port", type=int, default=17777)
     parser.add_argument("--impaired", action="store_true", help="pair test with simulated delay and loss")
+    parser.add_argument("--reverse", action="store_true", help="let the second client claim the motor first")
     parser.add_argument("--control", action="store_true", help="disable the carrying sprint penalty")
     parser.add_argument("--sound", action="store_true", help="measure the game mixer with its stereo output muted")
     parser.add_argument("--frames", choices=["standard", "narrow"], help="capture the solo test off screen")
@@ -172,6 +173,8 @@ def main():
         parser.error("Choose a port from 1024 through 65535.")
     if args.impaired and args.command != "pair":
         parser.error("--impaired is only available for the pair test.")
+    if args.reverse and args.command != "pair":
+        parser.error("--reverse is only available for the pair test.")
     if args.control and args.command not in ("solo", "host", "walk"):
         parser.error("Use --control on the host or in solo play.")
     if args.sound and not args.frames:
@@ -209,7 +212,7 @@ def main():
         exercise(ue, env, args.control, args.frames, args.sound)
     elif args.command == "pair":
         from pair import exercise
-        exercise(ue, env, args.port, args.impaired)
+        exercise(ue, env, args.port, args.impaired, args.reverse)
     else:
         if args.command in ("solo", "join"):
             from workshop import verify

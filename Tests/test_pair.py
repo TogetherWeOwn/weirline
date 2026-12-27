@@ -102,3 +102,19 @@ class TraceReader(unittest.TestCase):
                     lines[role].append(fault)
                     with self.assertRaises(RuntimeError):
                         verify(lines)
+
+    def test_reverse_requires_the_second_connection_to_win(self):
+        lines = capture()
+        self.assertEqual(verify(lines, reverse=True)["winner"], "right")
+        lines["left"], lines["right"] = lines["right"], lines["left"]
+        self.assertEqual(verify(lines)["winner"], "left")
+        with self.assertRaisesRegex(RuntimeError, "second connection"):
+            verify(lines, reverse=True)
+
+    def test_late_arrival_has_a_new_identity(self):
+        for who in ("12", "13"):
+            with self.subTest(player=who):
+                lines = capture()
+                lines["late"][0] = lines["late"][0].replace("self=14", f"self={who}")
+                with self.assertRaisesRegex(RuntimeError, "late joiner"):
+                    verify(lines)

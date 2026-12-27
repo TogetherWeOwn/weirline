@@ -24,7 +24,8 @@ void AWeirlineController::BeginPlay()
 #if !UE_BUILD_SHIPPING
         FString RoleName;
         bProbe = FParse::Value(FCommandLine::Get(), TEXT("WLProbe="), RoleName);
-        bContender = RoleName == TEXT("contest");
+        bClaimAfterRival = RoleName == TEXT("second");
+        bContender = RoleName == TEXT("contest") || bClaimAfterRival;
         bWalkingTest = RoleName == TEXT("walk") && GetNetMode() == NM_Standalone;
         FString Folder;
         FGuid RunId;

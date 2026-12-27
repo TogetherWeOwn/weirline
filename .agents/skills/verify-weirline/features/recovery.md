@@ -15,6 +15,8 @@ For manual play run `python -B Tools/dev.py host` and open two separate `python 
 
 Use `python -B Tools/dev.py pair` with no manual host running. It creates its own host and clients and interrupts the winner. Compare the host, left, right and late logs to the [revision sequence](../../../../Docs/Network.md). Require both clients to agree on the first owner, a single release, a different finisher, two stale rejections and the final state for the late connection. Cross-check the history and result in the new `pair-` folder. Repeat with `python -B Tools/dev.py pair --impaired`. Each process must report its configured delay and loss. Keep both sets of results.
 
+Run `python -B Tools/dev.py pair --reverse` to let the second connection claim the motor before the first sends its stale request. The second player must disconnect, the first must finish and the late arrival must have a fresh ID. Combine with `--impaired` to repeat under delay and loss. Keep the ordinary race as a separate test.
+
 ## Gotchas
 
-Use `--port 17778` on every command in a session if the default UDP port 17777 is occupied. No first winner is guaranteed. The late connection is a new player. This does not verify account recovery. The test drives server requests and movement. A separate control test covers keyboard bindings. External routing remains untested. See `Tools/pair.py` and `Source/Weirline/WeirlineMatch.cpp`.
+Use `--port 17778` on every command in a session if the default UDP port 17777 is occupied. In a normal race either connection may win. The late connection is a new player. This does not verify account recovery. The test drives server requests and movement. A separate control test covers keyboard bindings. External routing remains untested. See `Tools/pair.py` and `Source/Weirline/WeirlineMatch.cpp`.
