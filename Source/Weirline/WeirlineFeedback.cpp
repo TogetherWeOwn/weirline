@@ -162,6 +162,7 @@ void FWeirlineStudy::Draw()
     }
     auto Content = SNew(SVerticalBox);
     auto Buttons = SNew(SHorizontalBox);
+    TSharedPtr<SButton> LastButton;
     const auto Weak = AsWeak();
     const auto Label = [&](const FString& Value, int32 Points, FLinearColor Colour)
     {
@@ -173,7 +174,7 @@ void FWeirlineStudy::Draw()
     const auto Action = [&](const TCHAR* Title, void(FWeirlineStudy::*Fn)(), bool Primary)
     {
         Buttons->AddSlot().AutoWidth().Padding(0,2,8,2)
-        [SNew(SButton).ContentPadding(FMargin(15,9)).ButtonColorAndOpacity(Primary ? Amber : Moss)
+        [SAssignNew(LastButton,SButton).ContentPadding(FMargin(15,9)).ButtonColorAndOpacity(Primary ? Amber : Moss)
             .OnClicked_Lambda([Weak,Fn]()
             {
                 if (auto Self = Weak.Pin()) ((*Self).*Fn)();
@@ -278,7 +279,10 @@ void FWeirlineStudy::Draw()
             [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Night)
                 .Padding(24)[SNew(SScrollBox)+SScrollBox::Slot()[Content]]]];
     View->AddViewportWidgetContent(Panel.ToSharedRef(),100);
-    Player->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Text ? StaticCastSharedPtr<SWidget>(Text) : Panel));
+    FInputModeUIOnly Mode;
+    if (Text) Mode.SetWidgetToFocus(Text);
+    else if (LastButton) Mode.SetWidgetToFocus(LastButton);
+    Player->SetInputMode(Mode);
 }
 
 #if WITH_EDITOR
@@ -331,9 +335,9 @@ void FWeirlineStudy::Drive(double Now)
         else Submit();
         return;
     }
-    if (Phase == EPhase::Interrupted && Exercise == 4 && ProofStep < 10)
+    if (Phase == EPhase::Interrupted && Exercise == 4 && !bRetried)
     {
-        ProofStep = 10;
+        bRetried = true;
         Retry();
         return;
     }

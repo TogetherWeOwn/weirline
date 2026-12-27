@@ -155,6 +155,7 @@ void FWeirlineStudy::Accept()
     {
         bAdmitted = true;
         Phase = EPhase::Live;
+        UE_LOG(LogTemp, Display, TEXT("WL local record %s"),*Run);
     }
 }
 

@@ -76,6 +76,7 @@ private:
 #if WITH_EDITOR
     int32 Exercise = 0;
     int32 ProofStep = 0;
+    bool bRetried = false;
     double ProofAt = 0;
     void Drive(double Now);
 #endif
