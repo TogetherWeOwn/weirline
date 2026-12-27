@@ -41,6 +41,17 @@ class FieldNotes(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate(dict(old, layout=invalid))
 
+    def test_shot_labels_use_the_actual_bank_and_ignore_misses(self):
+        from fieldnotes import LAYOUT
+        from route_view import render
+        rows = [step(0)] + [[2, ms, 5, 1, 0, n, -92, n, -310, 2, blocked, 2]
+                            for ms, n, blocked in [(1,-439,1), (2,0,1), (3,459,1), (4,0,0)]]
+        for layout in (HEADER['layout'], LAYOUT):
+            record = combine(dict(HEADER, layout=layout), [packet(rows=rows)], 'script')
+            html = render(record, summarize(record))
+            data = json.loads(html.split('id="packet">')[1].split('</script>')[0])
+            self.assertEqual(data['banks'], {'1':'supplies', '2':'sandbags', '3':'pipes'})
+
     def test_operator_report_keeps_the_assigned_cohort_and_feedback(self):
         comment = [120, 0, 0, "I thought the path was open. 🐾"]
         rows = [packet(done=0), packet(1, [step(120, mark=1)], [comment, [120, 1, 4, '']])]

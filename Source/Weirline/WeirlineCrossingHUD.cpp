@@ -145,7 +145,16 @@ FString AWeirlineHUD::DrawCrossing(const AWeirlineState& State, const AWeirlineC
             else if (!E.bBlocked) Result = TEXT("WIDE");
             else if (Hit == Contact::Steel) Result = TEXT("BLOCKED BY METAL");
             else if (Hit == Contact::Wood) Result = TEXT("BLOCKED BY TIMBER");
-            else Result = TEXT("BLOCKED BY SANDBAGS");
+            else
+            {
+                switch (BankAt({E.To.X, E.To.Y}))
+                {
+                case Bank::Stores: Result = TEXT("BLOCKED BY SUPPLIES"); break;
+                case Bank::Sandbags: Result = TEXT("BLOCKED BY SANDBAGS"); break;
+                case Bank::Pipes: Result = TEXT("BLOCKED BY PIPES"); break;
+                default: Result = TEXT("SHOT BLOCKED"); break;
+                }
+            }
         }
         if (E.StruckId == Self && Age < .32)
         {

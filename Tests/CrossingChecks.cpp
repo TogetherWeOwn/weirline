@@ -32,6 +32,17 @@ void Angles()
     Require(Clear && Clear->On == Contact::Coat && !Clear->Blocked, "clear shot");
     const auto Bags = Sight(Shelter, Lookout, Lookout);
     Require(Bags && Bags->Blocked && Bags->On == Contact::Silt && Bags->End.Y < -305, "bank blocks");
+    Require(BankAt({0,0}) == Bank::Unknown, "open lane is not cover");
+    for (const int North : {-459, 0, 459})
+    {
+        for (const int East : {-530, -90})
+        {
+            const auto Stop = Sight({North, East}, {North, -375}, {});
+            const auto Expected = North < 0 ? Bank::Stores : North > 0 ? Bank::Pipes : Bank::Sandbags;
+            Require(Stop && Stop->Blocked && Stop->On == Contact::Silt && BankAt(Stop->End) == Expected,
+                    "identify west cover from either side");
+        }
+    }
     const auto Relay = Sight({250, 760}, {250, 13}, Lookout);
     Require(Relay && Relay->Blocked && Relay->On == Contact::Steel && Relay->End.Y > 500, "first steel contact");
     const auto Passage = Sight({-385,531}, {0,531}, Point{0,531});

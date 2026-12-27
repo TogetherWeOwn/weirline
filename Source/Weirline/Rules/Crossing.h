@@ -29,6 +29,9 @@ struct Strike
     bool Blocked;
 };
 
+enum class Bank : std::uint8_t { Stores, Sandbags, Pipes, Unknown };
+Bank BankAt(Point Impact);
+
 struct Traveler
 {
     Player Who;

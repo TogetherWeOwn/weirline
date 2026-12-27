@@ -45,6 +45,21 @@ bool Passes(const Footprint& Piece, Point P, double Dx, double Dy, double& First
 }
 }
 
+Bank BankAt(Point Impact)
+{
+    // A rounded hit can sit just outside the original footprint.
+    constexpr Bank Kinds[] = {Bank::Stores, Bank::Sandbags, Bank::Pipes};
+    for (std::size_t I = 0; I < std::size(Kinds); ++I)
+    {
+        auto Piece = Site[13 + I];
+        Piece.Depth += 2.;
+        Piece.Width += 2.;
+        double First = 0.;
+        if (Passes(Piece, Impact, 0., 0., First, 0.)) return Kinds[I];
+    }
+    return Bank::Unknown;
+}
+
 std::optional<Strike> Sight(Point Origin, Point Aim, std::optional<Point> Target)
 {
     if (!InYard(Origin) || (Target && !InYard(*Target)) || Aim == Origin ||

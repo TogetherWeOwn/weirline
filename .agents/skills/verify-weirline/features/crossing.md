@@ -27,11 +27,11 @@ python -B Tools/dev.py crossing --approach advance
 python -B Tools/dev.py crossing --approach advance --impaired
 ```
 
-Look at pass.json, history.txt and the PNGs in each printed proof directory. Direct and advance should show warning, impact, blocked sandbags, hit, retreat, timber, wide shot, empty, reload and flow. West should show the turn, shelter and rejoin without a release. Listen to yard.wav at low volume. Footsteps, contacts, the empty cue and pump should be distinct. Confirm the actions on screen match what the player can do. Recheck the ordinary walk and pair after a change to shared controls or networking.
+Look at pass.json, history.txt and the PNGs in each printed proof directory. Direct and advance should show warning, impact, blocked supplies, hit, retreat, timber, wide shot, empty, reload and flow. West should show the turn, shelter and rejoin without a release. Listen to yard.wav at low volume. Footsteps, contacts, the empty cue and pump should be distinct. Confirm the actions on screen match what the player can do. Recheck the ordinary walk and pair after a change to shared controls or networking.
 
 ## Read the shot
 
-Compare the direct run at both window sizes. The lookout's incoming warning has a ring and a broken line. Only the shooter should see four white diagonal strokes on a confirmed lookout hit. Check the first hit in interrupt and the second in retreat. The objective panel should retain LOOKOUT GONE after the impact fades. Sandbags and timber should each show a broken amber bar across the shot. Wide shots should show neither mark. Pull the empty trigger to see the reload key. The prompt should clear when the reload starts. In an escort run the carrier should see the retreat without a personal hit mark.
+Compare the direct run at both window sizes. The lookout's incoming warning has a ring and a broken line. Only the shooter should see four white diagonal strokes on a confirmed lookout hit. Check the first hit in interrupt and the second in retreat. The objective panel should retain LOOKOUT GONE after the impact fades. The sandbags.png capture shows the supply stack. It should say BLOCKED BY SUPPLIES. Supplies and timber should each show a broken amber bar across the shot. Wide shots should show neither mark. Pull the empty trigger to see the reload key. The prompt should clear when the reload starts. In an escort run the carrier should see the retreat without a personal hit mark.
 
 ## Gotchas
 

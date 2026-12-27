@@ -1,5 +1,6 @@
 """A self-contained, offline editor report. Nothing is imported or sent by the page."""
 import json
+import math
 import re
 import zlib
 
@@ -14,6 +15,16 @@ QUESTIONS = [
 ]
 
 
+def bank_label(rects, north, east):
+    for index, name in ((18, 'supplies'), (19, 'sandbags'), (20, 'pipes')):
+        n, e, depth, width, _, yaw = rects[index]
+        c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        x, y = north - n, east - e
+        if abs(x*c + y*s) <= depth/2 + 1 and abs(y*c - x*s) <= width/2 + 1:
+            return name
+    return 'cover'
+
+
 def render(record, report):
     from fieldnotes import OBJECTS, ROOT, SITES, validate
     validate(record)
@@ -26,7 +37,9 @@ def render(record, report):
     rects += [list(map(float,row.split(','))) for row in re.findall(r'\{([\d., -]+)\},',code)]
     if f"{zlib.crc32(code.encode()):08x}" != record['layout'] or len(rects) != len(OBJECTS):
         raise ValueError('The replay needs its original layout')
-    content = json.dumps(dict(r=record, stats=report, rects=rects, labels=OBJECTS, questions=QUESTIONS),
+    banks = {i: bank_label(rects, row[7], row[8]) for i, row in enumerate(record['rows'])
+             if row[0] == 2 and row[2] == 5 and row[9:11] == [2, 1]}
+    content = json.dumps(dict(r=record, banks=banks, stats=report, rects=rects, labels=OBJECTS, questions=QUESTIONS),
                          ensure_ascii=True, separators=(',',':')).replace('<',r'\u003c')
     return PAGE.replace('@@DATA@@', content)
 
@@ -71,7 +84,7 @@ button:hover,button:focus{border-color:#ffbb66}#play{background:#ffbf68;color:#1
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const {r,stats,rects,labels,questions}=JSON.parse($("packet").textContent);
+const {r,banks,stats,rects,labels,questions}=JSON.parse($("packet").textContent);
 const steps=r.rows.filter(x=>x[0]===0), start=steps[0][1], end=steps.at(-1)[1];
 const t=ms=>(Math.max(0,ms-start)/1000).toFixed(2)+" s", m=x=>(x/100).toFixed(2);
 const points=steps.map((s,i)=>((i===0||s[1]-steps[i-1][1]>350)?"M":"L")+s[3]+" "+(-s[2]));
@@ -91,12 +104,12 @@ for(const b of stats.blocks){const msg=labels[b.wall]+'  ·  '+((b.end-b.start)/
 add(b.start,msg,'block');node('circle',{cx:b.east,cy:-b.north,r:55,fill:'none',stroke:'#ff9664','stroke-width':10},'pins')}
 for(const s of steps)if(s[17]){add(s[1],"F8 mark");node('circle',{cx:s[3],cy:-s[2],r:92,stroke:'#ffcf73','stroke-width':8,fill:'none'},'pins')}
 for (const [ms,q,a,v] of r.notes) add(ms,[questions[q][0],a?questions[q][a]:'',v].filter(Boolean).join('\n'),'note');
-for(const row of r.rows){
+for(const [i,row] of r.rows.entries()){
 const [kind,ms,k,s,h,n,e,N,E,surf,cover,remaining]=row;
 if(kind===1)add(ms,["Lift","Drop","Fit"][k]+"  ·  "+["Applied","Out of date","Out of reach","Occupied","Not carrying","Complete","Invalid"][n]);
 if(kind!==2)continue;
 if(k===5){
-let msg=(s?'Courier':'Lookout')+'  ·  '+(surf===3?(s?(remaining?'Hit':'Hit, lookout retreated'):'Courier hit'):cover?"Blocked by "+['','metal','sandbags','','water','timber'][surf]:"Miss")+'  ·  '+m(Math.hypot(n-N,e-E))+' m';
+let msg=(s?'Courier':'Lookout')+'  ·  '+(surf===3?(s?(remaining?'Hit':'Hit, lookout retreated'):'Courier hit'):cover?"Blocked by "+['','metal',banks[i],'','water','timber'][surf]:"Miss")+'  ·  '+m(Math.hypot(n-N,e-E))+' m';
 add(ms,msg);shots.push({ms,msg,d:'M'+e+' '+(-n)+' L'+E+' '+(-N)})}
 else if([3,4,6].includes(k)) add(ms,({3:"Reload",4:"Empty trigger",6:"Lookout takes aim"})[k]);
 }
