@@ -223,6 +223,9 @@ void AWeirlineController::ServerCore_Implementation(uint8 Intent, int64 Seen)
 void AWeirlineController::ClientCore_Implementation(uint8 ResponseCode)
 {
     using Answer = Weirline::Store::Response;
+#if !UE_BUILD_SHIPPING
+    if (bProbe) bHotRefused = Answer(ResponseCode) == Answer::Hot;
+#endif
     switch (Answer(ResponseCode))
     {
     case Answer::Applied:

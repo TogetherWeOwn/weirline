@@ -169,7 +169,7 @@ void AWeirlineController::ExerciseReturn()
         SeeThenPress(TEXT("burst"),EKeys::B,Phase::Retry);
         break;
     case Phase::Retry:
-        if (Age < .37 || Response() != TEXT("WAIT FOR THE STEAM")) return;
+        if (Age < .37 || !bHotRefused || !Response().IsEmpty() || Box.Place != ECorePlace::Ground) return;
         Step(Phase::Recover);
         break;
     case Phase::Recover:

@@ -219,6 +219,7 @@ private:
     EHomeDrive HomeDrive = EHomeDrive::Collect;
     FDelegateHandle ReturnFrame;
     bool bCapturedReturn = false;
+    bool bHotRefused = false;
     int32 HaulTest = 0;
     int64 SeenDepot = 0;
     int32 SeenVent = -1;
