@@ -25,6 +25,7 @@ public:
     void Footfall(const FVector& At, bool bLoaded, bool bLeft) const;
     void See(const FCrossingEvent& Event);
     UTexture2D* Flashes() const;
+    bool BarrelTip(const AWeirlineState& State, int32 SourceId, FVector& World) const;
     UTexture2D* Gear() const { return Supplies; }
     struct FMark
     {

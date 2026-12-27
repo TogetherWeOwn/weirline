@@ -14,6 +14,8 @@
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
 #include "Rules/WeirlineSite.h"
+#include "Rules/BarrelSockets.h"
+#include "WeirlinePlayer.h"
 
 namespace
 {
@@ -102,6 +104,22 @@ TArray<FVector> Card(double Width, double Height, double Anchor, double Bias)
     const FVector Up(Tilt * Height, 0, Lift * Height);
     const FVector Top = Up * Anchor + TowardEye * Bias;
     return {Top - Right, Top + Right, Top + Right - Up, Top - Right - Up};
+}
+
+bool OnCard(UProceduralMeshComponent* Model, int32 Layer, Weirline::Art::Socket Tip,
+            bool bMirror, FVector& World)
+{
+    if (!IsValid(Model) || !Model->IsVisible()) return false;
+    const auto* Face = Model->GetProcMeshSection(Layer);
+    if (!Face || Face->ProcVertexBuffer.Num() != 4) return false;
+    const auto& V = Face->ProcVertexBuffer;
+    const auto& Corner = V[0].Position;
+    const double U = double(Tip.X) / Weirline::Art::Span;
+    const double T = double(Tip.Y) / Weirline::Art::Span;
+    const auto P = Corner + (V[1].Position - Corner) * (bMirror ? 1.-U : U)
+                           + (V[3].Position - Corner) * T;
+    World = Model->GetComponentTransform().TransformPosition(P);
+    return true;
 }
 
 TArray<FVector2D> Region(Weirline::Pose Pose)
@@ -227,6 +245,30 @@ void AWeirlineYard::Animate(UProceduralMeshComponent* Model, Weirline::Pose Legs
 {
     Model->UpdateMeshSection(1, Card(201, 201, 299./320., 19.), {}, Region(Legs), {}, {});
     Model->UpdateMeshSection(2, Card(201, 201, 299./320., 20.), {}, Region(Body), {}, {});
+}
+
+bool AWeirlineRunner::BarrelTip(FVector& World) const
+{
+    const auto [Row, Frame, Mirror] = LastBody;
+    if (Row < 0 || Row >= 5 || Frame < 0 || Frame >= 18) return false;
+    return OnCard(Outfit, 2, Weirline::Art::CourierTips[Row][Frame], Mirror, World);
+}
+
+bool AWeirlineYard::BarrelTip(const AWeirlineState& State, int32 SourceId, FVector& World) const
+{
+    if (SourceId == INDEX_NONE)
+    {
+        if (LastPose < 0 || LastPose >= 60) return false;
+        const auto Tip = Weirline::Art::LookoutTips[LastPose / 12][(LastPose / 2) % 6];
+        return OnCard(Sentinel, 1, Tip, (LastPose & 1) != 0, World);
+    }
+    for (const auto& Entry : State.PlayerArray)
+    {
+        if (!Entry || Entry->GetPlayerId() != SourceId) continue;
+        const auto* Shooter = Cast<AWeirlineRunner>(Entry->GetPawn());
+        return Shooter && Shooter->BarrelTip(World);
+    }
+    return false;
 }
 
 UTexture2D* AWeirlineYard::Flashes() const

@@ -25,6 +25,7 @@ public:
     uint8 Reserve() const { return Wind; }
     bool Winded() const { return bWinded; }
     bool SprintHeld() const { return bSprinting; }
+    bool BarrelTip(FVector& World) const;
     void Zoom(float Amount);
     void SetLookOffset(FVector Offset);
     virtual void MoveBlockedBy(const FHitResult& Impact) override;
@@ -154,6 +155,10 @@ private:
     };
     void ExerciseCrossing();
     void ExerciseBarrier(double Age);
+    void ExerciseBarrels();
+    bool bSocketTest = false;
+    int32 SocketStep = 0;
+    double LastProbeShot = -1.;
     bool bBarrier = false;
     bool bObserve = false;
     int32 BarrierStep = 0;

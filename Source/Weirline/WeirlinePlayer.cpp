@@ -27,6 +27,7 @@ void AWeirlineController::BeginPlay()
         FString RoleName;
         bProbe = FParse::Value(FCommandLine::Get(), TEXT("WLProbe="), RoleName);
         bBarrier = RoleName == TEXT("barrier") && GetNetMode() == NM_Standalone;
+        bSocketTest = RoleName == TEXT("barrels") && GetNetMode() == NM_Standalone;
         bObserve = GetNetMode() == NM_Standalone &&
             (bProbe || FParse::Param(FCommandLine::Get(), TEXT("WLObserve")));
         bClaimAfterRival = RoleName == TEXT("second");
@@ -36,7 +37,7 @@ void AWeirlineController::BeginPlay()
         bTogether = RoleName == TEXT("advance");
         bEscort = RoleName == TEXT("escort");
         bPorter = RoleName == TEXT("porter");
-        bTrialCheck = RoleName == TEXT("direct") || bWest || bTogether || bRush || bEscort;
+        bTrialCheck = RoleName == TEXT("direct") || bWest || bTogether || bRush || bEscort || bSocketTest;
         bWatchChanges = bTrialCheck || bPorter || RoleName == TEXT("witness");
         if (RoleName.StartsWith(TEXT("relief-"))) StationRole = RoleName;
         bWalkingTest = (RoleName == TEXT("walk") && GetNetMode() == NM_Standalone) ||

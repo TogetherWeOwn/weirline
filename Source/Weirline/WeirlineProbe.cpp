@@ -30,6 +30,11 @@ void AWeirlineController::ExerciseProbe()
         UE_LOG(LogTemp, Display, TEXT("WL view self=%d rev=%lld phase=%d player=%d x=%d y=%d"),
                LocalId, V.Revision, int32(V.Phase), V.PlayerId, V.Site.X, V.Site.Y);
     }
+    if (bSocketTest)
+    {
+        ExerciseBarrels();
+        return;
+    }
     if (bBarrier)
     {
         ExerciseBarrier(Now - SinceChange);
@@ -195,6 +200,72 @@ void AWeirlineController::ExerciseKey(const FKey& Button, bool bDown)
            *Button.GetFName().ToString(), bDown ? TEXT("down") : TEXT("up"));
     InputKey(FInputKeyEventArgs::CreateSimulated(Button, bDown ? IE_Pressed : IE_Released,
                                                  bDown ? 1.f : 0.f));
+}
+
+void AWeirlineController::ExerciseBarrels()
+{
+    auto* Runner = Cast<AWeirlineRunner>(GetPawn());
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    if (!Runner || !State || !State->GetYard() || !State->GetYard()->HasArt()) return;
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (TappedKey.IsValid())
+    {
+        ExerciseKey(TappedKey, false);
+        TappedKey = FKey();
+    }
+    if (LastProbeShot >= 0. && Now - LastProbeShot < .3) return;
+    if (SocketStep >= 16 || ProofFolder.IsEmpty() || Now > 35)
+    {
+        UE_LOG(LogTemp, Display, TEXT("WL barrel end shots=%d"),SocketStep);
+        UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
+        return;
+    }
+    if (!Ammo)
+    {
+        if (Changing <= 0)
+        {
+            TappedKey = EKeys::R;
+            ExerciseKey(TappedKey, true);
+        }
+        return;
+    }
+    const double Heading = 45. * (SocketStep % 8);
+    const auto Position = Runner->GetActorLocation();
+    const FVector Aim = FVector(Position.X, Position.Y, Weirline::Crossing::FocusHeight) +
+        FRotator(0,Heading,0).Vector() * 260.;
+    if (!ProjectWorldLocationToScreen(Aim, ProbeCursor)) return;
+    LookAtPoint(*Runner,float(ProbeCursor.X),float(ProbeCursor.Y));
+    if (AimSince < 0.)
+    {
+        if (SocketStep == 8) Runner->Zoom(-1200);
+        AimSince = Now;
+        return;
+    }
+    const double Wait = (SocketStep == 0 || SocketStep == 8) ? .85 : .39;
+    if (Now - AimSince < Wait || FScreenshotRequest::IsScreenshotRequested()) return;
+    FVector Tip;
+    FVector2D SocketPixel;
+    if (!Runner->BarrelTip(Tip) || !ProjectWorldLocationToScreen(Tip,SocketPixel)) return;
+    if (FMath::Abs(FMath::FindDeltaAngleDegrees(Runner->GetActorRotation().Yaw, Heading)) > 1.) return;
+    const auto Sample = [this](const TCHAR* Name)
+    {
+        const auto File = ProofFolder / FString::Printf(TEXT("%s-%02d.png"), Name, SocketStep);
+        FScreenshotRequest::RequestScreenshot(File,false,false);
+    };
+    if (RequestedFrame != SocketStep)
+    {
+        RequestedFrame = SocketStep;
+        Sample(TEXT("before"));
+        return;
+    }
+    UE_LOG(LogTemp,Display,TEXT("WL barrel id=%d angle=%d px=%.2f py=%.2f"),
+        SocketStep, int32(Heading), SocketPixel.X, SocketPixel.Y);
+    TappedKey = EKeys::LeftMouseButton;
+    ExerciseKey(TappedKey,true);
+    Sample(TEXT("flash"));
+    LastProbeShot = Now;
+    AimSince = -1.;
+    ++SocketStep;
 }
 
 void AWeirlineController::ExerciseBarrier(double Age)

@@ -83,8 +83,6 @@ FString AWeirlineHUD::DrawCrossing(const AWeirlineState& State, const AWeirlineC
         const auto Start = ProjectAt(E.From,FocusHeight);
         const auto End = ProjectAt(E.To, Hit == Contact::Coat ? FocusHeight :
             E.bBlocked ? 105 : 6);
-        const auto Travel = End - Start;
-        const auto Muzzle = Start + Travel.GetSafeNormal() * FMath::Min(38.*S,Travel.Size()*.36);
         const auto Burst = [&](FVector2D P,Contact Row,double Elapsed,float Duration,float Size,float Angle)
         {
             if (Elapsed < 0 || Elapsed >= Duration) return;
@@ -94,12 +92,21 @@ FString AWeirlineHUD::DrawCrossing(const AWeirlineState& State, const AWeirlineC
                 (Frame*96+.5f)/576.f,(int32(Row)*96+.5f)/576.f,95.f/576.f,95.f/576.f,
                 FLinearColor::White,BLEND_Translucent,1,false,Angle,FVector2D(.5,.5));
         };
-        const float Angle = float(FMath::RadiansToDegrees(FMath::Atan2(Travel.Y,Travel.X)));
-        Burst(Muzzle,Contact::Flash,Age,.113f,72,Angle);
-        if (Age<.094)
+        FVector Tip;
+        FVector2D Muzzle;
+        if (Age < .113 && Yard.BarrelTip(State,E.SourceId,Tip) &&
+            PC.ProjectWorldLocationToScreen(Tip,Muzzle))
         {
-            const auto Trace = E.SourceId == INDEX_NONE ? Burnt : Amber;
-            Stroke(Muzzle,End,FLinearColor(Trace.R,Trace.G,Trace.B,float(.72*(1-Age/.094))),1.65f);
+            const auto Line = End - Muzzle;
+            const bool bAhead = FVector2D::DotProduct(Line, End - Start) > 0;
+            const auto Axis = bAhead ? Line : End - Start;
+            const float Angle = float(FMath::RadiansToDegrees(FMath::Atan2(Axis.Y,Axis.X)));
+            Burst(Muzzle,Contact::Flash,Age,.113f,72,Angle);
+            if (Age < .094 && bAhead)
+            {
+                const auto Trace = E.SourceId == INDEX_NONE ? Burnt : Amber;
+                Stroke(Muzzle,End,FLinearColor(Trace.R,Trace.G,Trace.B,float(.72*(1-Age/.094))),1.65f);
+            }
         }
         const float Distance = float(FVector2D(E.To.X-E.From.X,E.To.Y-E.From.Y).Size());
         const float Arrival = FMath::Clamp(.033f + Distance*.000032f,.036f,.09f);
