@@ -40,6 +40,7 @@ void AWeirlineState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AWeirlineState, Round);
+    DOREPLIFETIME(AWeirlineState, DepotView);
     DOREPLIFETIME(AWeirlineState, Motor);
     DOREPLIFETIME(AWeirlineState, Watcher);
     DOREPLIFETIME(AWeirlineState, Station);
@@ -151,6 +152,7 @@ void AWeirlineGameMode::InitGameState()
     Super::InitGameState();
     Publish(TEXT("start"));
     if (bCrossing) PublishWatch();
+    if (bCrossing) StartJourney();
 }
 
 void AWeirlineGameMode::Publish(const TCHAR* Reason)
@@ -189,6 +191,24 @@ Weirline::Result AWeirlineGameMode::Interact(APlayerController& Sender, Weirline
         Publish(TEXT("order"));
     }
     return Outcome;
+}
+
+Weirline::Store::Response AWeirlineGameMode::HandleCore(AWeirlineController& Sender, uint8 Intent, int64 Seen)
+{
+    const auto* Identity = Sender.GetPlayerState<APlayerState>();
+    const APawn* Body = Sender.GetPawn();
+    using Weirline::Store::Response;
+    if (!Book || !IsValid(Identity) || !IsValid(Body) || Body->GetController() != &Sender)
+        return Response::Unavailable;
+    const auto Who = Weirline::Player{Identity->GetPlayerId()};
+    if (Weirline::Carries(Match.Read(), Who)) return Response::Occupied;
+    return DepotOrder(Who, PositionOf(Body), Intent, Seen);
+}
+
+void AWeirlineGameMode::LeaveDepot(AController& Sender)
+{
+    const auto* Identity = Sender.GetPlayerState<APlayerState>();
+    if (Book && IsValid(Identity)) Recall({Identity->GetPlayerId()}, PositionOf(Sender.GetPawn()));
 }
 
 Weirline::Recovery::Reply AWeirlineGameMode::Assist(AWeirlineController& Sender,
@@ -237,6 +257,7 @@ void AWeirlineGameMode::Visit(AWeirlineController& Sender, uint8 Seen, uint8 Int
     Round.Source = uint8(R.Source);
     Round.Decision = uint8(R.Decision);
     Round.Last = R.Last.Id;
+    if (Book && Home.Issue(R)) PublishDepot();
     View->ForceNetUpdate();
 }
 
@@ -269,6 +290,7 @@ void AWeirlineGameMode::Logout(AController* Exiting)
     if (Exiting)
     {
         Detach(*Exiting);
+        LeaveDepot(*Exiting);
     }
     Super::Logout(Exiting);
 }
@@ -408,6 +430,7 @@ void AWeirlineGameMode::Tick(float DeltaSeconds)
         PC->Rifle.Advance(Now);
         PC->Snapshot();
         Team.Add(Traveler{{PC->PlayerState->GetPlayerId()}, PositionOf(PC->GetPawn())});
+        if (Book) AdvanceDepot(Team.Last().Who, Team.Last().Where, Now);
     }
     const bool bWatching = Lookout.Foreshadow().has_value();
     const auto Shot = Lookout.Advance(Now, {Team.GetData(), std::size_t(Team.Num())});

@@ -57,10 +57,14 @@ void AWeirlineYard::LoadRound()
         if (!PictureAsset || PictureAsset->GetSizeX() > 2048 || PictureAsset->GetSizeY() > 2048) return;
         Loaded.Add(FName(Key),PictureAsset);
     }
+    const FString FilterPath = Root / TEXT("filter.png");
+    if (IFileManager::Get().FileSize(*FilterPath) > 0 && IFileManager::Get().FileSize(*FilterPath) <= 500000)
+        if (auto* ItemIcon = FImageUtils::ImportFileAsTexture2D(FilterPath))
+            Loaded.Add(FName(TEXT("filter")),ItemIcon);
     RoomArt = MoveTemp(Loaded);
     Ambience->PrimeRoom(MoveTemp(Clips));
     UE_LOG(LogTemp, Display, TEXT("WL round images=%d pages=%d sounds=%d"),
-        RoomArt.Num(), Pages.Num(), int32(EWardCue::Count));
+        RoomArt.Num() - int32(RoomArt.Contains(FName(TEXT("filter")))), Pages.Num(), int32(EWardCue::Count));
 }
 
 void AWeirlineYard::Sound(EWardCue Cue) const

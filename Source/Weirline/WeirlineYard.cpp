@@ -80,6 +80,22 @@ void AWeirlineYard::Tick(float DeltaSeconds)
     }
     const auto& V = State->Read();
     Ambience->Follow(V);
+    const auto& Locker = State->Locker();
+    if (Locker.Enabled() && HasRound())
+    {
+        if (LastVent != Locker.Vent)
+        {
+            using Pulse = Weirline::Store::Effect;
+            const auto Signal = Pulse(Locker.Vent);
+            if (Signal == Pulse::Warning) Sound(EWardCue::Turn);
+            else if (Signal == Pulse::Released) Sound(EWardCue::Fill);
+            else if (Signal == Pulse::Protected) Sound(EWardCue::Cap);
+        }
+        else if (LastTransfer && LastTransfer != Locker.Sequence)
+            Sound(EWardCue::Latch);
+        LastVent = Locker.Vent;
+        LastTransfer = Locker.Sequence;
+    }
     if (State->Relief().Enabled() && Passenger) UpdateStation(*State);
     if (State->Watch().Enabled())
     {

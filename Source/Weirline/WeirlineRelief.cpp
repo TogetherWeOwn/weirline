@@ -180,6 +180,19 @@ void AWeirlineController::OpenPack()
     using Weirline::Recovery::Intent;
     const auto* State = GetWorld()->GetGameState<AWeirlineState>();
     if (!State || !PlayerState) return;
+    if (State->Locker().Enabled())
+    {
+        if (Room.bInside || !GetPawn()) return;
+        using Request = Weirline::Store::Intent;
+        const auto& Box = State->Locker();
+        const int32 Id = PlayerState->GetPlayerId();
+        const FVector P = GetPawn()->GetActorLocation();
+        const bool bAtItem = Box.Place == ECorePlace::Ground &&
+            Weirline::InReach({FMath::RoundToInt32(P.X),FMath::RoundToInt32(P.Y)}, {Box.Site.X,Box.Site.Y});
+        RequestCore(uint8(Box.Holding(Id) ? Request::Deposit : bAtItem ? Request::Lift :
+                          Box.Masks.Contains(Id) ? Request::Remove : Request::Equip));
+        return;
+    }
     RequestAid(uint8(State->Relief().HasBag(PlayerState->GetPlayerId()) ? Intent::Deposit : Intent::TakePack));
 }
 

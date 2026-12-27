@@ -1,6 +1,7 @@
 #include "WeirlineRound.h"
 
 #include "Engine/World.h"
+#include "GameFramework/PlayerState.h"
 #include "WeirlinePlayer.h"
 #include "WeirlineYard.h"
 
@@ -85,6 +86,7 @@ bool AWeirlineController::CanVisit() const
     const auto* State = GetWorld()->GetGameState<AWeirlineState>();
     if (!State || State->Read().Phase != EMotorPhase::Fitted || !State->Watch().Enabled() ||
         State->Relief().Enabled() || !GetPawn() || !State->GetYard() || !State->GetYard()->HasRound()) return false;
+    if (PlayerState && State->Locker().Holding(PlayerState->GetPlayerId())) return false;
     const FVector Here = GetPawn()->GetActorLocation();
     return Weirline::InReach({FMath::RoundToInt32(Here.X),FMath::RoundToInt32(Here.Y)}, Weirline::Pump);
 }

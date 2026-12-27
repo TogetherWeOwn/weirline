@@ -46,6 +46,8 @@ public:
 private:
     bool OpenWorkshop();
     void LoadRound();
+    uint8 LastVent = 0;
+    int64 LastTransfer = 0;
 
     UPROPERTY()
     TMap<FName, TObjectPtr<UTexture2D>> RoomArt;
@@ -110,6 +112,7 @@ public:
     virtual void DrawHUD() override;
 
 private:
+    void DrawReturn(const AWeirlineState& State, const AWeirlineController& PC, const AWeirlineYard& Yard, float Scale);
     void DrawRound(const FWardView& Round, const AWeirlineController& PC, const AWeirlineYard& Yard);
     void Stencil(const AWeirlineYard& Yard, const FString& Text, float X, float Y, float Advance,
                  FLinearColor Color, bool bCenter = false);

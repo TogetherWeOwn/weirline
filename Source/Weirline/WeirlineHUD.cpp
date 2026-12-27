@@ -118,6 +118,8 @@ void AWeirlineHUD::DrawHUD()
     }
     const bool bLoaded = V.HeldBy(Id);
     const bool bDone = V.Phase == EMotorPhase::Fitted;
+    const auto& Box = State->Locker();
+    const bool bReturn = Box.Place != ECorePlace::None;
     const FVector Here = Controller->GetPawn()->GetActorLocation();
     const auto Aid = StationPrompt(R, Id, Here, bLoaded, State->GetServerWorldTimeSeconds());
     const bool bMotor = V.Revision >= 0 && (bLoaded || V.Phase == EMotorPhase::Ground);
@@ -167,7 +169,8 @@ void AWeirlineHUD::DrawHUD()
         const float X = float(Spot.X);
         const float Y = float(Spot.Y) + 52*S;
         if (X < 50*S || X > W-50*S || Y < 116*S || Y > H-148*S) continue;
-        const bool bOnDuty = V.HeldBy(Ally->GetPlayerId()) || R.Carrying(Ally->GetPlayerId());
+        const bool bOnDuty = V.HeldBy(Ally->GetPlayerId()) || R.Carrying(Ally->GetPlayerId()) ||
+            Box.Holding(Ally->GetPlayerId());
         const auto Tone = bOnDuty ? Ochre : Sea;
         DrawRect(Ink,X-42*S,Y,84*S,19*S);
         DrawRect(Tone,X-6*S,Y-3*S,12*S,3*S);
@@ -185,7 +188,10 @@ void AWeirlineHUD::DrawHUD()
     }
     else if (bDone)
     {
-        Objective = TEXT("WATER RESTORED");
+        Objective = !bReturn ? TEXT("WATER RESTORED") :
+            Box.Place == ECorePlace::Banked ? (Box.Raw ? TEXT("REFIT THE CORE") : TEXT("FILTER READY")) :
+            Box.Place == ECorePlace::Ground ? TEXT("RECOVER CORE") :
+            Box.Holding(Id) ? TEXT("BACK TO DEPOT") : TEXT("ESCORT CARRIER");
     }
     else if (bLoaded)
     {
@@ -205,7 +211,7 @@ void AWeirlineHUD::DrawHUD()
     }
     Plate(0, 0, 472, 124, Margin, Margin, .6f);
     const bool bClear = bActive && State->Watch().Resolve == 0;
-    const TCHAR* Heading = Aid.Record ? Aid.Record : bClear ? TEXT("LOOKOUT GONE") : TEXT("CLINIC   /   03");
+    const TCHAR* Heading = bReturn ? TEXT("RETURN   /   04") : Aid.Record ? Aid.Record : bClear ? TEXT("LOOKOUT GONE") : TEXT("CLINIC   /   03");
     Letter(Heading, Margin + 20*S, Margin + 12*S, 1.56f, bClear ? Sea : Accent);
     Letter(Objective, Margin + 20*S, Margin + 42*S, 2.63f, Paper);
     Plate(bDone ? 640 : 530, 8, 100, 100, W-Margin-62*S, Margin, .62f);
@@ -259,18 +265,29 @@ void AWeirlineHUD::DrawHUD()
 
     const float Feet = H - Margin;
     Plate(0, 320, 106, 108, Margin, Feet - 68*S, .63f);
-    if (Aid.Task && Yard->Gear())
+    if (bReturn && Yard->Picture(TEXT("filter")))
+        DrawTexture(Yard->Picture(TEXT("filter")), Margin + 4*S, Feet - 64*S, 58*S, 58*S, 0, 0, 1, 1,
+                    Box.Place == ECorePlace::Ground ? FLinearColor(.52f,.52f,.44f) : FLinearColor::White);
+    else if (Aid.Task && Yard->Gear())
         DrawTexture(Yard->Gear(), Margin + 4*S, Feet - 64*S, 58*S, 58*S, .25f*Aid.Icon, 0, .25f, 1);
     else
         DrawTexture(Yard->Image(Sheet::Motor), Margin + 4*S, Feet - 64*S, 58*S, 58*S, 0, 0, 1, 1,
                     bLoaded ? FLinearColor::White : FLinearColor(.34f,.34f,.34f,.61f));
-    const FString Tag = R.HasBag(Id) ? TEXT("PACK") : Id >= 0 && R.Tow == Id ? TEXT("TOW LINE") :
+    const FString Tag = bReturn ?
+        (Box.Holding(Id) ? TEXT("USED CORE") : Box.Place == ECorePlace::Banked ? TEXT("STORED") :
+         Box.Place == ECorePlace::Ground ? TEXT("ON GROUND") : TEXT("WITH CREW")) : R.HasBag(Id) ? TEXT("PACK") : Id >= 0 && R.Tow == Id ? TEXT("TOW LINE") :
                         R.Out(Id) ? TEXT("OFF DUTY") :
                         bLoaded ? (V.Rate() == Weirline::Pace::Legacy ? TEXT("HEAVY LOAD") : TEXT("CARRYING")) :
                         bDone ? TEXT("INSTALLED") : TEXT("HANDS FREE");
     Plate(0, 160, 256, 54, Margin + 70*S, Feet - 58*S, .52f);
     Letter(Tag, Margin + 82*S, Feet - 50*S, 1.47f, Paper);
-    if (bLoaded || bDone)
+    if (bReturn)
+    {
+        const auto Status = Box.Masks.Contains(Id) ? TEXT("FILTER ON") :
+            Box.Place == ECorePlace::Banked ? TEXT("IN LOCKER") : TEXT("NO FILTER");
+        Letter(Status, Margin + 82*S, Feet - 19*S, 1.35f, Accent);
+    }
+    else if (bLoaded || bDone)
     {
         Plate(528, bDone ? 268 : 233, 146, 28, Margin + 76*S, Feet - 23*S, .62f);
     }
@@ -298,6 +315,14 @@ void AWeirlineHUD::DrawHUD()
     {
         DrawRect(Ink, W*.5f - 194*S, Feet - 90*S, 388*S, 35*S);
         Letter(Reply, W*.5f, Feet - 79*S, 1.51f, Ochre, true);
+    }
+    if (Box.Enabled() || Box.bFault)
+        DrawReturn(*State, *Controller, *Yard, S);
+    if (bReturn)
+    {
+        if (Controller->Study() && Controller->Study()->Playing())
+            Letter(TEXT("F8  NOTE"),W-Margin-108*S,Feet-84*S,1.58f,Accent);
+        return;
     }
     if (Aid.Action)
     {

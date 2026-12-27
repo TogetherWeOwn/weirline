@@ -6,6 +6,7 @@
 #include "Rules/Crossing.h"
 #include "Rules/Recovery.h"
 #include "Rules/Round.h"
+#include "Rules/Depot.h"
 #include "WeirlineMatch.generated.h"
 
 class APlayerStart;
@@ -180,6 +181,50 @@ struct TStructOpsTypeTraits<FWardView> : TStructOpsTypeTraitsBase2<FWardView>
     enum { WithNetSerializer = true };
 };
 
+class FDepotJournal;
+
+UENUM()
+enum class ECorePlace : uint8 { None, Ground, Held, Banked };
+
+USTRUCT()
+struct FDepotView
+{
+    GENERATED_BODY()
+
+    UPROPERTY()
+    int64 Revision = 0;
+    UPROPERTY()
+    int64 Sequence = 0;
+    UPROPERTY()
+    ECorePlace Place = ECorePlace::None;
+    UPROPERTY()
+    int32 Carrier = INDEX_NONE;
+    UPROPERTY()
+    FIntPoint Site = FIntPoint::ZeroValue;
+    UPROPERTY()
+    int32 Raw = 0;
+    UPROPERTY()
+    int32 Clean = 0;
+    UPROPERTY()
+    TArray<int32> Masks;
+    UPROPERTY()
+    double Strike = 0;
+    UPROPERTY()
+    uint8 Vent = 0;
+    UPROPERTY()
+    bool bFault = false;
+
+    bool Enabled() const { return Revision > 0; }
+    bool Holding(int32 Id) const { return Place == ECorePlace::Held && Carrier == Id; }
+    bool NetSerialize(FArchive& Ar, UPackageMap*, bool& bSuccess);
+};
+
+template<>
+struct TStructOpsTypeTraits<FDepotView> : TStructOpsTypeTraitsBase2<FDepotView>
+{
+    enum { WithNetSerializer = true };
+};
+
 class AWeirlineController;
 
 UCLASS()
@@ -188,6 +233,7 @@ class AWeirlineState : public AGameStateBase
     GENERATED_BODY()
 
 public:
+    const FDepotView& Locker() const { return DepotView; }
     const FWardView& Ward() const { return Round; }
     const FMotorView& Read() const { return Motor; }
     const FWatchView& Watch() const { return Watcher; }
@@ -202,6 +248,9 @@ private:
 
     UPROPERTY()
     TObjectPtr<AWeirlineYard> Yard;
+
+    UPROPERTY(Replicated)
+    FDepotView DepotView;
 
     UPROPERTY(Replicated)
     FWardView Round;
@@ -234,6 +283,7 @@ public:
     virtual void Logout(AController* Exiting) override;
     Weirline::Result Interact(APlayerController& Sender, Weirline::Request Order);
     Weirline::Recovery::Reply Assist(AWeirlineController& Sender, Weirline::Recovery::Order Request);
+    Weirline::Store::Response HandleCore(AWeirlineController& Sender, uint8 Intent, int64 Seen);
     void Visit(AWeirlineController& Sender, uint8 Seen, uint8 Intent);
     void Detach(AController& Sender);
 
@@ -253,6 +303,15 @@ private:
     int32 Serial = 0;
     bool bCrossing = false;
     Weirline::Crossing::Sentry Lookout;
+    void Recall(Weirline::Player Who, Weirline::Point Here);
+    Weirline::Store::Response DepotOrder(Weirline::Player Who, Weirline::Point Here, uint8 Intent, int64 Seen);
+    void StartJourney();
+    void PublishDepot();
+    void AdvanceDepot(Weirline::Player Who, Weirline::Point Here, double Now);
+    void LeaveDepot(AController& Sender);
+    TSharedPtr<FDepotJournal> Book;
+    Weirline::Store::Journey Home;
+
     Weirline::Ward::Round Shift;
     Weirline::Recovery::Exercise Match;
     Weirline::Pace CarryMode = Weirline::Pace::Legacy;

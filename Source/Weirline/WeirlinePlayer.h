@@ -132,6 +132,13 @@ private:
     void Drop();
     void Haul();
     void Treat();
+    void Refit();
+    void RequestCore(uint8 Intent);
+    UFUNCTION(Server, Reliable)
+    void ServerCore(uint8 Intent, int64 Seen);
+    UFUNCTION(Client, Reliable)
+    void ClientCore(uint8 ResponseCode);
+
     void OpenPack();
     void ReturnToDepot();
     void ReturnToClinic();

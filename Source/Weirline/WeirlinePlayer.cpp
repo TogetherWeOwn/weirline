@@ -89,6 +89,7 @@ void AWeirlineController::SetupInputComponent()
     InputComponent->BindKey(EKeys::Q, IE_Pressed, this, &AWeirlineController::Drop);
     InputComponent->BindKey(EKeys::H, IE_Pressed, this, &AWeirlineController::Treat);
     InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AWeirlineController::Haul);
+    InputComponent->BindKey(EKeys::C, IE_Pressed, this, &AWeirlineController::Refit);
     InputComponent->BindKey(EKeys::B, IE_Pressed, this, &AWeirlineController::OpenPack);
     InputComponent->BindKey(EKeys::One, IE_Pressed, this, &AWeirlineController::ReturnToDepot);
     InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AWeirlineController::ReturnToClinic);
@@ -254,6 +255,8 @@ void AWeirlineController::Drop()
     }
     if (const auto* State = GetWorld()->GetGameState<AWeirlineState>())
     {
+        if (PlayerState && State->Locker().Holding(PlayerState->GetPlayerId()))
+            return RequestCore(uint8(Weirline::Store::Intent::Lower));
         if (PlayerState && State->Relief().Carrying(PlayerState->GetPlayerId()))
             RequestAid(uint8(Weirline::Recovery::Intent::SetDown));
         else ServerOrder(uint8(Weirline::Action::Drop), State->Read().Revision);

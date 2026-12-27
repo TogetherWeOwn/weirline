@@ -20,7 +20,7 @@ OBJECTS = ('Ground', 'West edge', 'South edge', 'East edge', 'North edge',
            'Pressure line', 'Twin tanks', 'Pallet stack', 'Loose sacks', 'Barrels',
            'Spare tires', 'West crates', 'North freight', 'Southwest pole', 'West pole',
            'Northwest pole', 'East pole', 'Northeast pole')
-ROUTES = {'crossing': (0, 1), 'yard': (0, 0), 'a': (2, 1), 'b': (3, 1)}
+ROUTES = {'crossing': (0, 1), 'home': (0, 1), 'yard': (0, 0), 'a': (2, 1), 'b': (3, 1)}
 
 
 class Step(NamedTuple):
@@ -287,6 +287,8 @@ def local(route, folder):
     log = scratch / f'{run}.log'
     cmd = dev.start_editor(ue, 'solo', 17777, False, log=log, sluice=bool(watch),
                            pace={2: 'full', 3: 'short'}.get(pace))
+    if route == "home":
+        cmd.append("-WLHome")
     print('Local developer test. Press F8 to mark a moment. Exit to save your map.', flush=True)
     result = subprocess.run([*cmd, '-WLObserve', '-NoAnalytics'], cwd=ROOT, env=dev.build_env(2))
     with log.open(encoding='utf-8-sig', errors='replace') as source:

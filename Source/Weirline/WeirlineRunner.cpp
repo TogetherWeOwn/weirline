@@ -101,7 +101,7 @@ void AWeirlineRunner::Tick(float DeltaSeconds)
     }
     const auto& View = State->Read();
     const int32 Id = GetPlayerState()->GetPlayerId();
-    const bool bLoaded = View.HeldBy(Id);
+    const bool bLoaded = View.HeldBy(Id) || State->Locker().Holding(Id);
     const bool bAssisting = State->Relief().Carrying(Id);
     if (HasAuthority() && Weirline::Timed(View.Rate()))
     {
