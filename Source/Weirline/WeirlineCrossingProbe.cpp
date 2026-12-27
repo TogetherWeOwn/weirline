@@ -14,7 +14,7 @@
 void AWeirlineController::ExercisePorter()
 {
     const auto* State = GetWorld()->GetGameState<AWeirlineState>();
-    auto* Runner = GetPawn();
+    const APawn* Runner = GetPawn();
     if (!State || !Runner || !State->Watch().Enabled() || bFinished) return;
     const auto& V = State->Read();
     const double Now = GetWorld()->GetTimeSeconds();
