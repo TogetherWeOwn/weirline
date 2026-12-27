@@ -47,7 +47,7 @@ def msvc_environment() -> dict[str, str]:
 
 
 def rules(sanitize: bool, trace: Path | None = None, tests: bool = True,
-          field_kit: Path | None = None) -> int:
+          field_kit: Path | None = None, lock_kit: Path | None = None) -> int:
     sources = [ROOT / "Tests/RunTests.cpp", ROOT / "Tests/Playback.cpp", RULES / "Run.cpp"]
     with tempfile.TemporaryDirectory(prefix="weirline-") as work:
         env = os.environ.copy()
@@ -73,6 +73,15 @@ def rules(sanitize: bool, trace: Path | None = None, tests: bool = True,
 
         compile_program(exe, sources)
         if tests:
+            crossing = Path(work) / "crossing.exe"
+            compile_program(crossing, [ROOT / "Tests/CrossingChecks.cpp", RULES / "Crossing.cpp",
+                                       RULES / "Run.cpp"])
+            subprocess.run([crossing], cwd=work, env=env, check=True)
+            bank = Path(work) / "lock.exe"
+            compile_program(bank, [ROOT / "Tests/LockKitChecks.cpp", RULES / "LockKit.cpp"])
+            subprocess.run([bank], cwd=work, env=env, check=True)
+            if lock_kit:
+                subprocess.run([bank, lock_kit.resolve()], cwd=work, env=env, check=True)
             reader = Path(work) / "field-kit.exe"
             compile_program(reader, [ROOT / "Tests/FieldKitChecks.cpp", RULES / "FieldKit.cpp"])
             subprocess.run([reader], cwd=work, env=env, check=True)
@@ -96,8 +105,9 @@ def main() -> None:
     parser.add_argument("--sanitize", action="store_true", help="enable address and UB checks")
     parser.add_argument("--trace", type=Path, help="replay a private host log with these rules")
     parser.add_argument("--field-kit", type=Path, help="check a private yard with the game's own reader")
+    parser.add_argument("--lock-kit", type=Path, help="check the optional crossing kit and sound bank")
     opts = parser.parse_args()
-    rules(opts.sanitize, opts.trace, field_kit=opts.field_kit)
+    rules(opts.sanitize, opts.trace, field_kit=opts.field_kit, lock_kit=opts.lock_kit)
 
 
 if __name__ == "__main__":
