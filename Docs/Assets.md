@@ -14,6 +14,12 @@ python -B Tools/dev.py walk --frames standard
 
 The first command verifies the local receipt, size, layout and digest. A local receipt cannot establish where a file came from. The second runs the same C++ parser the game uses and checks the delivery paths. The third starts the built game and records the kit used by that run. Compare the captures at their actual size. A kit read or screenshot alone cannot prove visual quality.
 
+## Return cargo
+
+Put the private workshop's `Haul.png`, `Core.png` and `cargo.json` in `Local/Round/Cargo` for the return trip. The torso sheet has five rows of eighteen 192-pixel cells. It uses the motor's boot frames, grip positions and stride. The ground drawing uses one cell, with its bottom contact at 75% of the height. Both images use 8-bit RGBA with no interlace. The clinic alone still works without this kit.
+
+Enable `-WLHome` for the whole return crew, including clients. Before and after a return drive the checker verifies both file digests and header dimensions. Check `home/loaded.png`, `home/setdown.png`, `home/burst.png` and `home/banked.png` at game size. Only a spill has a burst. The core should leave the courier when set down, sit at the server's reported point, then disappear from both places once stored.
+
 The WLY2 kit is little-endian. It contains nine BGRA sheets, projected materials, triangle positions and lamp locations. World positions in the kit use east, north and up in metres. In play, X points north, Y points east and distances use centimetres. The code defines collision even on a headless server. Change the private scene and regenerate `Rules/WeirlineSite.h` together if a footprint moves.
 
 The workshop is for original development art only. It never writes to the approved depot or creates a review record. Shipping and public redistribution require a separate decision.

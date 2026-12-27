@@ -112,8 +112,22 @@ def check_journey(host, actor, case):
     return commands, signals
 
 
+def check_cargo(pilot):
+    loose = carried = False
+    for line in pilot:
+        if "WL loose core=" in line:
+            loose = line.endswith("=1")
+        if "WL carried core=" in line:
+            carried = line.endswith("=1")
+        if snap := SNAP.search(line):
+            place = int(snap[5])
+            require((loose,carried) == (place == 1,place == 2),
+                    f"Cargo drawing differs from the locker at {snap[1]}")
+
+
 def check(lines, case, folder, size, before, book):
     pilot = lines["pilot"]
+    check_cargo(pilot)
     host = lines.get("host",pilot)
     actor = int(next(events(pilot,"view",VIEW))[0])
     commands, signals = check_journey(host,actor,case)

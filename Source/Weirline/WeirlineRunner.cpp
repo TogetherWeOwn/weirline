@@ -101,7 +101,8 @@ void AWeirlineRunner::Tick(float DeltaSeconds)
     }
     const auto& View = State->Read();
     const int32 Id = GetPlayerState()->GetPlayerId();
-    const bool bLoaded = View.HeldBy(Id) || State->Locker().Holding(Id);
+    const bool bCore = State->Locker().Holding(Id);
+    const bool bLoaded = View.HeldBy(Id) || bCore;
     const bool bAssisting = State->Relief().Carrying(Id);
     if (HasAuthority() && Weirline::Timed(View.Rate()))
     {
@@ -138,11 +139,12 @@ void AWeirlineRunner::Tick(float DeltaSeconds)
     const int Frame = Weirline::Stride(Speed, Steps, GetWorld()->GetTimeSeconds());
     const auto Legs = Weirline::Facing(GroundYaw, Frame, bLoaded);
     const auto Body = Weirline::Facing(Yaw, Frame, bLoaded);
-    if (Legs != LastLegs || Body != LastBody)
+    if (Legs != LastLegs || Body != LastBody || bCore != bLastCore)
     {
-        Yard->Animate(Outfit, Legs, Body);
+        Yard->Animate(Outfit, Legs, Body, bCore);
         LastLegs = Legs;
         LastBody = Body;
+        bLastCore = bCore;
     }
 }
 

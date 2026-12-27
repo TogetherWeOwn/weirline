@@ -81,6 +81,16 @@ void AWeirlineYard::Tick(float DeltaSeconds)
     const auto& V = State->Read();
     Ambience->Follow(V);
     const auto& Locker = State->Locker();
+    if (LooseCore)
+    {
+        const bool bGround = Locker.Place == ECorePlace::Ground;
+        if (bGround) LooseCore->SetRelativeLocation(FVector(Locker.Site.X,Locker.Site.Y,2.));
+        if (LooseCore->IsVisible() != bGround)
+        {
+            LooseCore->SetVisibility(bGround);
+            UE_LOG(LogTemp, Display, TEXT("WL loose core=%d"),int32(LooseCore->IsVisible()));
+        }
+    }
     if (Locker.Enabled() && HasRound())
     {
         if (LastVent != Locker.Vent)

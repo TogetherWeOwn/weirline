@@ -201,6 +201,7 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
     study = {"spill": 1, "shield": 2, "detour": 3}.get(haul)
     if study:
         import home
+        cargo = workshop.verify_cargo()
         (folder / "home").mkdir()
         if route != "advance":
             book = (book or uuid.uuid4().hex).upper()
@@ -267,6 +268,8 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
             "Unexpected or missing crossing art and sound")
     require(workshop.verify_lock(candidate["layout"]) == bank, "Crossing kit changed during play")
     if study:
+        require(workshop.verify_cargo() == cargo, "Cargo changed during play")
+        delivery["cargo"] = cargo
         proof["home"] = delivery
     if test:
         proof["ward"] = report

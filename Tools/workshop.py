@@ -72,6 +72,26 @@ def verify_station(layout: str, root: Path = ROOT) -> dict:
     return expected
 
 
+def verify_cargo(root: Path = ROOT) -> dict:
+    where = root / "Local/Round/Cargo"
+    receipt = where / "cargo.json"
+    shapes = {"Haul.png": (3456,960), "Core.png": (192,192)}
+    if not receipt.is_file() or receipt.stat().st_size > 1024:
+        raise ValueError("Restore the private cargo kit in Local/Round/Cargo.")
+    record = json.loads(receipt.read_text(encoding="utf-8"))
+    if not isinstance(record,dict) or record.keys() != shapes.keys():
+        raise ValueError("Unexpected cargo receipt")
+    for name,(width,height) in shapes.items():
+        file = where / name
+        if not file.is_file() or not 33 < file.stat().st_size <= width*height*5:
+            raise ValueError(f"Unexpected size of {name}")
+        header = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">IIBBBBB",width,height,8,6,0,0,0)
+        with file.open("rb") as source:
+            if source.read(len(header)) != header or digest(file) != record[name]:
+                raise ValueError(f"Check the layout and receipt for {name}")
+    return record
+
+
 def confirm(root: Path, candidate: dict, rows: list[str]):
     runtime = "WL art layout={layout} layers={layers} lamps={lamps} bytes={bytes}".format(**candidate)
     if [r.split("WL art ", 1)[1] for r in rows if "WL art " in r] != [runtime[7:]]:

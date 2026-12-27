@@ -8,6 +8,7 @@
 
 #include "Engine/Texture2D.h"
 #include "HAL/FileManager.h"
+#include "ImageUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
@@ -129,12 +130,14 @@ bool OnCard(UProceduralMeshComponent* Model, int32 Layer, Weirline::Art::Socket 
     return true;
 }
 
-TArray<FVector2D> Region(Weirline::Pose Pose)
+TArray<FVector2D> Region(Weirline::Pose Pose, bool bCore = false)
 {
     const double Left = (Pose.Frame + (Pose.Mirror ? 1 : 0)) / 18.;
     const double Right = (Pose.Frame + (Pose.Mirror ? 0 : 1)) / 18.;
-    const double Top = Pose.Row / 10.;
-    const double Bottom = (Pose.Row + 1) / 10.;
+    const double Row = bCore ? Pose.Row - 5 : Pose.Row;
+    const double Rows = bCore ? 5. : 10.;
+    const double Top = Row / Rows;
+    const double Bottom = (Row + 1) / Rows;
     return {{Left,Top}, {Right,Top}, {Right,Bottom}, {Left,Bottom}};
 }
 
@@ -205,6 +208,12 @@ bool AWeirlineYard::OpenWorkshop()
     {
         LoadWatcher(Solid);
         LoadRound();
+        const bool bReturn = FParse::Param(FCommandLine::Get(),TEXT("WLHome"));
+        if (bReturn && (!HasRound() || !LoadCargo(Solid)))
+        {
+            UE_LOG(LogTemp,Error,TEXT("WL return trip requires the clinic and cargo kit."));
+            return false;
+        }
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("WLStation"))) LoadStation(Solid);
     const TArray<FVector2D> Full = {{0,0}, {1,0}, {1,1}, {0,1}};
@@ -252,10 +261,53 @@ UProceduralMeshComponent* AWeirlineYard::Outfit(AActor* Runner) const
     return Model;
 }
 
-void AWeirlineYard::Animate(UProceduralMeshComponent* Model, Weirline::Pose Legs, Weirline::Pose Body) const
+bool AWeirlineYard::LoadCargo(UMaterialInterface* Material)
 {
+    const auto Read = [](const TCHAR* Name, int32 Width, int32 Height) -> UTexture2D*
+    {
+        const FString Path = FPaths::ProjectDir() / TEXT("Local/Round/Cargo") / Name;
+        const int64 Bytes = IFileManager::Get().FileSize(*Path);
+        TArray<uint8> Data;
+        if (Bytes < 33 || Bytes > int64(Width)*Height*5 ||
+            !FFileHelper::LoadFileToArray(Data,*Path) || Data.Num() != Bytes) return nullptr;
+        const uint8 Header[] = {
+            137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,
+            0,0,uint8(Width>>8),uint8(Width),0,0,uint8(Height>>8),uint8(Height),8,6,0,0,0
+        };
+        if (FMemory::Memcmp(Data.GetData(),Header,sizeof(Header))) return nullptr;
+        auto* ArtTexture = FImageUtils::ImportBufferAsTexture2D(Data);
+        if (!ArtTexture || ArtTexture->GetSizeX() != Width || ArtTexture->GetSizeY() != Height) return nullptr;
+        ArtTexture->AddressX = TA_Clamp;
+        ArtTexture->AddressY = TA_Clamp;
+        ArtTexture->Filter = TF_Bilinear;
+        ArtTexture->UpdateResource();
+        return ArtTexture;
+    };
+    auto* Hands = Read(TEXT("Haul.png"),3456,960);
+    auto* Loose = Read(TEXT("Core.png"),192,192);
+    if (!Hands || !Loose) return false;
+    RoomArt.Add(FName(TEXT("core")),Loose);
+    CorePaint = ApplyInk(this,Material,Hands);
+    LooseCore = ModelFor(this);
+    Shade(LooseCore,Paint[int32(Sheet::Shadow)],55.);
+    Section(LooseCore,1,ApplyInk(this,Material,Loose),Card(78.,78.,.75,18.),
+            {{0,0},{1,0},{1,1},{0,1}});
+    LooseCore->SetVisibility(false);
+    LooseCore->RegisterComponent();
+    return true;
+}
+
+void AWeirlineYard::Animate(UProceduralMeshComponent* Model, Weirline::Pose Legs,
+                            Weirline::Pose Body, bool bCore) const
+{
+    auto* Coat = bCore ? CorePaint.Get() : Paint[int32(Sheet::Coat)].Get();
+    if (Model->GetMaterial(2) != Coat)
+    {
+        Model->SetMaterial(2,Coat);
+        UE_LOG(LogTemp, Display, TEXT("WL carried core=%d"),int32(Model->GetMaterial(2) == CorePaint.Get()));
+    }
     Model->UpdateMeshSection(1, RunnerCard(1), {}, Region(Legs), {}, {});
-    Model->UpdateMeshSection(2, RunnerCard(2), {}, Region(Body), {}, {});
+    Model->UpdateMeshSection(2, RunnerCard(2), {}, Region(Body,bCore), {}, {});
 }
 
 bool AWeirlineRunner::BarrelTip(FVector& World) const

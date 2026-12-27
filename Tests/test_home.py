@@ -7,6 +7,15 @@ import home
 
 
 class ReceiptChecks(unittest.TestCase):
+    def test_drawing_follows_transfer_at_capture(self):
+        def snap(place):
+            return f"WL haul name=stop x=42 y=30 serial=2 place={place} vent=0"
+        rows = ["WL loose core=1",snap(1),"WL loose core=0","WL carried core=1",
+                snap(2),"WL carried core=0",snap(3)]
+        home.check_cargo(rows)
+        for event in (0,2,3,5):
+            self.assertRaises(RuntimeError,home.check_cargo,rows[:event]+rows[event+1:])
+
     start = [(1,1,0,-1,0,0), (2,1,1,82,2,0), (3,1,2,91,2,0), (4,1,3,14,2,0)]
 
     def test_return_and_interrupted_trip(self):

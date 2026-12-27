@@ -46,6 +46,7 @@ private:
 
     Weirline::Pose LastLegs{-1, -1, false};
     Weirline::Pose LastBody{-1, -1, false};
+    bool bLastCore = false;
     double Steps = 0;
 
     UPROPERTY(Replicated)

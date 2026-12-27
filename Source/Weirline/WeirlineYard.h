@@ -41,11 +41,18 @@ public:
     bool HasArt() const { return Parcel != nullptr; }
     UTexture2D* Image(Weirline::Sheet Id) const;
     UProceduralMeshComponent* Outfit(AActor* Runner) const;
-    void Animate(UProceduralMeshComponent* Model, Weirline::Pose Legs, Weirline::Pose Body) const;
+    void Animate(UProceduralMeshComponent* Model, Weirline::Pose Legs, Weirline::Pose Body, bool bCore) const;
 
 private:
     bool OpenWorkshop();
     void LoadRound();
+    bool LoadCargo(UMaterialInterface* Material);
+
+    UPROPERTY()
+    TObjectPtr<UMaterialInstanceDynamic> CorePaint;
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> LooseCore;
+
     uint8 LastVent = 0;
     int64 LastTransfer = 0;
     int32 LastRaw = 0;

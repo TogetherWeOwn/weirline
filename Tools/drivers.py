@@ -75,7 +75,7 @@ def crew(ue: Path, env: dict[str, str], port: int, folder: Path, impaired: bool,
         require(name not in children, "Duplicate process name")
         command = start_editor(ue, "host" if name == "host" else "join", port, False,
                                folder / (name + ".log"), role, size, sluice=sluice, station=station)
-        if home and name == "host":
+        if home:
             command.append("-WLHome")
         if haul:
             command.append("-WLHaul=" + str(haul))

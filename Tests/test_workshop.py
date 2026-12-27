@@ -11,6 +11,34 @@ import workshop
 
 
 class WorkshopChecks(unittest.TestCase):
+    def test_return_cargo_receipt_and_atlas_dimensions(self):
+        where = self.root / "Local/Round/Cargo"
+        where.mkdir(parents=True)
+        receipt = where / "cargo.json"
+        sheet = where / "Haul.png"
+        item = where / "Core.png"
+        def header(w,h):
+            return b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"+struct.pack(">IIBBBBB",w,h,8,6,0,0,0)+b"sample"
+        def write():
+            record = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in (item,sheet)}
+            receipt.write_text(json.dumps(record))
+            return record
+        self.assertRaises(ValueError,workshop.verify_cargo,self.root)
+        item.write_bytes(header(192,192))
+        sheet.write_bytes(header(3456,960))
+        self.assertEqual(write(),workshop.verify_cargo(self.root))
+        sheet.write_bytes(sheet.read_bytes()+b"changed")
+        self.assertRaises(ValueError,workshop.verify_cargo,self.root)
+        sheet.write_bytes(header(3456,1920))
+        write()
+        self.assertRaises(ValueError,workshop.verify_cargo,self.root)
+        sheet.write_bytes(header(3456,960))
+        item.write_bytes(header(192,191))
+        write()
+        self.assertRaises(ValueError,workshop.verify_cargo,self.root)
+        item.unlink()
+        self.assertRaises(ValueError,workshop.verify_cargo,self.root)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

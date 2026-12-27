@@ -136,10 +136,10 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
         {
             const float X = FMath::Clamp(float(Spot.X),Edge+88*S,W-Edge-88*S);
             const float Y = FMath::Clamp(float(Spot.Y)-(bOnGround ? 138.f : 90.f)*S,Edge+153*S,Base-146*S);
-            if (bOnGround && Yard.Picture(TEXT("filter")))
+            if (bOnGround && Yard.Picture(TEXT("core")))
             {
                 DrawRect(Black,X-24*S,Y-48*S,48*S,48*S);
-                DrawTexture(Yard.Picture(TEXT("filter")),X-22*S,Y-46*S,44*S,44*S,0,0,1,1);
+                DrawTexture(Yard.Picture(TEXT("core")),X-22*S,Y-46*S,44*S,44*S,0,0,1,1);
             }
             const auto Name = FString::Printf(TEXT("%s  %.1f M"),bCarrying ? TEXT("DEPOT") : TEXT("CORE"),Range/100.);
             Caption(Name,X-78*S,Y,156*S,bHot ? Heat : BrassTone);
