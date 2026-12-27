@@ -1,0 +1,185 @@
+"""Windows development commands. Use Python 3.11+ with a separate 5.9 source checkout."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess as sp
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+PROJECT = ROOT / "Weirline.uproject"
+REVISION = "3eff67728f3af055923319b71972e86b39cc77bd"
+ENTRY = "/Engine/Maps/Entry"
+TARGETS = {"editor": "WeirlineEditor", "game": "Weirline", "server": "WeirlineServer",
+           "client": "WeirlineClient"}
+ENGINE_SCRIPT = Path("Engine/Build/BatchFiles/Build.bat")
+SDK = Path("Engine/Binaries/ThirdParty/DotNet/10.0/win-x64/dotnet.exe")
+GIT_DEPS = Path("Engine/Binaries/DotNET/GitDependencies/win-x64/GitDependencies.exe")
+
+
+def build_env(jobs: int) -> dict[str, str]:
+    env = dict(os.environ)
+    drive = env.get("SYSTEMDRIVE", "C:")
+    for key, base in (("PROGRAMFILES", "Program Files"), ("PROGRAMFILES(X86)", "Program Files (x86)")):
+        env.setdefault(key, str(Path(drive + "\\") / base))
+        env.setdefault("COMMON" + key, str(Path(env[key]) / "Common Files"))
+    env.setdefault("PROGRAMW6432", env["PROGRAMFILES"])
+    env.setdefault("COMMONPROGRAMW6432", env["COMMONPROGRAMFILES"])
+    env.setdefault("ALLUSERSPROFILE", env.get("PROGRAMDATA", drive + "\\ProgramData"))
+    env.setdefault("PROCESSOR_ARCHITECTURE", "AMD64")
+    env.setdefault("OS", "Windows_NT")
+    env.update(DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1",
+               DOTNET_PROCESSOR_COUNT=str(jobs), MSBUILDDISABLENODEREUSE="1")
+    if env.get("WL_NUGET_ORG") == "1":
+        env["RestoreSources"] = "https://api.nuget.org/v3/index.json"
+    return env
+
+
+def engine_root() -> Path:
+    base = Path(os.environ.get("UE_ROOT", ROOT.parent / "UE59")).resolve()
+    if base.is_relative_to(ROOT) or ROOT.is_relative_to(base):
+        raise SystemExit("Keep the engine and game in separate folders.")
+    if not (base / ENGINE_SCRIPT).is_file():
+        raise SystemExit("Set UE_ROOT to the root of the 5.9.0 engine source checkout.")
+    head = sp.check_output(["git", "-C", base, "rev-parse", "HEAD"], text=True).strip()
+    if head != REVISION:
+        raise SystemExit(f"Unexpected engine commit {head}. Expected {REVISION}.")
+    return base
+
+
+def doctor(ue: Path, env: dict[str, str]) -> None:
+    failures = []
+
+    def record(label, ok):
+        print(("OK   " if ok else "MISS ") + label)
+        if not ok:
+            failures.append(label)
+
+    print("Source", REVISION, "on", ue.drive)
+    record("64-bit Python 3.11+", sys.version_info >= (3, 11) and sys.maxsize > 2**32)
+    record("Git LFS", shutil.which("git-lfs") is not None)
+    record("Built-in map", (ue / "Engine/Content/Maps/Entry.umap").is_file())
+    record("Engine dependency manager", (ue / GIT_DEPS).is_file())
+    sdk = ue / SDK
+    record("Bundled .NET SDK", sdk.is_file() and "10.0." in sp.check_output(
+        [sdk, "--list-sdks"], env=env, text=True))
+    if sdk.is_file():
+        project = ue / "Engine/Source/Programs/UnrealBuildTool/UnrealBuildTool.csproj"
+        source = sp.check_output([sdk, "msbuild", project, "-getProperty:RestoreSources"],
+                                 cwd=ue, env=env, text=True).strip()
+        if env.get("WL_NUGET_ORG") == "1":
+            record("Explicit package source", source == "https://api.nuget.org/v3/index.json")
+        elif not source:
+            result = sp.run([sdk, "nuget", "list", "source", "--format", "Short"],
+                            cwd=project.parent, capture_output=True, env=env, text=True)
+            record("Package source configured", result.returncode == 0 and
+                   any(s.startswith("E ") for s in result.stdout.splitlines()))
+    x86 = Path(env["PROGRAMFILES(X86)"])
+    locator = x86 / "Microsoft Visual Studio/Installer/vswhere.exe"
+    instances = []
+    if locator.is_file():
+        instances = sp.check_output([locator, "-products", "*", "-property", "installationPath",
+                                     "-utf8"], env=env, encoding="utf-8").splitlines()
+    toolsets = [tool for home in instances for tool in (Path(home) / "VC/Tools/MSVC").glob("14.50.*")]
+    found = False
+    for tool in toolsets:
+        cl = tool / "bin/Hostx64/x64/cl.exe"
+        if not cl.is_file() or not (tool / "atlmfc/include/atlbase.h").is_file():
+            continue
+        banner = sp.run([cl], env=env, capture_output=True).stderr
+        version = re.search(rb"19\.50\.(\d+)", banner)
+        if version and int(version[1]) >= 35723:
+            print("Toolset", tool.name, "compiler", version[0].decode())
+            found = True
+            break
+    record("Supported x64 C++ compiler and ATL", found)
+    for name in ("Windows Kits/10/bin/10.0.26100.0/x64/rc.exe",
+                 "Windows Kits/NETFXSDK/4.8/Include/um/mscoree.h",
+                 "Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8/mscorlib.dll"):
+        record(name, (x86 / name).is_file())
+    for name in ("vcruntime140_1.dll", "GameInput.dll"):
+        record(name, (Path(env["SYSTEMROOT"]) / "System32" / name).is_file())
+    record("Project descriptor", json.loads(PROJECT.read_text())["Modules"][0]["Name"] == "Weirline")
+    print("Free disk in GiB", int(shutil.disk_usage(ue).free / 2**30))
+    if failures:
+        raise SystemExit("Resolve missing checks in Docs/Setup.md before building.")
+    print("Build prerequisites passed. A successful build and pair test are separate checks.")
+
+
+def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None = None,
+                 probe: str | None = None) -> list[str]:
+    headless = kind == "host" or probe is not None
+    exe = "UnrealEditor-Cmd.exe" if headless else "UnrealEditor.exe"
+    path = ue / "Engine/Binaries/Win64" / exe
+    if not path.is_file() or not (ROOT / "Binaries/Win64/UnrealEditor-Weirline.dll").is_file():
+        raise SystemExit("Build the editor target first.")
+    cmd = [str(path), str(PROJECT)]
+    if kind == "edit":
+        return cmd + ["-nop4", "-NoLiveCoding"]
+    url = f"127.0.0.1:{port}" if kind == "join" else ENTRY + ("?Burden=0" if control else "")
+    cmd += [url, "-server" if kind == "host" else "-game", "-nop4", "-NoLiveCoding",
+            "-nosplash", "-NoHotReload", "-NoSteam", "-MULTIHOME=127.0.0.1"]
+    if kind == "host":
+        cmd += [f"-port={port}"]
+    if headless:
+        cmd += ["-nullrhi", "-nosound", "-unattended", "-NoCrashDialog", "-NoScreenMessages",
+                "-NoLogTimes", "-NoPause", "-NoLogWindow", "-NoAssetRegistryCache",
+                "-nosaveddircleanup", "-NoAnalytics"]
+    else:
+        cmd += ["-windowed", "-ResX=1280", "-ResY=800"]
+    if log is not None:
+        cmd += ["-abslog=" + str(log), "-FORCELOGFLUSH"]
+    if probe:
+        cmd += ["-WLProbe=" + probe]
+    return cmd
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["doctor", "sync", "generate", "build",
+                                            "edit", "solo", "host", "join", "pair"])
+    parser.add_argument("--target", choices=TARGETS, default="editor")
+    parser.add_argument("--jobs", type=int, default=3, choices=range(1, 25))
+    parser.add_argument("--port", type=int, default=17777)
+    parser.add_argument("--control", action="store_true", help="disable the carrying sprint penalty")
+    args = parser.parse_args()
+    if sys.platform != "win32":
+        parser.error("Use a Windows engine checkout, or run Tools/check.py for the portable checks.")
+    if not 1024 <= args.port <= 65535:
+        parser.error("Choose a port from 1024 through 65535.")
+    if args.control and args.command not in ("solo", "host"):
+        parser.error("Use --control on the host or in solo play.")
+    ue = engine_root()
+    env = build_env(args.jobs)
+    if args.command == "doctor":
+        return doctor(ue, env)
+    if args.command == "sync":
+        args_sync = [str(ue / GIT_DEPS), "--threads=6", "--no-cache",
+                     "--http-timeout-multiplier=3", "--max-retries=6"]
+        args_sync += ["--exclude=" + target for target in
+                      ("Linux", "LinuxArm64", "Mac", "Android", "IOS", "TVOS")]
+        sp.run(args_sync, cwd=ue, env=env, check=True)
+    elif args.command in ("build", "generate"):
+        doctor(ue, env)
+        if args.command == "generate":
+            command = [ue / "GenerateProjectFiles.bat", "-project=" + str(PROJECT),
+                       "-game", "-engine", "-vscode"]
+        else:
+            command = [ue / ENGINE_SCRIPT, TARGETS[args.target], "Win64", "Development",
+                       "-Project=" + str(PROJECT), "-NoHotReloadFromIDE", "-NoXGE", "-NoUBA",
+                       "-NoUBALocal", "-CompilerVersion=14.50.35717",
+                       "-MaxParallelActions=" + str(args.jobs)]
+        sp.run(command, cwd=ue, env=env, check=True, creationflags=sp.BELOW_NORMAL_PRIORITY_CLASS)
+    elif args.command == "pair":
+        from pair import exercise
+        exercise(ue, env, args.port)
+    else:
+        sp.run(start_editor(ue, args.command, args.port, args.control), cwd=ROOT, env=env, check=True)
+
+
+if __name__ == "__main__":
+    main()

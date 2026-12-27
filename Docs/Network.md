@@ -1,0 +1,28 @@
+# Network contract
+
+A run owns one motor. Its location is one of three values. On the ground it has a position. In transit it has a carrier and a fallback position. Once fitted it has the player who completed the delivery.
+
+The server accepts an action and the revision the player saw. The owning controller supplies identity and the server pawn supplies position. The client cannot choose an owner, a location or a reward. Every successful transition increments the revision. A stale order has no effect. Releasing an already released item has no effect.
+
+The game mode owns the C++ state on the game thread. The game state replicates a single serialized snapshot. The HUD, visible parcel, pack and speed all consume that snapshot. Player IDs are valid for one run only.
+
+## Exercise it
+
+Run `python -B Tools/dev.py pair` after an editor build. The tool reserves no public endpoint. It starts a loopback-only server in the editor executable, opens two headless game clients, then stops the winning client abruptly. Only processes started by the test are stopped. The same normal server RPCs handle manual and test input. Probe controls are excluded from shipping builds.
+
+| Revision | Expected state | Required evidence |
+| --- | --- | --- |
+| 0 | Motor at loading pad | Server starts and first client connects |
+| 1 | Held by one player | Both clients agree on the winner. Second claim at revision 0 fails |
+| 2 | On ground | Carrier disappears. Survivor sees the same position as the server |
+| 3 | Held by survivor | Survivor actually walks into reach and takes it |
+| 4 | Fitted at pump | Survivor walks to the pump. Replayed install fails. A new client sees the final state |
+
+Read `Saved/Proof/pair-*/pass.json` from the run just completed, the exit code and the host and client logs together. The test stops on missing observations, contradictory identities, an extra delivery or a timeout. The fixtures in `Tests/test_pair.py` check that the verifier rejects broken evidence. They cannot prove an engine run.
+
+## Boundaries for future changes
+
+- Add loss, rescue and recovery as explicit server transitions. Moving a player or a container must preserve the applicable ownership and access rules.
+- Give persistent items durable IDs and represent transfers with a unique request ID. A transfer across servers needs durable, atomic recording and a recovery test before it can move anything valuable.
+- Treat authentication, session discovery, authorization across regions, latency tests and saved progression as separate milestones. Local IP transport cannot prove any of them.
+- Keep accounts, secrets and deployment settings out of clients. Keep the game server authoritative even if matchmaking or persistence later uses another service.

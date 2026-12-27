@@ -1,0 +1,67 @@
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
+from pair import verify
+
+
+def capture():
+    return {
+        "host": [
+            "WL state rev=0 phase=0 player=-1 x=-950 y=0 event=start",
+            "WL order player=13 action=0 seen=0 x=-1042 y=92 result=0",
+            "WL state rev=1 phase=1 player=13 x=0 y=0 event=order",
+            "WL order player=12 action=0 seen=0 x=-858 y=92 result=1",
+            "WL state rev=2 phase=0 player=-1 x=-1042 y=92 event=release",
+            "WL order player=12 action=0 seen=2 x=-1020 y=92 result=0",
+            "WL state rev=3 phase=1 player=12 x=0 y=0 event=order",
+            "WL order player=12 action=2 seen=3 x=878 y=4 result=0",
+            "WL state rev=4 phase=2 player=12 x=950 y=0 event=order",
+            "WL order player=12 action=2 seen=3 x=882 y=4 result=1",
+        ],
+        "left": [
+            "WL view self=12 rev=0 phase=0 player=-1 x=-950 y=0",
+            "WL view self=12 rev=1 phase=1 player=13 x=0 y=0",
+            "WL reply result=1",
+            "WL view self=12 rev=2 phase=0 player=-1 x=-1042 y=92",
+            "WL view self=12 rev=3 phase=1 player=12 x=0 y=0",
+            "WL view self=12 rev=4 phase=2 player=12 x=950 y=0",
+            "WL reply result=1",
+        ],
+        "right": ["WL view self=13 rev=1 phase=1 player=13 x=0 y=0"],
+        "late": ["WL view self=14 rev=4 phase=2 player=12 x=950 y=0"],
+    }
+
+
+class TraceReader(unittest.TestCase):
+    def test_valid_trace(self):
+        proof = verify(capture())
+        self.assertEqual((proof["winner"], proof["delivered_by"]), ("right", "left"))
+
+    def test_reject_partial_or_contradictory_evidence(self):
+        for role, index, before, after in (
+            ("host", 9, "result=1", "result=0"),
+            ("host", 4, "release", "order"),
+            ("left", 3, "x=-1042", "x=-950"),
+            ("right", 0, "player=13", "player=12"),
+            ("left", -1, "result=1", "result=0"),
+            ("late", 0, "rev=4", "rev=1"),
+        ):
+            with self.subTest(role=role, line=index):
+                lines = capture()
+                lines[role][index] = lines[role][index].replace(before, after)
+                with self.assertRaises(RuntimeError):
+                    verify(lines)
+
+    def test_reject_duplicate_and_missing_states(self):
+        for actor in ("host", "left", "right", "late"):
+            with self.subTest(actor=actor):
+                lines = capture()
+                lines[actor].clear()
+                with self.assertRaises(RuntimeError):
+                    verify(lines)
+        lines = capture()
+        lines["host"].append(lines["host"][-2])
+        with self.assertRaises(RuntimeError):
+            verify(lines)

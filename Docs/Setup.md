@@ -1,0 +1,58 @@
+# Prepare a Windows workspace
+
+Use separate sibling directories. Keep the engine source, binary content and generated files out of the source tree. Choose a drive with room for a full source build, compiler intermediates and the shader cache.
+
+```text
+Work/
+  UE59/        engine source, dependencies and build products
+  Game/        this checkout
+  Proof/       optional local measurements
+```
+
+## 1. Prepare the machine
+
+Install 64-bit Git with Git LFS, Python 3.11 or newer and Visual Studio Build Tools 2026. Import [Weirline.vsconfig](../Weirline.vsconfig) in the Visual Studio Installer. Existing compiler families can stay alongside it.
+
+Use the 14.50 toolset with an updated compiler. The family directory can say 14.50.35717 while the compiler itself is newer. The check looks for compiler 19.50.35723 or later in that family. The project targets Windows SDK 10.0.26100.0. The .NET Framework 4.8 SDK and targeting pack serve a different purpose from the bundled .NET SDK.
+
+For an editor, Visual Studio Code with C++ support works with the workspace generator. The command-line build works without an IDE. DCC tools are optional until a task needs them.
+
+## 2. Prepare the engine
+
+Use the engine vendor's source distribution under its terms. The supported tag is `5.9.0-release`. Keep it at `3eff67728f3af055923319b71972e86b39cc77bd`. An installed binary editor alone cannot run these source build instructions.
+
+On a new machine, run the engine's supplied `Setup.bat` in its own directory to install platform prerequisites. For an existing provisioned Windows machine, `sync` runs the engine dependency manager for the Windows workflow. It does not install system packages. Sync and compile in separate steps. Never run two build or setup jobs against the same engine directory.
+
+```powershell
+Set-Location D:\Work\Game
+$env:UE_ROOT = 'D:\Work\UE59'
+python -B Tools/dev.py sync
+python -B Tools/dev.py doctor
+```
+
+The sibling `UE59` is the default when `UE_ROOT` is unset. The scripts supply standard Windows program paths to their own child processes. If the machine has no configured package source and the workstation permits the public NuGet feed, set `$env:WL_NUGET_ORG = '1'` in this shell. The build will then set its restore source to `https://api.nuget.org/v3/index.json`. No global NuGet configuration is edited.
+
+## 3. Build and play
+
+```powershell
+python -B Tools/dev.py generate
+python -B Tools/dev.py build --jobs 3
+python -B Tools/dev.py pair
+python -B Tools/dev.py solo
+```
+
+`generate` creates project files for VS Code. It is optional. `build` defaults to WeirlineEditor in Development. Use `--jobs 1` or `--jobs 2` while sharing memory with another job. Preserve build products after an interrupted compile. Rerunning the same build lets the engine reuse completed work.
+
+`edit` opens the editor. The map is created when play starts. `solo --control` removes the sprint penalty. For manual loopback play, start `host` and then `join` in two separate shells on the same PC. Specify the same `--port` on all processes if UDP 17777 is busy.
+
+`build --target server`, `--target client` and `--target game` request separate native targets. These targets require cooked content to run outside the editor. Building the editor and running the local network proof make no claim about cooking, packaging or a public service.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Missing compiler or SDK | Reopen the Build Tools installer and compare the individual components to the project file. |
+| Restore fails before C++ begins | Verify the package source in the shell that will build. Check the first error in the build output. |
+| Memory pressure | Finish the other heavy job, reduce `--jobs` and rerun. Keep the existing intermediates. |
+| Cannot generate or open the editor | Verify the engine commit, the Windows dependencies and the editor module. Inspect the engine's UnrealBuildTool log. |
+| Network check fails | Keep the run-specific directory printed by `pair`. Compare the host and client events in order. |
