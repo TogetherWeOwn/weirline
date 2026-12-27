@@ -137,8 +137,8 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
                 "-NoLogTimes", "-NoPause", "-NoLogWindow", "-NoAssetRegistryCache",
                 "-nosaveddircleanup", "-NoAnalytics"]
         if frames:
-            if probe != "walk" or not log:
-                raise ValueError("Frames require a solo proof folder")
+            if not log or not (probe == "walk" or (sluice and probe in ("direct", "west", "advance"))):
+                raise ValueError("Frames require a supported probe and its own proof folder")
             cmd += ["-RenderOffScreen", "-windowed", f"-ResX={frames[0]}", f"-ResY={frames[1]}",
                     "-WLFrames=" + log.parent.name]
         else:

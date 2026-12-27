@@ -27,7 +27,11 @@ void AWeirlineController::BeginPlay()
         bProbe = FParse::Value(FCommandLine::Get(), TEXT("WLProbe="), RoleName);
         bClaimAfterRival = RoleName == TEXT("second");
         bContender = RoleName == TEXT("contest") || bClaimAfterRival;
-        bWalkingTest = RoleName == TEXT("walk") && GetNetMode() == NM_Standalone;
+        bWest = RoleName == TEXT("west");
+        bTogether = RoleName == TEXT("advance");
+        bTrialCheck = RoleName == TEXT("direct") || bWest || bTogether;
+        bWatchChanges = bTrialCheck || RoleName == TEXT("witness");
+        bWalkingTest = (RoleName == TEXT("walk") && GetNetMode() == NM_Standalone) || bTrialCheck;
         FString Folder;
         FGuid RunId;
         if (bWalkingTest && FParse::Value(FCommandLine::Get(), TEXT("WLFrames="), Folder) &&
@@ -244,7 +248,16 @@ void AWeirlineController::Fire()
     if (!State || !State->Watch().Enabled()) return;
     float X, Y;
     FVector Aim;
-    if (GetMousePosition(X, Y) && AimPoint(X, Y, Aim))
+    bool bPointer = GetMousePosition(X, Y);
+#if !UE_BUILD_SHIPPING
+    if (bTrialCheck)
+    {
+        X = float(ProbeCursor.X);
+        Y = float(ProbeCursor.Y);
+        bPointer = true;
+    }
+#endif
+    if (bPointer && AimPoint(X, Y, Aim))
     {
         ServerTrigger(FIntPoint(FMath::RoundToInt32(Aim.X), FMath::RoundToInt32(Aim.Y)), false);
     }

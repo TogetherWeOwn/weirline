@@ -108,6 +108,25 @@ private:
     FString Message;
 
 #if !UE_BUILD_SHIPPING
+    enum class EDrive : uint8
+    {
+        Pad, Lift, Busy, Direct, InView, WaitForReturn, Recover,
+        Blocked, First, Second, Shelf, Wide, Empty, Change, Fetch, Carry,
+        Turn, Slip, Screened, Hidden, Flank, Rejoin, Arrival, Delivery
+    };
+    void ExerciseCrossing();
+    void ExerciseKey(const FKey& Button, bool bDown);
+    bool bTrialCheck = false;
+    bool bWest = false;
+    bool bTogether = false;
+    bool bWatchChanges = false;
+    int32 LastResolve = -2;
+    int32 LastThreat = -2;
+    EDrive Drive = EDrive::Pad;
+    double StepStart = -1.;
+    double TestStart = -1.;
+    FVector2D ProbeCursor = FVector2D::ZeroVector;
+
     void ExerciseProbe();
     void ExerciseSolo();
     bool FrameReady();

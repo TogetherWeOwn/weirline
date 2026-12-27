@@ -29,6 +29,19 @@ void AWeirlineController::ExerciseProbe()
         UE_LOG(LogTemp, Display, TEXT("WL view self=%d rev=%lld phase=%d player=%d x=%d y=%d"),
                LocalId, V.Revision, int32(V.Phase), V.PlayerId, V.Site.X, V.Site.Y);
     }
+    if (bWatchChanges)
+    {
+        const auto& Trial = State->Watch();
+        if (LastResolve != Trial.Resolve || LastThreat != Trial.Traveler)
+        {
+            LastResolve = Trial.Resolve;
+            LastThreat = Trial.Traveler;
+            UE_LOG(LogTemp, Display, TEXT("WL observe self=%d remaining=%d traveler=%d"),
+                   LocalId, LastResolve, LastThreat);
+        }
+        if (bTrialCheck) ExerciseCrossing();
+        return;
+    }
     if (bWalkingTest)
     {
         ExerciseSolo();
@@ -164,25 +177,26 @@ void AWeirlineController::CaptureStrafe()
     }
 }
 
+void AWeirlineController::ExerciseKey(const FKey& Button, bool bDown)
+{
+    UE_LOG(LogTemp, Display, TEXT("WL key name=%s state=%s"),
+           *Button.GetFName().ToString(), bDown ? TEXT("down") : TEXT("up"));
+    InputKey(FInputKeyEventArgs::CreateSimulated(Button, bDown ? IE_Pressed : IE_Released,
+                                                 bDown ? 1.f : 0.f));
+}
+
 void AWeirlineController::ExerciseSolo()
 {
     const double Now = GetWorld()->GetTimeSeconds();
-    const auto Key = [this](const FKey& Button, bool bDown)
-    {
-        UE_LOG(LogTemp, Display, TEXT("WL key name=%s state=%s"),
-               *Button.GetFName().ToString(), bDown ? TEXT("down") : TEXT("up"));
-        InputKey(FInputKeyEventArgs::CreateSimulated(Button, bDown ? IE_Pressed : IE_Released,
-                                                     bDown ? 1.f : 0.f));
-    };
     if (TappedKey.IsValid())
     {
-        Key(TappedKey, false);
+        ExerciseKey(TappedKey, false);
         TappedKey = FKey();
     }
-    const auto Tap = [this, &Key](const FKey& Button)
+    const auto Tap = [this](const FKey& Button)
     {
         TappedKey = Button;
-        Key(Button, true);
+        ExerciseKey(Button, true);
     };
     const double Age = Now - SinceChange;
     if (Age < .55 || bFinished)
@@ -213,8 +227,8 @@ void AWeirlineController::ExerciseSolo()
         {
             if (!bStartedSprint)
             {
-                Key(EKeys::LeftShift, true);
-                Key(EKeys::W, true);
+                ExerciseKey(EKeys::LeftShift, true);
+                ExerciseKey(EKeys::W, true);
                 bStartedSprint = true;
             }
             PeakSpeed = FMath::Max(PeakSpeed, Speed);
@@ -226,8 +240,8 @@ void AWeirlineController::ExerciseSolo()
             {
                 return;
             }
-            Key(EKeys::W, false);
-            Key(EKeys::LeftShift, false);
+            ExerciseKey(EKeys::W, false);
+            ExerciseKey(EKeys::LeftShift, false);
             Halted = Now;
             UE_LOG(LogTemp, Display, TEXT("WL sprint speed=%d"), FMath::RoundToInt32(PeakSpeed));
             PeakSpeed = 0;
@@ -261,14 +275,14 @@ void AWeirlineController::ExerciseSolo()
     {
         if (!bStartedWalk)
         {
-            Key(EKeys::W, true);
+            ExerciseKey(EKeys::W, true);
             Halted = -1;
             bStartedWalk = true;
         }
         PeakSpeed = FMath::Max(PeakSpeed, Speed);
         if (Halted < 0 && Here.X >= Weirline::Pump.X - 95)
         {
-            Key(EKeys::W, false);
+            ExerciseKey(EKeys::W, false);
             UE_LOG(LogTemp, Display, TEXT("WL walk speed=%d"), FMath::RoundToInt32(PeakSpeed));
             Halted = Now;
         }
