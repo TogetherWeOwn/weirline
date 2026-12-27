@@ -153,6 +153,7 @@ class ViewSweep(unittest.TestCase):
             (0, "heading=135", "heading=0"), (1, "index=1", "index=2"),
             (3, "north=0", "north=45"), (4, "lead=56", "lead=0"),
             (5, "width=2380", "width=2500"), (9, "width=2500", "width=2380"),
+            (2, "width=2380", "width=3808"), (11, "width=2500", "width=4000"),
             (8, "loaded=1", "loaded=0"), (11, "py=310", "py=620"),
             (-1, "heading=90", "heading=0"), (-1, "moving=0", "moving=90"),
             (-1, "speed=375", "speed=0")

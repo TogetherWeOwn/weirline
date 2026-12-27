@@ -17,6 +17,8 @@ Run `python -B Tools/dev.py walk --frames standard` and `python -B Tools/dev.py 
 
 ## Check aim under load
 
+The horizontal field at rest spans 25 metres. One inward wheel step gives 23.8 metres. Both monitor shapes must show the same horizontal distance. A 40 metre view at 1280 by 800 means the camera inherited the vertical axis constraint.
+
 Run `python -B Tools/dev.py walk --frames standard --survey`. Repeat with `narrow`. The test passes viewport coordinates through the same aiming code as mouse input. It sends a wheel event in each direction and checks the rendered camera projection against a known metre on the ground. It never moves the desktop cursor.
 
 Inspect `look-0.png` through `look-7.png` for empty hands and `look-8.png` through `look-15.png` under load. Each set starts facing southeast and turns clockwise in 45 degree steps. The camera must keep north at the top and move slightly toward the aim point. In `strafe.png` the runner moves up while looking to the right. Check the carrier's hands, silhouette and shadows. The coordinates in `survey` are the projected pawn centre, in pixels.

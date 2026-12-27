@@ -27,6 +27,8 @@ AWeirlineRunner::AWeirlineRunner()
     Camera->SetAbsolute(true, true, false);
     Camera->SetProjectionMode(ECameraProjectionMode::Orthographic);
     Camera->SetConstraintAspectRatio(false);
+    Camera->bOverrideAspectRatioAxisConstraint = true;
+    Camera->SetAspectRatioAxisConstraint(AspectRatio_MaintainXFOV);
     Camera->SetAutoCalculateOrthoPlanes(false);
     Camera->SetUpdateOrthoPlanes(false);
     Camera->SetOrthoNearClipPlane(5);
