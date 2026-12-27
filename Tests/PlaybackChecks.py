@@ -3,6 +3,7 @@ import sys
 import unittest
 
 from test_pair import capture
+from test_walk import trip
 from history import replay
 
 EXE = Path(sys.argv.pop(1)).resolve()
@@ -12,6 +13,10 @@ class ServerRecord(unittest.TestCase):
     def test_preserve_orders_results_and_state(self):
         lines = ["LogInit: Ready"] + ["LogTemp: Display: " + row for row in capture()["host"]]
         self.assertEqual(replay(EXE, lines, None), 6)
+
+    def test_replay_the_solo_run(self):
+        rows = [r for r in trip() if r.startswith(("WL order", "WL state"))]
+        self.assertEqual(replay(EXE, rows, None), 5)
 
     def test_reject_inconsistent_events(self):
         for index, before, after in (

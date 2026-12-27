@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+import struct
+import subprocess as sp
+import time
+import uuid
+
+from check import rules
+from dev import ROOT, start_editor
+from history import ORDER, STATE, host_events
+from pair import FATAL, VIEW, require
+
+SIZES = {"standard": (1280, 800), "narrow": (800, 600)}
+
+
+def verify(rows, control):
+    def events(pattern):
+        return [m.groups() for row in rows if (m := pattern.search(row))]
+
+    require(not any(FATAL.search(row) for row in rows), "Runtime fault during the solo walk")
+    states = events(STATE)
+    require([(r, p, why) for r, p, _, _, _, why in states] == [
+        ("0", "0", "start"), ("1", "1", "order"), ("2", "0", "order"),
+        ("3", "1", "order"), ("4", "2", "order")], "Unexpected delivery history")
+    views = events(VIEW)
+    actor = states[1][2]
+    require(int(actor) >= 0 and views == [(actor, *row[:5]) for row in states],
+            "Player missed an authoritative state")
+    orders = events(ORDER)
+    require([(who, act, rev, result) for who, act, rev, _, _, result in orders] == [
+        (actor, "0", "0", "0"), (actor, "2", "1", "2"), (actor, "1", "1", "0"),
+        (actor, "0", "2", "0"), (actor, "2", "3", "0")], "Unexpected solo action sequence")
+    require(-500 < int(states[2][3]) < -200, "The motor was not set down along the lane")
+    speeds = events(re.compile(r"WL (sprint|walk) speed=(\d+)"))
+    require([kind for kind, _ in speeds] == ["sprint", "walk"], "Missing speed measurement")
+    sprint, walk = (int(value) for _, value in speeds)
+    require(abs(walk - 300) <= 3 and abs(sprint - (540 if control else 375)) <= 3,
+            f"Unexpected speeds {sprint} and {walk}")
+    require(sum("WL walk complete" in row for row in rows) == 1, "Solo run did not finish")
+    return {"control": control, "sprint_cm_s": sprint, "walk_cm_s": walk, "installed": 1}
+
+
+def images(folder, size):
+    names = []
+    for revision in (0, 1, 2, 4):
+        path = folder / f"yard-{revision}.png"
+        with path.open("rb") as stream:
+            header = stream.read(24)
+        require(header[:8] == b"\x89PNG\r\n\x1a\n" and header[12:16] == b"IHDR" and
+                struct.unpack(">II", header[16:24]) == size, f"Unexpected frame dimensions in {path}")
+        names.append(path.name)
+    return names
+
+
+def exercise(ue: Path, env: dict[str, str], control: bool, frames: str | None):
+    folder = ROOT / "Saved" / "Proof" / uuid.uuid4().hex.upper()
+    folder.mkdir(parents=True)
+    print("Solo proof:", folder, flush=True)
+    size = SIZES.get(frames)
+    log = folder / "walk.log"
+    command = start_editor(ue, "solo", 17777, control, log, "walk", size)
+    command += ["-ExecCmds=t.MaxFPS 30"]
+    started = time.monotonic()
+    with (folder / "walk.stdout").open("xb") as out:
+        sp.run(command, cwd=ROOT, env=env, stdin=sp.DEVNULL, stdout=out, stderr=sp.STDOUT,
+               check=True, timeout=1800 if size else 300, creationflags=sp.BELOW_NORMAL_PRIORITY_CLASS)
+    rows = log.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    proof = verify(rows, control)
+    trace = folder / "history.txt"
+    host = [row for row in rows if re.search(r"WL (state|order|release) ", row)]
+    trace.write_text("\n".join(host_events(host)) + "\n", encoding="utf-8")
+    proof.update(seconds=round(time.monotonic() - started, 2), frames=images(folder, size) if size else [],
+                 commit=sp.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
+    proof["replayed"] = rules(False, trace, tests=False)
+    (folder / "pass.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
+    print("PASS", proof)

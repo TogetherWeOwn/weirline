@@ -5,6 +5,7 @@
 #include "GameFramework/PlayerState.h"
 #include "InputCoreTypes.h"
 #include "Misc/CommandLine.h"
+#include "Misc/Paths.h"
 #include "Misc/Parse.h"
 #include "WeirlineMatch.h"
 
@@ -24,6 +25,14 @@ void AWeirlineController::BeginPlay()
         FString RoleName;
         bProbe = FParse::Value(FCommandLine::Get(), TEXT("WLProbe="), RoleName);
         bContender = RoleName == TEXT("contest");
+        bWalkingTest = RoleName == TEXT("walk") && GetNetMode() == NM_Standalone;
+        FString Folder;
+        FGuid RunId;
+        if (bWalkingTest && FParse::Value(FCommandLine::Get(), TEXT("WLFrames="), Folder) &&
+            FGuid::ParseExact(Folder, EGuidFormats::Digits, RunId))
+        {
+            ProofFolder = FPaths::ProjectSavedDir() / TEXT("Proof") / RunId.ToString(EGuidFormats::Digits);
+        }
 #endif
     }
 }
@@ -168,66 +177,3 @@ FString AWeirlineController::Response() const
 {
     return GetWorld()->GetTimeSeconds() < MessageUntil ? Message : FString();
 }
-
-#if !UE_BUILD_SHIPPING
-void AWeirlineController::ExerciseNetwork()
-{
-    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
-    if (!State || !PlayerState || State->Read().Revision < 0)
-    {
-        return;
-    }
-    const auto& V = State->Read();
-    const int32 LocalId = PlayerState->GetPlayerId();
-    const double Now = GetWorld()->GetTimeSeconds();
-    if (LastView != V.Revision)
-    {
-        LastView = V.Revision;
-        SinceChange = Now;
-        UE_LOG(LogTemp, Display, TEXT("WL view self=%d rev=%lld phase=%d player=%d x=%d y=%d"),
-               LocalId, V.Revision, int32(V.Phase), V.PlayerId, V.Site.X, V.Site.Y);
-    }
-    if (!bContender)
-    {
-        return;
-    }
-    if (!bSentTake && V.Revision <= 1 && State->PlayerArray.Num() >= 2 && Now - SinceChange > .30)
-    {
-        bSentTake = true;
-        ServerOrder(uint8(Weirline::Action::Take), 0);
-    }
-    else if (!bSentRecovery && V.Revision == 2 && Now - SinceChange > .4)
-    {
-        const FVector Here = GetPawn()->GetActorLocation();
-        const FVector Delta(V.Site.X - Here.X, V.Site.Y - Here.Y, 0);
-        if (Delta.SizeSquared() > FMath::Square(90.0))
-        {
-            GetPawn()->AddMovementInput(Delta.GetSafeNormal());
-        }
-        else
-        {
-            bSentRecovery = true;
-            Use();
-        }
-    }
-    else if (V.Revision == 3 && V.HeldBy(LocalId) && !bSentInstall)
-    {
-        const FVector Here = GetPawn()->GetActorLocation();
-        const FVector Delta(Weirline::Pump.X - Here.X, Weirline::Pump.Y - Here.Y, 0);
-        if (Delta.SizeSquared() > FMath::Square(95.0))
-        {
-            GetPawn()->AddMovementInput(Delta.GetSafeNormal());
-        }
-        else
-        {
-            bSentInstall = true;
-            Use();
-        }
-    }
-    else if (V.Revision == 4 && bSentInstall && !bFinished && Now - SinceChange > .5)
-    {
-        bFinished = true;
-        ServerOrder(uint8(Weirline::Action::Install), 3);
-    }
-}
-#endif

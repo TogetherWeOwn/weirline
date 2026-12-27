@@ -111,7 +111,7 @@ def doctor(ue: Path, env: dict[str, str]) -> None:
 
 
 def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None = None,
-                 probe: str | None = None) -> list[str]:
+                 probe: str | None = None, frames: tuple[int, int] | None = None) -> list[str]:
     headless = kind == "host" or probe is not None
     exe = "UnrealEditor-Cmd.exe" if headless else "UnrealEditor.exe"
     path = ue / "Engine/Binaries/Win64" / exe
@@ -126,9 +126,16 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
     if kind == "host":
         cmd += [f"-port={port}"]
     if headless:
-        cmd += ["-nullrhi", "-nosound", "-unattended", "-NoCrashDialog", "-NoScreenMessages",
+        cmd += ["-nosound", "-unattended", "-NoCrashDialog", "-NoScreenMessages",
                 "-NoLogTimes", "-NoPause", "-NoLogWindow", "-NoAssetRegistryCache",
                 "-nosaveddircleanup", "-NoAnalytics"]
+        if frames:
+            if probe != "walk" or not log:
+                raise ValueError("Frames require a solo proof folder")
+            cmd += ["-RenderOffScreen", "-windowed", f"-ResX={frames[0]}", f"-ResY={frames[1]}",
+                    "-WLFrames=" + log.parent.name]
+        else:
+            cmd += ["-nullrhi"]
     else:
         cmd += ["-windowed", "-ResX=1280", "-ResY=800"]
     if log is not None:
@@ -141,18 +148,21 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["doctor", "sync", "generate", "build",
-                                            "edit", "solo", "host", "join", "pair"])
+                                            "edit", "solo", "host", "join", "pair", "walk"])
     parser.add_argument("--target", choices=TARGETS, default="editor")
     parser.add_argument("--jobs", type=int, default=3, choices=range(1, 25))
     parser.add_argument("--port", type=int, default=17777)
     parser.add_argument("--control", action="store_true", help="disable the carrying sprint penalty")
+    parser.add_argument("--frames", choices=["standard", "narrow"], help="capture the solo test off screen")
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("Use a Windows engine checkout, or run Tools/check.py for the portable checks.")
     if not 1024 <= args.port <= 65535:
         parser.error("Choose a port from 1024 through 65535.")
-    if args.control and args.command not in ("solo", "host"):
+    if args.control and args.command not in ("solo", "host", "walk"):
         parser.error("Use --control on the host or in solo play.")
+    if args.frames and args.command != "walk":
+        parser.error("--frames is only available for the walk test.")
     ue = engine_root()
     env = build_env(args.jobs)
     if args.command == "doctor":
@@ -174,6 +184,9 @@ def main():
                        "-NoUBALocal", "-CompilerVersion=14.50.35717",
                        "-MaxParallelActions=" + str(args.jobs)]
         sp.run(command, cwd=ue, env=env, check=True, creationflags=sp.BELOW_NORMAL_PRIORITY_CLASS)
+    elif args.command == "walk":
+        from walk import exercise
+        exercise(ue, env, args.control, args.frames)
     elif args.command == "pair":
         from pair import exercise
         exercise(ue, env, args.port)

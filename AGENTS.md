@@ -6,7 +6,7 @@ Read the task and the relevant contract first. Keep each change small enough to 
 | --- | --- | --- |
 | Ownership, burden and reach | `Source/Weirline/Rules` | `python -B Tools/check.py` and a failing case that passes after the change |
 | Replication, controller and movement | `WeirlineMatch`, `WeirlinePlayer`, `WeirlineRunner` | Editor build and [network proof](Docs/Network.md) |
-| Presentation and map | `WeirlineHUD.cpp`, `WeirlineYard.cpp` | Solo run at play distance, narrow window and standard window |
+| Presentation and map | `WeirlineHUD.cpp`, `WeirlineYard.cpp` | `walk --frames narrow` and `walk --frames standard`, inspect both sets |
 | Build environment | [Setup](Docs/Setup.md), `Tools/dev.py` | A clean machine check, engine revision and actual exit status |
 | Asset batch | [Asset intake](Docs/Assets.md) | Decision record, private restore, negative cases and clean checkout |
 

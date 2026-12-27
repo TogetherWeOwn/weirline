@@ -17,6 +17,7 @@ For the Windows build, follow [Setup](Docs/Setup.md). With a prepared engine che
 ```powershell
 python -B Tools/dev.py doctor
 python -B Tools/dev.py build
+python -B Tools/dev.py walk
 python -B Tools/dev.py pair
 python -B Tools/dev.py solo
 ```

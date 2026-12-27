@@ -37,6 +37,8 @@ The sibling `UE59` is the default when `UE_ROOT` is unset. The scripts supply st
 ```powershell
 python -B Tools/dev.py generate
 python -B Tools/dev.py build --jobs 3
+python -B Tools/dev.py walk
+python -B Tools/dev.py walk --control
 python -B Tools/dev.py pair
 python -B Tools/dev.py solo
 ```
@@ -46,6 +48,19 @@ python -B Tools/dev.py solo
 `edit` opens the editor. The map is created when play starts. `solo --control` removes the sprint penalty. For manual loopback play, start `host` and then `join` in two separate shells on the same PC. Specify the same `--port` on all processes if UDP 17777 is busy.
 
 `build --target server`, `--target client` and `--target game` request separate native targets. These targets require cooked content to run outside the editor. Building the editor and running the local network proof make no claim about cooking, packaging or a public service.
+
+## Check the player's view
+
+`walk` drives a single player with the same movement, sprint and interaction code as manual play. It measures the loaded sprint, attempts an out-of-reach delivery, sets down the motor, takes it again and walks to the pump. The control run changes sprint speed alone. Both runs must reproduce the server decisions. This is a technical check. It cannot say whether the game feels good.
+
+Use a GPU for the two off-screen checks.
+
+```powershell
+python -B Tools/dev.py walk --frames standard
+python -B Tools/dev.py walk --frames narrow
+```
+
+Open the run folder printed by each command. Check the four PNGs at 1280 by 800 and 800 by 600. Look for an identifiable motor, visible change on pickup, the dropped motor at the player's feet and an obvious end state. Check labels against the frame edges and the player. A passing file size and dimension check cannot judge a picture. The logs, frames and pass records stay in `Saved/Proof`.
 
 ## Troubleshooting
 

@@ -75,6 +75,16 @@ private:
 
 #if !UE_BUILD_SHIPPING
     void ExerciseNetwork();
+    void ExerciseSolo();
+    bool FrameReady();
+    FString ProofFolder;
+    int64 RequestedFrame = -1;
+    double Halted = -1;
+    double PeakSpeed = 0;
+    bool bWalkingTest = false;
+    bool bTriedEarly = false;
+    bool bStartedSprint = false;
+    bool bSentDrop = false;
     bool bProbe = false;
     bool bContender = false;
     bool bSentTake = false;
