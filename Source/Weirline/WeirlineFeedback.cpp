@@ -306,7 +306,7 @@ void FWeirlineStudy::Draw()
     const auto Label = [&](const FString& Value, int32 Points, FLinearColor Colour)
     {
         Content->AddSlot().AutoHeight().Padding(0,0,0,11)
-        [SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(Colour)
+        [SNew(STextBlock).WrapTextAt(504.f).ColorAndOpacity(Colour)
             .Font(FCoreStyle::GetDefaultFontStyle(Points >= 16 ? "Bold" : "Regular", Points))
             .Text(FText::FromString(Value))];
     };
@@ -386,7 +386,7 @@ void FWeirlineStudy::Draw()
             break;
         }
         Label(FString::Printf(TEXT("What happened at %d:%02d?"), Mark/60000,Mark/1000%60),20,FLinearColor::White);
-        Label(TEXT("Play is paused. Say anything about the game. Please leave out personal details."),11,Haze);
+        Label(TEXT("Paused. Tell us what you think. Leave out personal details."),11,Haze);
         Content->AddSlot().AutoHeight()
         [SNew(SBox).HeightOverride(82)
             [SAssignNew(Text,SMultiLineEditableTextBox).Text(FText::FromString(Draft))

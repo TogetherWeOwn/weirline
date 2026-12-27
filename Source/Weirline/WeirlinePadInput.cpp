@@ -115,7 +115,7 @@ bool AWeirlineController::InputKey(const FInputKeyEventArgs& Params)
     {
         if (Params.Event==IE_Axis && Pad.Axis(Value,Params.AmountDepressed))
         {
-            if (!Pad.bOpen && !Room.bInside && !Pad.bAwaitCenter && (Pad.Walk().Active() || Pad.Target().Active()))
+            if (Pad.Ready() && !Room.bInside && (Pad.Walk().Active() || Pad.Target().Active()))
                 SelectDevice(true);
             return true;
         }
