@@ -8,6 +8,7 @@
 #include "Misc/Parse.h"
 #include "ProceduralMeshComponent.h"
 #include "Rules/WeirlineSite.h"
+#include "WeirlineAcoustics.h"
 #include "WeirlineMatch.h"
 
 AWeirlineYard::AWeirlineYard()
@@ -15,6 +16,8 @@ AWeirlineYard::AWeirlineYard()
     PrimaryActorTick.bCanEverTick = true;
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Site")));
     RootComponent->SetMobility(EComponentMobility::Static);
+    Ambience = CreateDefaultSubobject<UWeirlineAcoustics>(TEXT("Canal"));
+    Ambience->SetupAttachment(GetRootComponent());
 }
 
 void AWeirlineYard::Bound(FVector At, FVector Size, double Heading)
@@ -55,7 +58,14 @@ void AWeirlineYard::BeginPlay()
     {
         UE_LOG(LogTemp, Error, TEXT("WL workshop unavailable. Check the local candidate in Docs/Assets.md."));
         SetActorTickEnabled(false);
+        return;
     }
+    Ambience->Listen();
+}
+
+void AWeirlineYard::Footfall(const FVector& At, bool bLoaded, bool bLeft) const
+{
+    Ambience->Footfall(At, bLoaded, bLeft);
 }
 
 void AWeirlineYard::Tick(float DeltaSeconds)
@@ -67,6 +77,7 @@ void AWeirlineYard::Tick(float DeltaSeconds)
         return;
     }
     const auto& V = State->Read();
+    Ambience->Follow(V);
     const bool bRunning = V.Phase == EMotorPhase::Fitted;
     const bool bOnCrate = V.Revision == 0;
     const double Seconds = GetWorld()->GetTimeSeconds();

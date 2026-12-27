@@ -18,3 +18,9 @@ Run `python -B Tools/dev.py walk --frames standard` and `python -B Tools/dev.py 
 ## Gotchas
 
 Headless state checks produce no image. A valid PNG can still be blank or stale. These captures do not exercise manual aiming or scrolling. Do not report those interactions from a static image. Inspect `Source/Weirline/WeirlineRunner.cpp` for camera movement and `Source/Weirline/WeirlineYard.cpp` for the site.
+
+## Check sound
+
+Run `python -B Tools/dev.py walk --frames standard --sound` with an available audio device. The exercise renders the local stereo generator through the engine and then zeroes the output buffer. It checks for loaded steps, a lift, a release, a coupling and more than 4,096 generated samples while the pump is on. Read `sound` in the resulting receipt. An ordinary frame check requests no sound.
+
+Use normal solo play for an audible check. Approach the truck, set the motor down and back away. Compare boots on the drain with the clear lane. Fit the motor and walk south. Confirm the pump fades with distance. Joining a previously completed delivery should reveal a running pump without replaying the coupling. A successful buffer check cannot confirm what comes out of a speaker.

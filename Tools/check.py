@@ -78,6 +78,9 @@ def rules(sanitize: bool, trace: Path | None = None, tests: bool = True,
             subprocess.run([reader], cwd=work, env=env, check=True)
             if field_kit:
                 subprocess.run([reader, field_kit.resolve()], cwd=work, env=env, check=True)
+            effects = Path(work) / "foley.exe"
+            compile_program(effects, [ROOT / "Tests/SoundChecks.cpp", RULES / "Soundscape.cpp"])
+            subprocess.run([effects], cwd=work, env=env, check=True)
             subprocess.run([exe], cwd=work, env=env, check=True)
             subprocess.run([sys.executable, "-B", "Tests/PlaybackChecks.py", exe], cwd=ROOT, check=True)
             subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "Tests",

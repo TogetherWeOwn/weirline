@@ -3,7 +3,20 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
-from walk import verify
+from walk import verify, verify_mix
+
+
+class SoundCheck(unittest.TestCase):
+    def test_mix_requires_confirmed_events_and_active_buffers(self):
+        for events in (60, 62):
+            line = f"LogTemp: Display: WL mix events={events} powered=8192 muted=1"
+            self.assertEqual(verify_mix([line])["event_mask"], events)
+        for events in (0, 4, 56, 52, 44, 28, 124):
+            with self.assertRaises(RuntimeError):
+                verify_mix([f"WL mix events={events} powered=8192 muted=1"])
+        for bad in ([], [line, line], [line[:-1] + "0"], [line.replace("8192", "2048")]):
+            with self.assertRaises(RuntimeError):
+                verify_mix(bad)
 
 
 def trip(sprint=375):

@@ -9,6 +9,7 @@
 class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
 class UTexture2D;
+class UWeirlineAcoustics;
 
 UCLASS()
 class AWeirlineYard : public AActor
@@ -19,6 +20,7 @@ public:
     AWeirlineYard();
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
+    void Footfall(const FVector& At, bool bLoaded, bool bLeft) const;
     bool HasArt() const { return Parcel != nullptr; }
     UTexture2D* Image(Weirline::Sheet Id) const;
     UProceduralMeshComponent* Outfit(AActor* Runner) const;
@@ -27,6 +29,9 @@ public:
 private:
     void Bound(FVector At, FVector Size, double Heading = 0);
     bool OpenWorkshop();
+
+    UPROPERTY()
+    TObjectPtr<UWeirlineAcoustics> Ambience;
 
     UPROPERTY()
     TArray<TObjectPtr<UTexture2D>> Sheets;

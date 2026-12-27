@@ -162,6 +162,7 @@ def main():
     parser.add_argument("--port", type=int, default=17777)
     parser.add_argument("--impaired", action="store_true", help="pair test with simulated delay and loss")
     parser.add_argument("--control", action="store_true", help="disable the carrying sprint penalty")
+    parser.add_argument("--sound", action="store_true", help="measure the game mixer with its stereo output muted")
     parser.add_argument("--frames", choices=["standard", "narrow"], help="capture the solo test off screen")
     args = parser.parse_args()
     if sys.platform != "win32":
@@ -172,6 +173,8 @@ def main():
         parser.error("--impaired is only available for the pair test.")
     if args.control and args.command not in ("solo", "host", "walk"):
         parser.error("Use --control on the host or in solo play.")
+    if args.sound and not args.frames:
+        parser.error("Use --sound with a rendered walk.")
     if args.frames and args.command != "walk":
         parser.error("--frames is only available for the walk test.")
     ue = engine_root()
@@ -202,7 +205,7 @@ def main():
             build_info.record(ROOT, ue, REVISION, initial)
     elif args.command == "walk":
         from walk import exercise
-        exercise(ue, env, args.control, args.frames)
+        exercise(ue, env, args.control, args.frames, args.sound)
     elif args.command == "pair":
         from pair import exercise
         exercise(ue, env, args.port, args.impaired)

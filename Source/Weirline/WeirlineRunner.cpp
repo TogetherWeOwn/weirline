@@ -100,7 +100,12 @@ void AWeirlineRunner::Tick(float DeltaSeconds)
     const double Speed = VelocityNow.Size2D();
     const double Yaw = GetActorRotation().Yaw;
     const double GroundYaw = Speed < 10 ? Yaw : VelocityNow.Rotation().Yaw;
+    const int64 Foot = FMath::FloorToInt64(Steps * 2);
     Steps += Speed < 10 ? 0. : DeltaSeconds * Speed / (Speed >= 340 ? 260.0 : 187.0);
+    if (Foot != FMath::FloorToInt64(Steps * 2) && GetCharacterMovement()->IsMovingOnGround())
+    {
+        Yard->Footfall(GetActorLocation(), bLoaded, (Foot & 1) != 0);
+    }
     const int Frame = Weirline::Stride(Speed, Steps, GetWorld()->GetTimeSeconds());
     const auto Legs = Weirline::Facing(GroundYaw, Frame, bLoaded);
     const auto Body = Weirline::Facing(Yaw, Frame, bLoaded);

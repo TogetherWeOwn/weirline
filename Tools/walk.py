@@ -76,7 +76,18 @@ def images(folder, size):
     return names
 
 
-def exercise(ue: Path, env: dict[str, str], control: bool, frames: str | None):
+def verify_mix(rows):
+    reports = [r for r in rows if "WL mix " in r]
+    require(len(reports) == 1, "Expected one mix check after the pump starts")
+    report = re.search(r"WL mix events=(\d+) powered=(\d+) muted=1$", reports[0])
+    require(report is not None, "Invalid mix report")
+    events, samples = map(int, report.groups())
+    require(events in (60, 62) and samples > 4096,
+            "Expected loaded footsteps, pickup, drop, engagement and pump samples")
+    return {"event_mask": events, "powered_samples": samples, "muted": True}
+
+
+def exercise(ue: Path, env: dict[str, str], control: bool, frames: str | None, sound: bool = False):
     build = build_info.verified(ROOT, ue, REVISION)
     folder = ROOT / "Saved" / "Proof" / uuid.uuid4().hex.upper()
     folder.mkdir(parents=True)
@@ -85,6 +96,10 @@ def exercise(ue: Path, env: dict[str, str], control: bool, frames: str | None):
     candidate = workshop.verify() if size else None
     log = folder / "walk.log"
     command = start_editor(ue, "solo", 17777, control, log, "walk", size)
+    if sound:
+        require(size is not None, "The sound check needs a rendered walk")
+        command.remove("-nosound")
+        command += ["-WLCheckMix"]
     command += ["-ExecCmds=t.MaxFPS 30"]
     started = time.monotonic()
     with (folder / "walk.stdout").open("xb") as out:
@@ -92,6 +107,8 @@ def exercise(ue: Path, env: dict[str, str], control: bool, frames: str | None):
                check=True, timeout=1800 if size else 300, creationflags=sp.BELOW_NORMAL_PRIORITY_CLASS)
     rows = log.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     proof = verify(rows, control)
+    if sound:
+        proof["sound"] = verify_mix(rows)
     if candidate:
         workshop.confirm(ROOT, candidate, rows)
         proof["workshop"] = candidate
