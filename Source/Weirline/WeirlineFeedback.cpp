@@ -45,6 +45,22 @@ const FLinearColor Night(.009f,.019f,.019f,.98f);
 const FLinearColor Moss(.043f,.095f,.09f,1);
 const FLinearColor Amber(.99f,.55f,.13f,1);
 const FLinearColor Haze(.67f,.81f,.78f,1);
+
+const FButtonStyle& FieldButton()
+{
+    static const FButtonStyle Style = []
+    {
+        FButtonStyle Button = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
+        FSlateBrush Base = *FCoreStyle::Get().GetBrush("WhiteBrush");
+        FSlateBrush Hover = Base;
+        FSlateBrush Down = Base;
+        Hover.TintColor = FSlateColor(FLinearColor(1.32f,1.32f,1.32f,1));
+        Down.TintColor = FSlateColor(FLinearColor(.78f,.78f,.78f,1));
+        Button.SetNormal(Base).SetHovered(Hover).SetPressed(Down);
+        return Button;
+    }();
+    return Style;
+}
 }
 
 const TCHAR* FWeirlineStudy::Prompt() const
@@ -174,7 +190,8 @@ void FWeirlineStudy::Draw()
     const auto Action = [&](const TCHAR* Title, void(FWeirlineStudy::*Fn)(), bool Primary)
     {
         Buttons->AddSlot().AutoWidth().Padding(0,2,8,2)
-        [SAssignNew(LastButton,SButton).ContentPadding(FMargin(15,9)).ButtonColorAndOpacity(Primary ? Amber : Moss)
+        [SAssignNew(LastButton,SButton).ButtonStyle(&FieldButton())
+            .ContentPadding(FMargin(15,9)).ButtonColorAndOpacity(Primary ? Amber : Moss)
             .OnClicked_Lambda([Weak,Fn]()
             {
                 if (auto Self = Weak.Pin()) ((*Self).*Fn)();
@@ -227,7 +244,7 @@ void FWeirlineStudy::Draw()
             for (int32 I=1; I<=4; ++I)
             {
                 Options->AddSlot().FillWidth(1).Padding(0,0,4,0)
-                [SNew(SButton).ContentPadding(FMargin(6,8)).HAlign(HAlign_Center)
+                [SNew(SButton).ButtonStyle(&FieldButton()).ContentPadding(FMargin(6,8)).HAlign(HAlign_Center)
                     .ButtonColorAndOpacity_Lambda([Weak,I]()
                     {
                         const auto Self = Weak.Pin();
