@@ -71,10 +71,12 @@ def crew(ue: Path, env: dict[str, str], port: int, folder: Path, impaired: bool,
                     events.put((name, row))
         events.put((name, None))
 
-    def launch(name, role=None, size=None):
+    def launch(name, role=None, size=None, *, visit=None):
         require(name not in children, "Duplicate process name")
         command = start_editor(ue, "host" if name == "host" else "join", port, False,
                                folder / (name + ".log"), role, size, sluice=sluice, station=station)
+        if visit:
+            command.append("-WLVisit=" + str(visit))
         if size:
             command.remove("-nosound")
             command += ["-WLCheckMix"]

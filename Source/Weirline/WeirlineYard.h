@@ -5,6 +5,7 @@
 #include "GameFramework/HUD.h"
 #include "Rules/FieldKit.h"
 #include "WeirlineMatch.h"
+#include "WeirlineRound.h"
 #include "WeirlineYard.generated.h"
 
 class UMaterialInstanceDynamic;
@@ -26,6 +27,10 @@ public:
     void See(const FCrossingEvent& Event);
     UTexture2D* Flashes() const;
     bool BarrelTip(const AWeirlineState& State, int32 SourceId, FVector& World) const;
+    bool HasRound() const { return !RoomArt.IsEmpty(); }
+    UTexture2D* Picture(FName Key) const { return RoomArt.FindRef(Key); }
+    const FWardPage* Page(FName Key) const { return Pages.Find(Key); }
+    void Sound(EWardCue Cue) const;
     UTexture2D* Gear() const { return Supplies; }
     struct FMark
     {
@@ -40,6 +45,12 @@ public:
 
 private:
     bool OpenWorkshop();
+    void LoadRound();
+
+    UPROPERTY()
+    TMap<FName, TObjectPtr<UTexture2D>> RoomArt;
+    TMap<FName, FWardPage> Pages;
+
     void LoadWatcher(UMaterialInterface* Material);
     void Sighted(const FWatchView& View);
     void LoadStation(UMaterialInterface* Material);
@@ -99,6 +110,9 @@ public:
     virtual void DrawHUD() override;
 
 private:
+    void DrawRound(const FWardView& Round, const AWeirlineController& PC, const AWeirlineYard& Yard);
+    void Stencil(const AWeirlineYard& Yard, const FString& Text, float X, float Y, float Advance,
+                 FLinearColor Color, bool bCenter = false);
     FString DrawCrossing(const AWeirlineState& State, const AWeirlineController& PC,
                          const AWeirlineYard& Yard, float Scale);
 

@@ -185,7 +185,7 @@ def verify(lines, route, size, impaired=False):
             "input": "simulated controller keys and projected pointer"}
 
 
-def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, impaired: bool, pace=None):
+def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, impaired: bool, pace=None, visit=None):
     build = build_info.verified(ROOT, ue, REVISION)
     candidate = workshop.verify()
     bank = workshop.verify_lock(candidate["layout"])
@@ -194,14 +194,18 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
     print("Crossing proof:", folder, flush=True)
     size = walk.SIZES[frames]
     log = folder / "pilot.log"
+    test = {"reserve": 1, "recount": 2}.get(visit)
+    if test:
+        (folder / "ward").mkdir()
     if route in ("advance", "escort"):
         with crew(ue, env, port, folder, impaired, sluice=True) as game:
             if route == "advance":
                 game.launch("mate", "witness")
                 game.until("observer arrival", lambda: game.has("mate", " rev=0 "))
-                game.launch("pilot", "advance", size)
+                game.launch("pilot", "advance", size, visit=test)
                 game.until("delivered and recorded", lambda: game.has("pilot", "WL crossing complete path=advance")
-                           and game.has("mate", " rev=4 "))
+                           and game.has("mate", " rev=4 ") and
+                           (not test or game.has("mate", "WL viewed step=8 ")))
             else:
                 game.launch("pilot", "escort", size)
                 game.until("first courier ready", lambda: game.has("pilot", "WL plate name=arrival "))
@@ -212,6 +216,8 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
             lines = game.captured
     else:
         command = start_editor(ue, "solo", port, False, log, route, size, sluice=True, pace=pace)
+        if test:
+            command.append("-WLVisit=" + str(test))
         command.remove("-nosound")
         command += ["-WLCheckMix", "-UseFixedTimeStep", "-FixedSeed", "-FPS=30", "-DeterministicAudio"]
         with (folder / "pilot.stdout").open("xb") as out:
@@ -220,6 +226,10 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
         lines = {}
     pilot = log.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     lines["pilot"] = pilot
+    if test:
+        import ward
+        report, pilot = ward.check(lines, test, folder, size)
+        lines["pilot"] = pilot
     if route == "rush":
         from pace import verify_rush
         proof = verify_rush(pilot, size, pace)
@@ -233,6 +243,8 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
     require([r[r.index("WL sluice "):] for r in pilot if "WL sluice " in r] == [loaded],
             "Unexpected or missing crossing art and sound")
     require(workshop.verify_lock(candidate["layout"]) == bank, "Crossing kit changed during play")
+    if test:
+        proof["ward"] = report
     names = walk.check_frames(folder, size, proof["frames"])
     proof["frames"] = {name: build_info.digest(folder / name) for name in names}
     proof["sound"]["take"] = walk.save_take(folder, pilot)

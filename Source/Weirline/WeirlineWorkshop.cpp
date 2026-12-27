@@ -201,7 +201,11 @@ bool AWeirlineYard::OpenWorkshop()
         LayerMesh->RegisterComponent();
     }
 
-    if (FParse::Param(FCommandLine::Get(), TEXT("WLSluice"))) LoadWatcher(Solid);
+    if (FParse::Param(FCommandLine::Get(), TEXT("WLSluice")))
+    {
+        LoadWatcher(Solid);
+        LoadRound();
+    }
     if (FParse::Param(FCommandLine::Get(), TEXT("WLStation"))) LoadStation(Solid);
     const TArray<FVector2D> Full = {{0,0}, {1,0}, {1,1}, {0,1}};
     for (const auto& Lamp : Kit->Lamps)

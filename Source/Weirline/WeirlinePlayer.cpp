@@ -32,6 +32,7 @@ void AWeirlineController::BeginPlay()
             (bProbe || FParse::Param(FCommandLine::Get(), TEXT("WLObserve")));
         bClaimAfterRival = RoleName == TEXT("second");
         bContender = RoleName == TEXT("contest") || bClaimAfterRival;
+        FParse::Value(FCommandLine::Get(), TEXT("WLVisit="), PageTest);
         bWest = RoleName == TEXT("west");
         bRush = RoleName == TEXT("rush");
         bTogether = RoleName == TEXT("advance");
@@ -77,6 +78,10 @@ void AWeirlineController::EndPlay(const EEndPlayReason::Type Reason)
 void AWeirlineController::SetupInputComponent()
 {
     Super::SetupInputComponent();
+    InputComponent->BindKey(EKeys::W, IE_Pressed, this, &AWeirlineController::ToDesk);
+    InputComponent->BindKey(EKeys::A, IE_Pressed, this, &AWeirlineController::ToCot);
+    InputComponent->BindKey(EKeys::S, IE_Pressed, this, &AWeirlineController::ToLanding);
+    InputComponent->BindKey(EKeys::D, IE_Pressed, this, &AWeirlineController::ToTaps);
     InputComponent->BindKey(EKeys::F8, IE_Pressed, this, &AWeirlineController::MarkPoint);
     InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AWeirlineController::Fire);
     InputComponent->BindKey(EKeys::R, IE_Pressed, this, &AWeirlineController::Reload);
@@ -118,8 +123,9 @@ void AWeirlineController::PlayerTick(float DeltaSeconds)
         return;
     }
 #endif
-    const double X = int32(IsInputKeyDown(EKeys::W)) - int32(IsInputKeyDown(EKeys::S));
-    const double Y = int32(IsInputKeyDown(EKeys::D)) - int32(IsInputKeyDown(EKeys::A));
+    if (Room.bInside) UpdateRoom(DeltaSeconds);
+    const double X = Room.bInside ? 0 : int32(IsInputKeyDown(EKeys::W)) - int32(IsInputKeyDown(EKeys::S));
+    const double Y = Room.bInside ? 0 : int32(IsInputKeyDown(EKeys::D)) - int32(IsInputKeyDown(EKeys::A));
     Runner->AddMovementInput(FVector(X, Y, 0).GetSafeNormal());
 
     bool bRecord = Playtest.IsValid();
@@ -148,6 +154,7 @@ void AWeirlineController::PlayerTick(float DeltaSeconds)
     }
 #endif
 
+    if (Room.bInside) return;
     float MouseX, MouseY;
     if (GetMousePosition(MouseX, MouseY))
     {
@@ -182,6 +189,7 @@ bool AWeirlineController::AimPoint(float X, float Y, FVector& Aim) const
 
 void AWeirlineController::ZoomIn()
 {
+    if (Room.bInside) return;
     if (auto* Runner = Cast<AWeirlineRunner>(GetPawn()))
     {
         Runner->Zoom(-120);
@@ -190,6 +198,7 @@ void AWeirlineController::ZoomIn()
 
 void AWeirlineController::ZoomOut()
 {
+    if (Room.bInside) return;
     if (auto* Runner = Cast<AWeirlineRunner>(GetPawn()))
     {
         Runner->Zoom(120);
@@ -198,6 +207,7 @@ void AWeirlineController::ZoomOut()
 
 void AWeirlineController::StartSprint()
 {
+    if (Room.bInside) return;
     ServerSprint(true);
 }
 
@@ -216,6 +226,16 @@ void AWeirlineController::ServerSprint_Implementation(bool bActive)
 
 void AWeirlineController::Use()
 {
+    if (Room.bInside) return TurnPage(FWardVisit::Input::Use);
+    if (CanVisit())
+    {
+        StopSprint();
+        Room = FWardVisit{};
+        Room.bInside = true;
+        Room.Observed = GetWorld()->GetGameState<AWeirlineState>()->Ward().Phase();
+        NextPage = GetWorld()->GetTimeSeconds() + .2;
+        return;
+    }
     const auto* State = GetWorld()->GetGameState<AWeirlineState>();
     if (State && PlayerState && State->Read().Revision >= 0)
     {
@@ -227,6 +247,11 @@ void AWeirlineController::Use()
 
 void AWeirlineController::Drop()
 {
+    if (Room.bInside)
+    {
+        Room = FWardVisit{};
+        return;
+    }
     if (const auto* State = GetWorld()->GetGameState<AWeirlineState>())
     {
         if (PlayerState && State->Relief().Carrying(PlayerState->GetPlayerId()))
@@ -303,6 +328,7 @@ void AWeirlineController::Snapshot()
 
 void AWeirlineController::Fire()
 {
+    if (Room.bInside) return;
     const auto* State = GetWorld()->GetGameState<AWeirlineState>();
     if (!State || !State->Watch().Enabled()) return;
     float X, Y;
@@ -324,6 +350,7 @@ void AWeirlineController::Fire()
 
 void AWeirlineController::Reload()
 {
+    if (Room.bInside) return;
     const auto* State = GetWorld()->GetGameState<AWeirlineState>();
     if (State && State->Watch().Enabled()) ServerTrigger(FIntPoint::ZeroValue, true);
 }

@@ -5,6 +5,7 @@
 #include "GameFramework/GameStateBase.h"
 #include "Rules/Crossing.h"
 #include "Rules/Recovery.h"
+#include "Rules/Round.h"
 #include "WeirlineMatch.generated.h"
 
 class APlayerStart;
@@ -149,6 +150,36 @@ struct TStructOpsTypeTraits<FReliefView> : TStructOpsTypeTraitsBase2<FReliefView
     enum { WithNetSerializer = true };
 };
 
+USTRUCT()
+struct FWardView
+{
+    GENERATED_BODY()
+
+    UPROPERTY()
+    uint8 Step = 0;
+
+    UPROPERTY()
+    bool bLoose = false;
+
+    UPROPERTY()
+    uint8 Source = 0;
+
+    UPROPERTY()
+    uint8 Decision = 0;
+
+    UPROPERTY()
+    int32 Last = INDEX_NONE;
+
+    Weirline::Ward::Phase Phase() const { return static_cast<Weirline::Ward::Phase>(Step); }
+    bool NetSerialize(FArchive& Ar, UPackageMap*, bool& bSuccess);
+};
+
+template<>
+struct TStructOpsTypeTraits<FWardView> : TStructOpsTypeTraitsBase2<FWardView>
+{
+    enum { WithNetSerializer = true };
+};
+
 class AWeirlineController;
 
 UCLASS()
@@ -157,6 +188,7 @@ class AWeirlineState : public AGameStateBase
     GENERATED_BODY()
 
 public:
+    const FWardView& Ward() const { return Round; }
     const FMotorView& Read() const { return Motor; }
     const FWatchView& Watch() const { return Watcher; }
     const FReliefView& Relief() const { return Station; }
@@ -170,6 +202,9 @@ private:
 
     UPROPERTY()
     TObjectPtr<AWeirlineYard> Yard;
+
+    UPROPERTY(Replicated)
+    FWardView Round;
 
     UPROPERTY(Replicated)
     FMotorView Motor;
@@ -199,6 +234,7 @@ public:
     virtual void Logout(AController* Exiting) override;
     Weirline::Result Interact(APlayerController& Sender, Weirline::Request Order);
     Weirline::Recovery::Reply Assist(AWeirlineController& Sender, Weirline::Recovery::Order Request);
+    void Visit(AWeirlineController& Sender, uint8 Seen, uint8 Intent);
     void Detach(AController& Sender);
 
 private:
@@ -217,6 +253,7 @@ private:
     int32 Serial = 0;
     bool bCrossing = false;
     Weirline::Crossing::Sentry Lookout;
+    Weirline::Ward::Round Shift;
     Weirline::Recovery::Exercise Match;
     Weirline::Pace CarryMode = Weirline::Pace::Legacy;
 };

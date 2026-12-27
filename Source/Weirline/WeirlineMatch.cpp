@@ -39,6 +39,7 @@ bool FMotorView::NetSerialize(FArchive& Ar, UPackageMap*, bool& bSuccess)
 void AWeirlineState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(AWeirlineState, Round);
     DOREPLIFETIME(AWeirlineState, Motor);
     DOREPLIFETIME(AWeirlineState, Watcher);
     DOREPLIFETIME(AWeirlineState, Station);
@@ -205,6 +206,38 @@ Weirline::Recovery::Reply AWeirlineGameMode::Assist(AWeirlineController& Sender,
         Person.Who.Id, int32(Request.Action), Request.Seen.Value, Person.Here.X, Person.Here.Y, int32(Outcome));
     if (Outcome == Reply::Applied) PublishRelief(uint8(Request.Action));
     return Outcome;
+}
+
+bool FWardView::NetSerialize(FArchive& Ar, UPackageMap*, bool& bSuccess)
+{
+    Ar << Step << bLoose << Source << Decision << Last;
+    bSuccess = !Ar.IsError() && Step <= uint8(Weirline::Ward::Phase::Finished) &&
+        Source <= uint8(Weirline::Ward::Lead::Cup) && Decision <= uint8(Weirline::Ward::Outcome::Recount);
+    return bSuccess;
+}
+
+void AWeirlineGameMode::Visit(AWeirlineController& Sender, uint8 Seen, uint8 Intent)
+{
+    using namespace Weirline::Ward;
+    const auto* Identity = Sender.GetPlayerState<APlayerState>();
+    const APawn* Body = Sender.GetPawn();
+    if (!bCrossing || !StationMode.IsEmpty() || !IsValid(Identity) || !IsValid(Body) ||
+        Body->GetController() != &Sender) return;
+    const auto ReplyCode = Shift.Apply(Match.Read(), {Identity->GetPlayerId()}, PositionOf(Body),
+                                        Phase(Seen), Action(Intent));
+    const auto& R = Shift.Read();
+    UE_LOG(LogTemp, Display, TEXT("WL ward player=%d seen=%u action=%u reply=%d phase=%d loose=%d lead=%d result=%d"),
+        Identity->GetPlayerId(), uint32(Seen), uint32(Intent), int32(ReplyCode), int32(R.At), int32(R.Loose),
+        int32(R.Source), int32(R.Decision));
+    if (ReplyCode != Reply::Accepted) return;
+    auto* View = GetGameState<AWeirlineState>();
+    auto& Round = View->Round;
+    Round.Step = uint8(R.At);
+    Round.bLoose = R.Loose;
+    Round.Source = uint8(R.Source);
+    Round.Decision = uint8(R.Decision);
+    Round.Last = R.Last.Id;
+    View->ForceNetUpdate();
 }
 
 void AWeirlineGameMode::Detach(AController& Sender)

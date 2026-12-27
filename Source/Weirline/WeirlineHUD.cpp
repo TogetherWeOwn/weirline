@@ -111,6 +111,11 @@ void AWeirlineHUD::DrawHUD()
         DrawText(TEXT("Restore the local station art and join with --station."), FLinearColor::White, 24, 24);
         return;
     }
+    if (Controller->Visit().bInside && Yard->HasRound())
+    {
+        DrawRound(State->Ward(), *Controller, *Yard);
+        return;
+    }
     const bool bLoaded = V.HeldBy(Id);
     const bool bDone = V.Phase == EMotorPhase::Fitted;
     const FVector Here = Controller->GetPawn()->GetActorLocation();
@@ -144,24 +149,7 @@ void AWeirlineHUD::DrawHUD()
                                         bool bCenter = false)
     {
         const float Advance = FMath::Max(6.f, FMath::RoundToFloat(6 * S * Size));
-        // Only sample the five by seven ink cells. At minimum scale, including the
-        // two-texel gutters would put every sample on a stroke boundary.
-        const float GlyphWidth = FMath::RoundToFloat(Advance * 5.f / 6.f);
-        const float GlyphHeight = FMath::RoundToFloat(Advance * 7.f / 6.f);
-        const float Inset = FMath::FloorToFloat(Advance / 12.f);
-        const float Top = FMath::RoundToFloat(Y) + Inset;
-        float Left = FMath::RoundToFloat(X - (bCenter ? Text.Len()*Advance*.5f : 0)) + Inset;
-        for (const TCHAR Symbol : Text)
-        {
-            if (Symbol > 32 && Symbol < 96)
-            {
-                const int Cell = int(Symbol) - 32;
-                DrawTexture(Yard->Image(Sheet::Stencil), Left, Top, GlyphWidth, GlyphHeight,
-                            (24 * (Cell % 16) + 2) / 384.f, (32 * (Cell / 16) + 2) / 128.f,
-                            20.f / 384.f, 28.f / 128.f, Color);
-            }
-            Left += Advance;
-        }
+        Stencil(*Yard, Text, X, Y, Advance, Color, bCenter);
     };
     FString Contact;
     const bool bActive = State->Watch().Enabled() && !bDone;
@@ -317,6 +305,12 @@ void AWeirlineHUD::DrawHUD()
         DrawRect(Sea,W*.5f-153*S,Feet-47*S,4*S,39*S);
         Letter(Aid.Action,W*.5f,Feet-36*S,1.88f,Paper,true);
     }
+    else if (Controller->CanVisit())
+    {
+        DrawRect(Ink,W*.5f-153*S,Feet-47*S,306*S,39*S);
+        DrawRect(Sea,W*.5f-153*S,Feet-47*S,4*S,39*S);
+        Letter(TEXT("E   ENTER CLINIC"),W*.5f,Feet-36*S,1.88f,Paper,true);
+    }
     else if (bReady && bMotor && !R.Carrying(Id) && !R.Out(Id) &&
              (bLoaded || FVector::Dist2D(Here,FVector(V.Site.X,V.Site.Y,0)) <= Weirline::ReachCm))
     {
@@ -365,5 +359,28 @@ void AWeirlineHUD::DrawHUD()
         const double Full = bStunned ? Weirline::Crossing::RecoverySeconds : Weirline::Crossing::ChangeSeconds;
         const float Progress = float(FMath::Clamp(1.0 - Left/Full, 0.0, 1.0));
         DrawRect(bStunned ? Warn : Sea, KeyX+14*S, Feet-10*S, 176*S*Progress, 2*S);
+    }
+}
+
+void AWeirlineHUD::Stencil(const AWeirlineYard& Yard, const FString& Text, float X, float Y,
+                            float Advance, FLinearColor Color, bool bCenter)
+{
+    // Only sample the five by seven ink cells. At minimum scale, including the
+    // two-texel gutters would put every sample on a stroke boundary.
+    const float GlyphWidth = FMath::RoundToFloat(Advance * 5.f / 6.f);
+    const float GlyphHeight = FMath::RoundToFloat(Advance * 7.f / 6.f);
+    const float Inset = FMath::FloorToFloat(Advance / 12.f);
+    const float Top = FMath::RoundToFloat(Y) + Inset;
+    float Left = FMath::RoundToFloat(X - (bCenter ? Text.Len()*Advance*.5f : 0)) + Inset;
+    for (const TCHAR Symbol : Text)
+    {
+        if (Symbol > 32 && Symbol < 96)
+        {
+            const int Cell = int(Symbol) - 32;
+            DrawTexture(Yard.Image(Weirline::Sheet::Stencil), Left, Top, GlyphWidth, GlyphHeight,
+                        (24 * (Cell % 16) + 2) / 384.f, (32 * (Cell / 16) + 2) / 128.f,
+                        20.f / 384.f, 28.f / 128.f, Color);
+        }
+        Left += Advance;
     }
 }

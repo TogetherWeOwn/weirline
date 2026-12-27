@@ -157,11 +157,13 @@ void AWeirlineController::Treat()
 
 void AWeirlineController::ReturnToDepot()
 {
+    if (Room.bInside) return TurnPage(FWardVisit::Input::First);
     RequestAid(uint8(Weirline::Recovery::Intent::ReturnToDepot));
 }
 
 void AWeirlineController::ReturnToClinic()
 {
+    if (Room.bInside) return TurnPage(FWardVisit::Input::Second);
     RequestAid(uint8(Weirline::Recovery::Intent::ReturnToClinic));
 }
 

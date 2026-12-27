@@ -62,3 +62,17 @@ python -B Tools/dev.py crossing --approach escort --frames narrow --impaired
 ```
 
 The first window renders off screen. The second player uses the movement and use keys in a headless client. Confirm both players received each cargo revision. The escort has three rounds after the two shots. The carrier moves after the first hit and has five rounds at delivery. No handoff or drop occurs. Check for the partner under the carrier label and for a restored station on the final frame. Preserve the logs if the two views differ.
+
+## Stay for the clinic round
+
+Keep the private Round kit in Local/Round. The basic crossing works without it. With the kit present, fit the motor, stay near the pump and press E to enter. The direction keys select a stop. Follow E for single actions. When two choices appear, use 1 or 2. Q leaves for the yard. Re-enter to pick up the same round. The night and morning are part of this encounter. No persistent time or balance changes.
+
+Run these from a verified editor build.
+
+```powershell
+python -B Tools/dev.py crossing --visit reserve
+python -B Tools/dev.py crossing --approach west --visit recount --frames narrow
+python -B Tools/dev.py crossing --approach advance --visit reserve --impaired
+```
+
+Check the ward folder inside each proof. Inspect the walk, both water states, the bedside choice, the changed count, the second source and the ending. The drive presses E on a choice as a negative control and leaves and rejoins before signing. Compare two separate stereo takes. For the impaired case, require both clients to see each server decision once. The observer remains outside and cannot prove that a second person enjoyed the visit.

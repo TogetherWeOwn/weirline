@@ -22,6 +22,9 @@ struct FCanalFeed
         float Level;
         float Pan;
     };
+    TCircularQueue<EWardCue> RoomEvents{32};
+    TArray<TArray<int16>> Ward;
+    std::atomic<uint32> HeardRoom{0};
     TCircularQueue<FAid> Gestures{32};
     Weirline::Recovery::Recordings Station;
     std::atomic<float> Flow{0};
@@ -30,6 +33,7 @@ struct FCanalFeed
     bool bTest = false;
 
 #if !UE_BUILD_SHIPPING
+    std::atomic<bool> NewTake{false};
     TArray<int16> Capture;
     std::atomic<int32> Written{0};
     std::atomic<int32> Rate{0};
@@ -97,6 +101,15 @@ public:
             LockMix.Play(Feed->Station[Gesture.Index], Gesture.Level, Gesture.Pan, 0);
             Batch |= 1u << (20 + Gesture.Index / 3);
         }
+        EWardCue RoomEvent{};
+        uint32 RoomSounds = 0;
+        while (Feed->RoomEvents.Dequeue(RoomEvent))
+        {
+            const auto& Clip = Feed->Ward[int32(RoomEvent)];
+            const float Gain = RoomEvent == EWardCue::Boot ? .28f : .89f;
+            LockMix.Play({Clip.GetData(), std::size_t(Clip.Num())}, Gain, -.12f, 0);
+            RoomSounds |= 1u << uint32(RoomEvent);
+        }
         const float Current = Feed->Flow.load();
         Mix.SetFlow(Current);
         const std::span<float> Stereo(Out, static_cast<std::size_t>(Count));
@@ -105,7 +118,8 @@ public:
         if (Feed->bTest)
         {
 #if !UE_BUILD_SHIPPING
-            Feed->Record(Out, Count, PlaybackRate, Batch != 0);
+            if (Feed->NewTake.exchange(false)) Feed->Written.store(0);
+            Feed->Record(Out, Count, PlaybackRate, Batch != 0 || RoomSounds != 0);
 #endif
             float Peak = 0;
             for (int32 I = 0; I < Count; ++I)
@@ -116,6 +130,7 @@ public:
             if (Peak > 0 && Peak < 1.f)
             {
                 Feed->Heard.fetch_or(Batch);
+                Feed->HeardRoom.fetch_or(RoomSounds);
                 if (Current > 0)
                 {
                     Feed->PoweredSamples.fetch_add(Count);
@@ -171,6 +186,16 @@ ISoundGeneratorPtr UWeirlineAcoustics::CreateSoundGenerator(const FSoundGenerato
     return MakeShared<FCanalGenerator, ESPMode::ThreadSafe>(Feed.ToSharedRef(), FMath::RoundToInt(Params.SampleRate));
 }
 
+void UWeirlineAcoustics::PrimeRoom(TArray<TArray<int16>>&& Takes)
+{
+    WardClips = MoveTemp(Takes);
+}
+
+void UWeirlineAcoustics::PlayRoom(EWardCue Cue)
+{
+    if (Feed && Feed->Ward.IsValidIndex(int32(Cue))) Feed->RoomEvents.Enqueue(Cue);
+}
+
 void UWeirlineAcoustics::Listen()
 {
     if (!FParse::Param(FCommandLine::Get(), TEXT("nosound")) && GetWorld()->AllowAudioPlayback())
@@ -178,6 +203,7 @@ void UWeirlineAcoustics::Listen()
         Feed = MakeShared<FCanalFeed, ESPMode::ThreadSafe>();
         Feed->Bank = MoveTemp(Trial);
         Feed->Station = MoveTemp(Help);
+        Feed->Ward = MoveTemp(WardClips);
 #if !UE_BUILD_SHIPPING
         Feed->bTest = FParse::Param(FCommandLine::Get(), TEXT("WLCheckMix"));
         if (Feed->bTest)
@@ -207,7 +233,10 @@ bool UWeirlineAcoustics::SaveTake(const FString& Folder) const
     {
         return false;
     }
+    Feed->NewTake.store(true);
     UE_LOG(LogTemp, Display, TEXT("WL take frames=%d rate=%d"), Count / 2, Feed->Rate.load());
+    if (Feed->HeardRoom.load())
+        UE_LOG(LogTemp, Display, TEXT("WL room mix=%u muted=1"), Feed->HeardRoom.load());
     if (!Feed->Station.front().empty())
         UE_LOG(LogTemp, Display, TEXT("WL gestures mask=%u muted=1"), (Feed->Heard.load() >> 20) & 63u);
     return true;

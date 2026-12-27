@@ -48,6 +48,13 @@ void AWeirlineController::ExerciseProbe()
     }
     if (bWatchChanges)
     {
+        const auto& R = State->Ward();
+        if (LastPage != R.Step)
+        {
+            LastPage = R.Step;
+            UE_LOG(LogTemp, Display, TEXT("WL viewed step=%d actor=%d cap=%d source=%d decision=%d"),
+                LastPage, R.Last, int32(R.bLoose), int32(R.Source), int32(R.Decision));
+        }
         const auto& Trial = State->Watch();
         if (LastResolve != Trial.Resolve || LastThreat != Trial.Traveler)
         {

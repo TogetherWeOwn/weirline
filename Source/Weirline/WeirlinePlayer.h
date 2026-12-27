@@ -6,6 +6,7 @@
 #include "InputCoreTypes.h"
 #include "Rules/FieldKit.h"
 #include "Rules/Crossing.h"
+#include "WeirlineRound.h"
 #include "WeirlinePlayer.generated.h"
 
 class UCameraComponent;
@@ -79,6 +80,8 @@ public:
     FWeirlineStudy* Study() const { return Playtest.Get(); }
     FString Response() const;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+    const FWardVisit& Visit() const { return Room; }
+    bool CanVisit() const;
     int32 Rounds() const { return Ammo; }
     double LoadingUntil() const { return Changing; }
     double SafeAfter() const { return Staggered; }
@@ -88,6 +91,19 @@ private:
     TSharedPtr<FWeirlineStudy> Playtest;
     bool bMarkPoint = false;
     void MarkPoint() { bMarkPoint = true; }
+    FWardVisit Room;
+    double NextPage = 0.;
+    void TurnPage(FWardVisit::Input Key);
+    void UpdateRoom(float DeltaSeconds);
+    void ToDesk();
+    void ToLanding();
+    void ToCot();
+    void ToTaps();
+    void GoTo(Weirline::Ward::Stop Stop);
+
+    UFUNCTION(Server, Reliable)
+    void ServerWard(uint8 Seen, uint8 Intent);
+
     void Fire();
     void Reload();
     bool AimPoint(float X, float Y, FVector& Aim) const;
@@ -153,6 +169,12 @@ private:
         Turn, Slip, Screened, Hidden, Flank, Rejoin, Still, Running, Arrival, Delivery,
         WaitForLift, DrawFire, Cover, FollowUp, CatchUp, AtPump
     };
+    void ExerciseWard();
+    int32 PageTest = 0;
+    int32 PageIndex = -1;
+    int32 LastPage = -1;
+    bool bCapturedPage = false;
+    bool bWalkingPhoto = false;
     void ExerciseCrossing();
     void ExerciseBarrier(double Age);
     void ExerciseBarrels();

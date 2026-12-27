@@ -64,6 +64,7 @@ void AWeirlineController::ExerciseCrossing()
     auto* Runner = Cast<AWeirlineRunner>(GetPawn());
     if (bFinished || !State || !Runner) return;
     const auto& V = State->Read();
+    if (PageIndex >= 0) return ExerciseWard();
     const auto& Guard = State->Watch();
     const double Now = GetWorld()->GetTimeSeconds();
     const double Age = Now - StepStart;
@@ -413,6 +414,13 @@ void AWeirlineController::ExerciseCrossing()
             auto* Sounds = Yard->FindComponentByClass<UWeirlineAcoustics>();
             if (!Sounds || !Sounds->SaveTake(ProofFolder))
                 UE_LOG(LogTemp, Error, TEXT("WL trial sound missing"));
+        }
+        if (PageTest > 0)
+        {
+            UE_LOG(LogTemp, Display, TEXT("WL start round=%d"), PageTest);
+            PageIndex = 0;
+            StepStart = Now;
+            return;
         }
         UE_LOG(LogTemp, Display, TEXT("WL crossing complete path=%s"),
             bWest ? TEXT("west") : bTogether ? TEXT("advance") : bRush ? TEXT("rush") :
