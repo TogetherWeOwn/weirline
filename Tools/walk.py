@@ -16,7 +16,7 @@ import workshop
 from check import rules
 from dev import ROOT, REVISION, start_editor
 from history import ORDER, STATE, host_events
-from pair import FATAL, VIEW, check_pad, require
+from drivers import FATAL, VIEW, check_pad, require
 
 SIZES = {"standard": (1280, 800), "narrow": (800, 600)}
 KEY = re.compile(r"WL key name=(\w+) state=(down|up)")
@@ -72,6 +72,10 @@ def images(folder, size, survey=None):
     names = [f"yard-{revision}.png" for revision in range(5)]
     if survey:
         names.extend(survey)
+    return check_frames(folder, size, names)
+
+
+def check_frames(folder, size, names):
     seen = set()
     for name in names:
         path = folder / name

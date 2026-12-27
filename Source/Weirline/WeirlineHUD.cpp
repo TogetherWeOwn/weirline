@@ -73,6 +73,14 @@ void AWeirlineHUD::DrawHUD()
             Left += Advance;
         }
     };
+    FString Contact;
+    const bool bActive = State->Watch().Enabled() && !bDone;
+    if (bActive) Contact = DrawCrossing(*State, *Controller, *Yard, S);
+    const double Clock = State->GetServerWorldTimeSeconds();
+    const bool bStunned = bActive && Controller->SafeAfter() > Clock;
+    const bool bChanging = bActive && Controller->LoadingUntil() > Clock;
+    const bool bReady = !bStunned && !bChanging;
+
     FString Objective = TEXT("LIFT THE MOTOR");
     if (V.Revision < 0)
     {
@@ -86,6 +94,14 @@ void AWeirlineHUD::DrawHUD()
     {
         Objective = TEXT("FIT AT INTAKE");
     }
+    else if (bStunned)
+    {
+        Objective = TEXT("TAKE COVER");
+    }
+    else if (bChanging)
+    {
+        Objective = TEXT("RELOADING");
+    }
     else if (!bTarget)
     {
         Objective = TEXT("ESCORT CARRIER");
@@ -95,7 +111,7 @@ void AWeirlineHUD::DrawHUD()
     Letter(Objective, Margin + 20*S, Margin + 42*S, 2.63f, Paper);
     Plate(bDone ? 640 : 530, 8, 100, 100, W-Margin-62*S, Margin, .62f);
 
-    if (bTarget)
+    if (bTarget && bReady)
     {
         const FVector Mark = bLoaded ? FVector(1110, 0, 261) : FVector(V.Site.X, V.Site.Y, 105);
         FVector2D P;
@@ -107,6 +123,14 @@ void AWeirlineHUD::DrawHUD()
             if (bNear && Controller->ProjectWorldLocationToScreen(Here + FVector(0,0,190), Crown))
             {
                 Y = FMath::Clamp(Y, 54*S, FMath::Max(54*S, float(Crown.Y) - 38*S));
+            }
+            if (bActive && !bLoaded && Distance < 45.)
+            {
+                FVector2D Ground;
+                if (Controller->ProjectWorldLocationToScreen(Here, Ground))
+                {
+                    Y = FMath::Min(H - 136*S, float(Ground.Y) + 71*S);
+                }
             }
             if ((X < 396*S || X > W-176*S) && Y < 129*S)
             {
@@ -148,16 +172,13 @@ void AWeirlineHUD::DrawHUD()
         Letter(Count, Margin + 82*S, Feet - 19*S, 1.35f, Accent);
     }
 
-    FString Contact;
-    const bool bActive = State->Watch().Enabled() && !bDone;
-    if (bActive) Contact = DrawCrossing(*State, *Controller, *Yard, S);
     const FString Reply = Contact.IsEmpty() ? Controller->Response().ToUpper() : Contact;
     if (!Reply.IsEmpty())
     {
         DrawRect(Ink, W*.5f - 194*S, Feet - 90*S, 388*S, 35*S);
         Letter(Reply, W*.5f, Feet - 79*S, 1.51f, Ochre, true);
     }
-    if (bTarget && (bNear || bLoaded))
+    if (bReady && bTarget && (bNear || bLoaded))
     {
         const float X = W*.5f - 117*S;
         const bool bDrop = bLoaded && !bNear;
@@ -179,7 +200,6 @@ void AWeirlineHUD::DrawHUD()
         return;
     }
     const int32 Count = Controller->Rounds();
-    const bool bChanging = Controller->LoadingUntil() > State->GetServerWorldTimeSeconds();
     const auto Warn = FLinearColor::FromSRGBColor(FColor(255,137,93));
     Plate(0,0,472,124,KeyX,Feet-62*S,.45f);
     Letter(TEXT("REED"), KeyX + 14*S, Feet - 51*S, 1.74f, Paper);
@@ -190,7 +210,14 @@ void AWeirlineHUD::DrawHUD()
         DrawRect(Fill,X,Feet-51*S,13*S,12*S);
         DrawRect(Fill,X,Feet-37*S,13*S,2*S);
     }
-    const TCHAR* Help = bLoaded ? TEXT("Q  FREE HANDS") : bChanging ? TEXT("RELOADING") :
+    const TCHAR* Help = bStunned ? TEXT("RECOVERING") : bLoaded ? TEXT("Q  FREE HANDS") : bChanging ? TEXT("RELOADING") :
         Count ? TEXT("CLICK   R RELOAD") : TEXT("EMPTY   R RELOAD");
-    Letter(Help, KeyX+14*S, Feet-26*S, 1.48f, !Count && !bChanging ? Warn : Paper);
+    Letter(Help, KeyX+14*S, Feet-26*S, 1.48f, (!Count && !bChanging) || bStunned ? Warn : Paper);
+    if (!bReady)
+    {
+        const double Left = bStunned ? Controller->SafeAfter() - Clock : Controller->LoadingUntil() - Clock;
+        const double Full = bStunned ? Weirline::Crossing::RecoverySeconds : Weirline::Crossing::ChangeSeconds;
+        const float Progress = float(FMath::Clamp(1.0 - Left/Full, 0.0, 1.0));
+        DrawRect(bStunned ? Warn : Sea, KeyX+14*S, Feet-10*S, 176*S*Progress, 2*S);
+    }
 }

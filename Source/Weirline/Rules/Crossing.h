@@ -10,6 +10,7 @@ namespace Weirline::Crossing
 inline constexpr Point Lookout{250, 142};
 inline constexpr int Capacity = 5;
 inline constexpr int FocusHeight = 166;
+inline constexpr double RecoverySeconds = .86;
 inline constexpr double ChangeSeconds = 1.30;
 inline constexpr double NoticeSeconds = 1.18;
 inline constexpr double HoldSeconds = .36;

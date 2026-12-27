@@ -1,6 +1,6 @@
 ---
 name: verify-weirline
-description: Drive the Weirline Unreal yard and the offline tools. Use to verify pickup, burden, delivery, recovery, controls, presentation or private content intake.
+description: Drive the Weirline Unreal yard and the offline tools. Use to verify pickup, burden, delivery, cover, recovery, controls, presentation or private content intake.
 ---
 
 # Verify Weirline
@@ -9,7 +9,7 @@ Choose an entry in the [feature map](features/README.md). Work in your own clean
 
 ## Launch
 
-Start in the project root on a prepared machine. Follow [Setup](../../../Docs/Setup.md) for the engine and compiler. No account, private media or saved game is required for the yard. Use the following sequence for a game drive. For a content-only task skip the editor build and use the cache verification as its doctor.
+Start in the project root on a prepared machine. Follow [Setup](../../../Docs/Setup.md) for the engine and compiler. Rendered drives require the local art kits from Docs/Assets.md. Headless checks of the original delivery work without them. Use the following sequence for a game drive. For a content-only task skip the editor build and use the cache verification as its doctor.
 
 ```powershell
 git status --porcelain
@@ -27,7 +27,7 @@ For an engine task, run `python -B Tools/dev.py doctor` on Windows before a driv
 
 ## Drive
 
-Use the exact command in the selected feature. Run one drive at a time. For a human playtest, `python -B Tools/dev.py solo` opens a window. Use it only when the screen is available. For unattended play use `walk` or `pair`. The GPU checks use off-screen rendering.
+Use the exact command in the selected feature. Run one drive at a time. For a human playtest, `python -B Tools/dev.py solo` opens a window. Use it only when the screen is available. For unattended play use `walk`, `pair` or `crossing`. The GPU checks use off-screen rendering.
 
 ## Evidence
 

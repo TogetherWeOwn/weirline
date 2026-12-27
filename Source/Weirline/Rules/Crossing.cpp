@@ -194,6 +194,6 @@ void Carbine::Stagger(double Now)
 {
     Advance(Now);
     ReloadAt = 0;
-    HitUntil = Now + .86;
+    HitUntil = Now + RecoverySeconds;
 }
 }

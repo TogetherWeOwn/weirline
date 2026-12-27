@@ -161,7 +161,8 @@ def targets(target: str):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["doctor", "sync", "generate", "build",
-                                            "edit", "solo", "host", "join", "pair", "walk"])
+                                            "edit", "solo", "host", "join", "pair", "walk", "crossing"])
+    parser.add_argument("--approach", choices=["direct", "west", "advance"], help="route for the crossing test")
     parser.add_argument("--sluice", action="store_true", help="enable the optional lookout trial")
     parser.add_argument("--target", choices=TARGETS, default="editor")
     parser.add_argument("--jobs", type=int, default=3, choices=range(1, 25))
@@ -172,7 +173,7 @@ def main():
     parser.add_argument("--control", action="store_true", help="disable the carrying sprint penalty")
     parser.add_argument("--survey", action="store_true", help="check aim, strafing and zoom on a rendered walk")
     parser.add_argument("--sound", action="store_true", help="measure the game mixer with its stereo output muted")
-    parser.add_argument("--frames", choices=["standard", "narrow"], help="capture the solo test off screen")
+    parser.add_argument("--frames", choices=["standard", "narrow"], help="capture a rendered test off screen")
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("Use a Windows engine checkout, or run Tools/check.py for the portable checks.")
@@ -180,20 +181,22 @@ def main():
         parser.error("Choose a port from 1024 through 65535.")
     if args.sluice and args.command not in ("solo", "host", "join"):
         parser.error("Use --sluice with solo, host or join.")
-    if args.impaired and args.command != "pair":
-        parser.error("--impaired is only available for the pair test.")
+    if args.approach and args.command != "crossing":
+        parser.error("Use --approach with crossing.")
+    if args.impaired and args.command != "pair" and args.approach != "advance":
+        parser.error("Use --impaired with pair or crossing --approach advance.")
     if args.reverse and args.command != "pair":
         parser.error("--reverse is only available for the pair test.")
     if args.crew and args.command != "pair":
         parser.error("--crew is only available for the pair test.")
     if args.control and args.command not in ("solo", "host", "walk"):
         parser.error("Use --control on the host or in solo play.")
-    if args.survey and not args.frames:
+    if args.survey and (args.command != "walk" or not args.frames):
         parser.error("Use --survey with a rendered walk.")
-    if args.sound and not args.frames:
+    if args.sound and (args.command != "walk" or not args.frames):
         parser.error("Use --sound with a rendered walk.")
-    if args.frames and args.command != "walk":
-        parser.error("--frames is only available for the walk test.")
+    if args.frames and args.command not in ("walk", "crossing"):
+        parser.error("Use --frames with walk or crossing.")
     ue = engine_root()
     env = build_env(args.jobs)
     if args.command == "doctor":
@@ -220,6 +223,9 @@ def main():
             sp.run(command, cwd=ue, env=env, check=True, creationflags=sp.BELOW_NORMAL_PRIORITY_CLASS)
         if args.target == "editor":
             build_info.record(ROOT, ue, REVISION, initial)
+    elif args.command == "crossing":
+        from trial import exercise
+        exercise(ue, env, args.approach or "direct", args.frames or "standard", args.port, args.impaired)
     elif args.command == "walk":
         from walk import exercise
         exercise(ue, env, args.control, args.frames, args.sound, args.survey)
