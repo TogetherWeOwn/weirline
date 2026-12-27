@@ -92,6 +92,19 @@ int main()
     assert(Default.Read(Field,Button{255})==Idle);
     const auto Original = Default.Encode();
     assert(Bindings::Decode(Original)==Default);
+    constexpr std::string_view Saved = "WL0117251111"
+        "KBCDEFGHIJALMNO" "ABFLECGHIJKDMNO" "ABCDEFGHJIKLMNO" "CDABEFGHIJKLMNO";
+    const auto Earlier = Bindings::Decode(Saved);
+    assert(Earlier && Earlier->Encode()==Saved);
+    assert(Earlier->WalkDead==17 && Earlier->AimDead==25);
+    assert(Earlier->SwapSticks && Earlier->ReverseAimY && Earlier->ToggleSprint && Earlier->Shapes);
+    assert(Earlier->Find(Field,Use)==Button::RightShoulder);
+    assert(Earlier->Find(Clinic,First)==Button::RightTrigger);
+    assert(Earlier->Find(Clinic,Second)==Button::LeftTrigger);
+    assert(Earlier->Find(Rescue,Treat)==Button::Right);
+    assert(Earlier->Find(Rescue,Tow)==Button::Left);
+    assert(Earlier->Find(Lost,First)==Button::South);
+    assert(Earlier->Find(Lost,Second)==Button::East);
     for (auto LayerId : {Field,Clinic,Rescue,Lost})
     {
         assert(Default.Read(LayerId,Button::Menu)==Options);
