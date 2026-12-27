@@ -54,15 +54,21 @@ void AWeirlineHUD::DrawHUD()
                                         bool bCenter = false)
     {
         const float Advance = FMath::Max(6.f, FMath::RoundToFloat(6 * S * Size));
-        const float Top = FMath::RoundToFloat(Y);
-        float Left = FMath::RoundToFloat(X - (bCenter ? Text.Len()*Advance*.5f : 0));
+        // Only sample the five by seven ink cells. At minimum scale, including the
+        // two-texel gutters would put every sample on a stroke boundary.
+        const float GlyphWidth = FMath::RoundToFloat(Advance * 5.f / 6.f);
+        const float GlyphHeight = FMath::RoundToFloat(Advance * 7.f / 6.f);
+        const float Inset = FMath::FloorToFloat(Advance / 12.f);
+        const float Top = FMath::RoundToFloat(Y) + Inset;
+        float Left = FMath::RoundToFloat(X - (bCenter ? Text.Len()*Advance*.5f : 0)) + Inset;
         for (const TCHAR Symbol : Text)
         {
             if (Symbol > 32 && Symbol < 96)
             {
                 const int Cell = int(Symbol) - 32;
-                DrawTexture(Yard->Image(Sheet::Stencil), Left, Top, Advance, Advance * (4.f/3.f),
-                            float(Cell % 16)/16, float(Cell / 16)/4, 1.f/16, .25f, Color);
+                DrawTexture(Yard->Image(Sheet::Stencil), Left, Top, GlyphWidth, GlyphHeight,
+                            (24 * (Cell % 16) + 2) / 384.f, (32 * (Cell / 16) + 2) / 128.f,
+                            20.f / 384.f, 28.f / 128.f, Color);
             }
             Left += Advance;
         }
@@ -97,6 +103,11 @@ void AWeirlineHUD::DrawHUD()
         {
             const float X = FMath::Clamp(float(P.X), 102*S, W - 102*S);
             float Y = FMath::Clamp(float(P.Y) - 42*S, 54*S, H - 136*S);
+            FVector2D Crown;
+            if (bNear && Controller->ProjectWorldLocationToScreen(Here + FVector(0,0,190), Crown))
+            {
+                Y = FMath::Clamp(Y, 54*S, FMath::Max(54*S, float(Crown.Y) - 38*S));
+            }
             if ((X < 396*S || X > W-176*S) && Y < 129*S)
             {
                 Y = 129*S;
@@ -105,9 +116,17 @@ void AWeirlineHUD::DrawHUD()
             const bool bOffTop = P.Y < Y;
             Plate(528, 144, 64, 54, X - 11.2f*S, Y + (bOffTop ? -31.f : 13.f)*S, .35f, Angle);
             Plate(0, 160, 256, 54, X - 79.36f*S, Y - 16.74f*S, .62f);
-            const FString Title = FString::Printf(TEXT("%s   %.1f M"),
-                bLoaded ? TEXT("PUMP") : TEXT("MOTOR"), Distance / 100.);
-            Letter(Title, X, Y - 6.4f*S, 1.55f, Accent, true);
+            if (!bLoaded && Distance < 45.)
+            {
+                DrawTexture(Yard->Image(Sheet::Motor), X - 64*S, Y - 15*S, 30*S, 30*S, 0, 0, 1, 1);
+                Letter(TEXT("AT FEET"), X + 14*S, Y - 6.4f*S, 1.55f, Accent, true);
+            }
+            else
+            {
+                const FString Title = FString::Printf(TEXT("%s   %.1f M"),
+                    bLoaded ? TEXT("PUMP") : TEXT("MOTOR"), Distance / 100.);
+                Letter(Title, X, Y - 6.4f*S, 1.55f, Accent, true);
+            }
         }
     }
 

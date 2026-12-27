@@ -69,15 +69,22 @@ def verify(rows, control):
 
 
 def images(folder, size, survey=None):
-    names = [f"yard-{revision}.png" for revision in (0, 1, 2, 4)]
+    names = [f"yard-{revision}.png" for revision in range(5)]
     if survey:
         names.extend(survey)
+    seen = set()
     for name in names:
         path = folder / name
         with path.open("rb") as stream:
             header = stream.read(24)
+            require(len(header) == 24, f"Missing PNG header in {path}")
+            stream.seek(-12, 2)
+            require(stream.read() == bytes.fromhex("0000000049454e44ae426082"), f"Unfinished frame in {path}")
         require(header[:8] == b"\x89PNG\r\n\x1a\n" and header[12:16] == b"IHDR" and
                 struct.unpack(">II", header[16:24]) == size, f"Unexpected frame dimensions in {path}")
+        digest = build_info.digest(path)
+        require(digest not in seen, f"Reused image in {path}")
+        seen.add(digest)
     return names
 
 

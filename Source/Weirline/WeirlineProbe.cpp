@@ -151,7 +151,7 @@ bool AWeirlineController::SurveyReady(double Now)
 
 void AWeirlineController::CaptureStrafe()
 {
-    const auto* Runner = GetPawn();
+    const APawn* Runner = GetPawn();
     FVector2D Pixel;
     if (ProjectWorldLocationToScreen(Runner->GetActorLocation(), Pixel))
     {
@@ -262,13 +262,18 @@ void AWeirlineController::ExerciseSolo()
         if (!bStartedWalk)
         {
             Key(EKeys::W, true);
+            Halted = -1;
             bStartedWalk = true;
         }
         PeakSpeed = FMath::Max(PeakSpeed, Speed);
-        if (!bSentInstall && Here.X >= Weirline::Pump.X - 95)
+        if (Halted < 0 && Here.X >= Weirline::Pump.X - 95)
         {
             Key(EKeys::W, false);
             UE_LOG(LogTemp, Display, TEXT("WL walk speed=%d"), FMath::RoundToInt32(PeakSpeed));
+            Halted = Now;
+        }
+        if (Halted >= 0 && !bSentInstall && Now - Halted >= .45 && FrameReady())
+        {
             bSentInstall = true;
             Tap(EKeys::E);
         }

@@ -13,7 +13,7 @@ Restore the [local development kit](../../../../Docs/Assets.md). Run `python -B 
 
 ## Driving it with the yard
 
-Run `python -B Tools/dev.py walk --frames standard` and `python -B Tools/dev.py walk --frames narrow` separately. Open `yard-0.png`, `yard-1.png`, `yard-2.png` and `yard-4.png` from each fresh directory. Check the motor, player, action, distance, controls and final objective at native size. Compare both sizes for clipped text, overlap and ambiguity. Compare `workshop` in the run receipt with the local kit digest. Exercise strafing while aiming, all compass directions, rear visibility under load, the grounded shadow and the change to the intake indicator. Pair each image with its entry in `walk.log`.
+Run `python -B Tools/dev.py walk --frames standard` and `python -B Tools/dev.py walk --frames narrow` separately. Open `yard-0.png`, `yard-1.png`, `yard-2.png`, `yard-3.png` and `yard-4.png` from each fresh directory. Check the motor, player, action, distance, controls and final objective at native size. Read every control and load label at the smaller size. Check that the marker clears the cap after a drop and that fit and drop are both readable at the intake. Compare `workshop` in the run receipt with the local kit digest. Exercise strafing while aiming, all compass directions, rear visibility under load, the grounded shadow and the change to the intake indicator. Pair each image with its entry in `walk.log`.
 
 ## Check aim under load
 

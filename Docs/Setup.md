@@ -67,7 +67,7 @@ python -B Tools/dev.py walk --frames standard
 python -B Tools/dev.py walk --frames narrow
 ```
 
-Open the run folder printed by each command. Check the four PNGs at 1280 by 800 and 800 by 600. Look for an identifiable motor, visible change on pickup, the dropped motor at the player's feet and an obvious end state. Check labels against the frame edges and the player. A passing PNG header and dimension check cannot judge a picture. The logs, frames and pass records stay in `Saved/Proof`.
+Open the run folder printed by each command. Check the five PNGs at 1280 by 800 and 800 by 600. Look for an identifiable motor, visible change on pickup, the dropped motor at the player’s feet, the choice of fitting or dropping it by the pump and an obvious end state. Check labels against the frame edges and the player. A passing PNG header and dimension check cannot judge a picture. The logs, frames and pass records stay in `Saved/Proof`.
 
 ## Troubleshooting
 

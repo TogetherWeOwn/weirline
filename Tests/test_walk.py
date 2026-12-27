@@ -164,3 +164,32 @@ class ViewSweep(unittest.TestCase):
         for bad in (rows[:-1], rows[1:], rows + rows, []):
             with self.assertRaises(RuntimeError):
                 walk.verify_survey(bad, (800, 600))
+
+
+class FrameEvidence(unittest.TestCase):
+    def test_require_distinct_complete_frames_including_the_prompt_before_fitting(self):
+        import struct
+        import tempfile
+        import zlib
+        from walk import images
+
+        def chunk(name, body):
+            return struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name + body))
+
+        def frame(value):
+            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(bytes([0, value, 0, 0]))) + chunk(b"IEND", b""))
+
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            names = [f"yard-{n}.png" for n in range(5)]
+            for index, name in enumerate(names):
+                (folder / name).write_bytes(frame(index))
+            self.assertEqual(images(folder, (1, 1)), names)
+            for broken in (frame(2), frame(3)[:-1], frame(3)[:24]):
+                (folder / names[3]).write_bytes(broken)
+                with self.assertRaises(RuntimeError):
+                    images(folder, (1, 1))
+            (folder / names[3]).unlink()
+            with self.assertRaises(FileNotFoundError):
+                images(folder, (1, 1))
