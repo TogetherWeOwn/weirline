@@ -225,9 +225,9 @@ void AWeirlineController::ClientCore_Implementation(uint8 ResponseCode)
     using Answer = Weirline::Store::Response;
     switch (Answer(ResponseCode))
     {
-    case Answer::Applied: Message.Reset(); break;
+    case Answer::Applied:
+    case Answer::Hot: Message.Reset(); break;
     case Answer::TooFar: Message = TEXT("GET CLOSER"); break;
-    case Answer::Hot: Message = TEXT("WAIT FOR THE STEAM"); break;
     case Answer::Stale: Message = TEXT("GEAR MOVED"); break;
     case Answer::Occupied: Message = TEXT("HANDS FULL"); break;
     case Answer::Unavailable: Message = TEXT("NOTHING READY"); break;

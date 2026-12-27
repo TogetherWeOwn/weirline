@@ -156,7 +156,7 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
             const FString Toward=PC.Controls().bActive ? TEXT("SOUTH TO DEPOT") : TEXT("S  TO DEPOT");
             Action=(bClose ? PackKey+TEXT(" BANK CORE") : Toward)+TEXT("    ")+BackKey+TEXT(" DROP");
         }
-        else if (bHot) Action = TEXT("WAIT FOR STEAM");
+        else if (bHot) Action = PackKey+TEXT(" TAKE WHEN COOL");
         else if (bClose) Action = PC.CanVisit() ? PackKey+TEXT(" TAKE CORE   ")+PC.Bind(Cmd::Use,TEXT("E"))+
             TEXT(" CLINIC") : PackKey+TEXT(" RECOVER CORE");
         else Action = TEXT("REACH THE CORE");
