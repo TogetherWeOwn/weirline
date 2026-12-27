@@ -265,6 +265,8 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
     elif route == "escort":
         from escort import verify_escort
         proof = verify_escort(lines, size, impaired)
+        if "pad" in device:
+            proof["team_pad"] = {"mate": pad.readings(lines["mate"])}
     else:
         proof = verify(lines, route, size, impaired)
     workshop.confirm(ROOT, candidate, pilot)

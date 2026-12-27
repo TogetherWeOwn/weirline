@@ -1,13 +1,27 @@
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 import pad
 import controller
+import dev
 
 
 class InputEvidence(unittest.TestCase):
+    def test_players_can_receive_buttons_without_saving_pictures(self):
+        with patch.object(Path, "is_file", return_value=True):
+            for role in ("porter", "relief-break", "witness"):
+                for device in ("pad", "keyboard"):
+                    with patch.dict("os.environ", WL_INPUT_PROOF=device):
+                        cmd = dev.start_editor(Path("."), "join", 17951, False, probe=role)
+                    receives = role != "witness" and device == "pad"
+                    self.assertEqual("-RenderOffScreen" in cmd, receives)
+                    self.assertNotEqual("-nullrhi" in cmd, receives)
+                    self.assertEqual("-WLPadTest" in cmd, device == "pad")
+                    self.assertFalse(any(x.startswith("-WLFrames=") for x in cmd))
+
     def test_device_change_during_setup(self):
         first = 'WL select index=2 gamepad=1'
         ready = 'WL live stick readings and neutral verified mixed=1'

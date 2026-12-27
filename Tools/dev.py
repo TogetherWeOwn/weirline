@@ -134,6 +134,7 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
                  probe: str | None = None, frames: tuple[int, int] | None = None, *,
                  sluice: bool = False, pace: str | None = None, station: str | None = None) -> list[str]:
     headless = kind == "host" or probe is not None
+    gamepad = os.environ.get("WL_INPUT_PROOF") == "pad"
     exe = "UnrealEditor-Cmd.exe" if headless else "UnrealEditor.exe"
     path = ue / "Engine/Binaries/Win64" / exe
     if not path.is_file() or not (ROOT / "Binaries/Win64/UnrealEditor-Weirline.dll").is_file():
@@ -173,6 +174,8 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
                 raise ValueError("Frames require a supported probe and its own proof folder")
             cmd += ["-RenderOffScreen", "-windowed", f"-ResX={frames[0]}", f"-ResY={frames[1]}",
                     "-WLFrames=" + log.parent.name]
+        elif gamepad and probe in ("porter", "relief-break"):
+            cmd += ["-RenderOffScreen", "-windowed", "-ResX=800", "-ResY=600"]
         else:
             cmd += ["-nullrhi"]
     else:
@@ -181,7 +184,7 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
         cmd += ["-abslog=" + str(log), "-FORCELOGFLUSH"]
     if probe:
         cmd += ["-WLProbe=" + probe]
-        if os.environ.get("WL_INPUT_PROOF") == "pad":
+        if gamepad:
             cmd += ["-WLPadTest", "-WLController"]
     return cmd
 

@@ -250,6 +250,8 @@ def exercise(ue: Path, env, mode, frames, port, treat, transfer, impaired):
     lines["pilot"] = log.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     proof = verify(lines, mode, size, treat, transfer, impaired)
     pad.verify(lines["pilot"], proof)
+    if transfer and "pad" in proof:
+        proof["team_pad"] = {who: pad.readings(lines[who]) for who in ("first", "owner")}
     for who in (["pilot", "owner"] if transfer else ["pilot"]):
         workshop.confirm(ROOT, art, lines[who])
         expected = "WL stationkit bytes={bytes} clips={takes}".format(**bank)
