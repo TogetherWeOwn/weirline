@@ -164,6 +164,7 @@ def main():
     parser.add_argument("--impaired", action="store_true", help="pair test with simulated delay and loss")
     parser.add_argument("--reverse", action="store_true", help="let the second client claim the motor first")
     parser.add_argument("--control", action="store_true", help="disable the carrying sprint penalty")
+    parser.add_argument("--survey", action="store_true", help="check aim, strafing and zoom on a rendered walk")
     parser.add_argument("--sound", action="store_true", help="measure the game mixer with its stereo output muted")
     parser.add_argument("--frames", choices=["standard", "narrow"], help="capture the solo test off screen")
     args = parser.parse_args()
@@ -177,6 +178,8 @@ def main():
         parser.error("--reverse is only available for the pair test.")
     if args.control and args.command not in ("solo", "host", "walk"):
         parser.error("Use --control on the host or in solo play.")
+    if args.survey and not args.frames:
+        parser.error("Use --survey with a rendered walk.")
     if args.sound and not args.frames:
         parser.error("Use --sound with a rendered walk.")
     if args.frames and args.command != "walk":
@@ -209,7 +212,7 @@ def main():
             build_info.record(ROOT, ue, REVISION, initial)
     elif args.command == "walk":
         from walk import exercise
-        exercise(ue, env, args.control, args.frames, args.sound)
+        exercise(ue, env, args.control, args.frames, args.sound, args.survey)
     elif args.command == "pair":
         from pair import exercise
         exercise(ue, env, args.port, args.impaired, args.reverse)

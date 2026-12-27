@@ -32,6 +32,7 @@ void AWeirlineController::BeginPlay()
         if (bWalkingTest && FParse::Value(FCommandLine::Get(), TEXT("WLFrames="), Folder) &&
             FGuid::ParseExact(Folder, EGuidFormats::Digits, RunId))
         {
+            bSurvey = FParse::Param(FCommandLine::Get(), TEXT("WLSurvey"));
             ProofFolder = FPaths::ProjectSavedDir() / TEXT("Proof") / RunId.ToString(EGuidFormats::Digits);
         }
 #endif
@@ -85,13 +86,22 @@ void AWeirlineController::PlayerTick(float DeltaSeconds)
     }
 #endif
 
-    FVector Eye, Ray;
-    if (DeprojectMousePositionToWorld(Eye, Ray) && Ray.Z < -0.01)
+    float MouseX, MouseY;
+    if (GetMousePosition(MouseX, MouseY))
     {
-        const FVector Origin = Runner->GetActorLocation();
+        LookAtPoint(*Runner, MouseX, MouseY);
+    }
+}
+
+void AWeirlineController::LookAtPoint(AWeirlineRunner& Runner, float X, float Y)
+{
+    FVector Eye, Ray;
+    if (DeprojectScreenPositionToWorld(X, Y, Eye, Ray) && Ray.Z < -0.01)
+    {
+        const FVector Origin = Runner.GetActorLocation();
         const FVector Aim = Eye + Ray * ((Origin.Z - Eye.Z) / Ray.Z) - Origin;
         SetControlRotation(FRotator(0, Aim.Rotation().Yaw, 0));
-        Runner->SetLookOffset(Aim * .18);
+        Runner.SetLookOffset(Aim * .18);
     }
 }
 

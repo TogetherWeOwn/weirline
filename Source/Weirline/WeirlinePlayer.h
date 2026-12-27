@@ -57,6 +57,7 @@ public:
     FString Response() const;
 
 private:
+    void LookAtPoint(AWeirlineRunner& Runner, float X, float Y);
     void Use();
     void Drop();
     void ZoomIn();
@@ -81,6 +82,12 @@ private:
     void ExerciseProbe();
     void ExerciseSolo();
     bool FrameReady();
+    bool SurveyReady(double Now);
+    void CaptureStrafe();
+    bool bSurvey = false;
+    bool bCapturedStrafe = false;
+    int32 SurveyIndex = 0;
+    double AimSince = -1;
     FKey TappedKey;
     FString ProofFolder;
     int64 RequestedFrame = -1;

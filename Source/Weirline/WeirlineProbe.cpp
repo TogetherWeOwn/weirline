@@ -99,6 +99,71 @@ bool AWeirlineController::FrameReady()
     return false;
 }
 
+bool AWeirlineController::SurveyReady(double Now)
+{
+    if (!bSurvey || SurveyIndex >= (LastView == 0 ? 8 : 16))
+    {
+        return true;
+    }
+    const FKey Wheel = LastView == 0 ? EKeys::MouseScrollUp : EKeys::MouseScrollDown;
+    if (AimSince < 0.)
+    {
+        AimSince = Now;
+        if (SurveyIndex % 8 == 0)
+        {
+            InputKey(FInputKeyEventArgs::CreateSimulated(Wheel, IE_Pressed, 1.f));
+            InputKey(FInputKeyEventArgs::CreateSimulated(Wheel, IE_Released, 0.f));
+        }
+    }
+    int32 W, H;
+    GetViewportSize(W, H);
+    const double Angle = FMath::DegreesToRadians(double(135 + 45 * SurveyIndex));
+    const double East = FMath::Sin(Angle);
+    const double Up = FMath::Cos(Angle);
+    auto* Runner = CastChecked<AWeirlineRunner>(GetPawn());
+    LookAtPoint(*Runner, W * (.5 + .26 * East), H * .5 - .26 * W * Weirline::Foreshortening * Up);
+    if (Now - AimSince < .65)
+    {
+        return false;
+    }
+    const auto At = Runner->GetActorLocation();
+    FVector2D Pixel, Right, North;
+    if (!ProjectWorldLocationToScreen(At, Pixel) ||
+        !ProjectWorldLocationToScreen(At + FVector(0,100,0), Right) ||
+        !ProjectWorldLocationToScreen(At + FVector(100,0,0), North) || Right.X <= Pixel.X)
+    {
+        UE_LOG(LogTemp, Error, TEXT("WL could not project the survey points"));
+        bSurvey = false;
+        return false;
+    }
+    const auto& V = GetWorld()->GetGameState<AWeirlineState>()->Read();
+    const double Bearing = FMath::RadiansToDegrees(FMath::Atan2(North.X - Pixel.X, Pixel.Y - North.Y));
+    const double Lead = (W * .5 - Pixel.X) * East - (H * .5 - Pixel.Y) * Up / Weirline::Foreshortening;
+    UE_LOG(LogTemp, Display, TEXT("WL look index=%d loaded=%d heading=%d north=%d width=%d lead=%d px=%d py=%d"),
+        SurveyIndex, int32(V.HeldBy(PlayerState->GetPlayerId())), FMath::RoundToInt(Runner->GetActorRotation().Yaw),
+        FMath::RoundToInt(Bearing), FMath::RoundToInt(100. * W / (Right.X - Pixel.X)),
+        FMath::RoundToInt(1000. * Lead / W), FMath::RoundToInt(Pixel.X), FMath::RoundToInt(Pixel.Y));
+    const auto File = ProofFolder / FString::Printf(TEXT("look-%d.png"), SurveyIndex++);
+    FScreenshotRequest::RequestScreenshot(File, false, false);
+    AimSince = -1;
+    return false;
+}
+
+void AWeirlineController::CaptureStrafe()
+{
+    const auto* Runner = GetPawn();
+    FVector2D Pixel;
+    if (ProjectWorldLocationToScreen(Runner->GetActorLocation(), Pixel))
+    {
+        const auto Velocity = Runner->GetVelocity();
+        UE_LOG(LogTemp, Display, TEXT("WL strafe heading=%d moving=%d speed=%d px=%d py=%d"),
+            FMath::RoundToInt(Runner->GetActorRotation().Yaw), FMath::RoundToInt(Velocity.Rotation().Yaw),
+            FMath::RoundToInt(Velocity.Size2D()), FMath::RoundToInt(Pixel.X), FMath::RoundToInt(Pixel.Y));
+        FScreenshotRequest::RequestScreenshot(ProofFolder / TEXT("strafe.png"), false, false);
+        bCapturedStrafe = true;
+    }
+}
+
 void AWeirlineController::ExerciseSolo()
 {
     const double Now = GetWorld()->GetTimeSeconds();
@@ -136,7 +201,7 @@ void AWeirlineController::ExerciseSolo()
     switch (LastView)
     {
     case 0:
-        if (!bSentTake && (ProofFolder.IsEmpty() || Age > 3) && FrameReady())
+        if (!bSentTake && (ProofFolder.IsEmpty() || Age > 3) && FrameReady() && SurveyReady(Now))
         {
             bSentTake = true;
             Tap(EKeys::E);
@@ -153,6 +218,10 @@ void AWeirlineController::ExerciseSolo()
                 bStartedSprint = true;
             }
             PeakSpeed = FMath::Max(PeakSpeed, Speed);
+            if (bSurvey && !bCapturedStrafe && Speed >= 350 && Here.X < -500)
+            {
+                CaptureStrafe();
+            }
             if (Here.X < -430)
             {
                 return;
@@ -163,7 +232,7 @@ void AWeirlineController::ExerciseSolo()
             UE_LOG(LogTemp, Display, TEXT("WL sprint speed=%d"), FMath::RoundToInt32(PeakSpeed));
             PeakSpeed = 0;
         }
-        if (Now - Halted < .45 || !FrameReady())
+        if (Now - Halted < .45 || !FrameReady() || !SurveyReady(Now))
         {
             return;
         }

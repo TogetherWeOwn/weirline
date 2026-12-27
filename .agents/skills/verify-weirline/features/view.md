@@ -15,6 +15,12 @@ Restore the [local development kit](../../../../Docs/Assets.md). Run `python -B 
 
 Run `python -B Tools/dev.py walk --frames standard` and `python -B Tools/dev.py walk --frames narrow` separately. Open `yard-0.png`, `yard-1.png`, `yard-2.png` and `yard-4.png` from each fresh directory. Check the motor, player, action, distance, controls and final objective at native size. Compare both sizes for clipped text, overlap and ambiguity. Compare `workshop` in the run receipt with the local kit digest. Exercise strafing while aiming, all compass directions, rear visibility under load, the grounded shadow and the change to the intake indicator. Pair each image with its entry in `walk.log`.
 
+## Check aim under load
+
+Run `python -B Tools/dev.py walk --frames standard --survey`. Repeat with `narrow`. The test passes viewport coordinates through the same aiming code as mouse input. It sends a wheel event in each direction and checks the rendered camera projection against a known metre on the ground. It never moves the desktop cursor.
+
+Inspect `look-0.png` through `look-7.png` for empty hands and `look-8.png` through `look-15.png` under load. Each set starts facing southeast and turns clockwise in 45 degree steps. The camera must keep north at the top and move slightly toward the aim point. In `strafe.png` the runner moves up while looking to the right. Check the carrier's hands, silhouette and shadows. The coordinates in `survey` are the projected pawn centre, in pixels.
+
 ## Gotchas
 
 Headless state checks produce no image. A valid PNG can still be blank or stale. These captures do not exercise manual aiming or scrolling. Do not report those interactions from a static image. Inspect `Source/Weirline/WeirlineRunner.cpp` for camera movement and `Source/Weirline/WeirlineYard.cpp` for the site.

@@ -140,3 +140,27 @@ class SoundFile(unittest.TestCase):
                 self.assertEqual((audio.getframerate(), audio.getnchannels(), audio.getsampwidth()), (rate, 2, 2))
                 self.assertEqual(audio.readframes(frames), good)
             self.assertEqual(result["frames"], frames)
+
+
+class ViewSweep(unittest.TestCase):
+    def test_require_the_actual_camera_and_pawn_in_both_stances(self):
+        import walk
+        rows = [f"WL look index={n} loaded={n // 8} heading={(135 + 45*n) % 360} "
+                f"north=0 width={2380 if n < 8 else 2500} lead=56 px=415 py=310"
+                for n in range(16)] + ["WL strafe heading=90 moving=0 speed=375 px=420 py=291"]
+        self.assertEqual(len(walk.verify_survey(rows, (800, 600))), 17)
+        for i, old, new in [
+            (0, "heading=135", "heading=0"), (1, "index=1", "index=2"),
+            (3, "north=0", "north=45"), (4, "lead=56", "lead=0"),
+            (5, "width=2380", "width=2500"), (9, "width=2500", "width=2380"),
+            (8, "loaded=1", "loaded=0"), (11, "py=310", "py=620"),
+            (-1, "heading=90", "heading=0"), (-1, "moving=0", "moving=90"),
+            (-1, "speed=375", "speed=0")
+        ]:
+            changed = rows.copy()
+            changed[i] = rows[i].replace(old, new)
+            with self.subTest(field=old), self.assertRaises(RuntimeError):
+                walk.verify_survey(changed, (800, 600))
+        for bad in (rows[:-1], rows[1:], rows + rows, []):
+            with self.assertRaises(RuntimeError):
+                walk.verify_survey(bad, (800, 600))
