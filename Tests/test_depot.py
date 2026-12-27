@@ -25,6 +25,16 @@ class Depot(unittest.TestCase):
         self.asset = dict(id="test-block", kind="source", format="blend", size=len(self.body),
                           sha256=self.digest, rights="original", approval="decision-0123456789abcdef")
 
+        self.decision = self.mirror / "decisions" / "decision-0123456789abcdef.json"
+        self.decision.parent.mkdir()
+        self.record = {
+            "schema": 1, "project": "Weirline", "channel": "prototype", "status": "approved",
+            "approval": self.asset["approval"],
+            "files": {"source/test-block.blend": {"size": len(self.body), "sha256": self.digest,
+                                                  "rights": "original"}},
+        }
+        self.decision.write_text(json.dumps(self.record))
+
     def index(self, assets):
         data = {"schema": 1, "project": "Weirline", "channel": "prototype", "assets": assets}
         raw = (json.dumps(data, separators=(",", ":")) + "\n").encode()
@@ -51,6 +61,52 @@ class Depot(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.load(pin)
         self.assertEqual(path.read_bytes(), b"X" * len(self.body))
+
+    def test_manifest_id_without_a_game_decision_is_insufficient(self):
+        pin = self.index([self.asset])
+        self.decision.unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.load(pin)
+        self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_wrong_decision_is_rejected_before_fetching_media(self):
+        self.blob.unlink()
+        pin = self.index([self.asset])
+        for change in (dict(project="Other"), dict(channel="release"), dict(status="proposed"),
+                       dict(approval="decision-0000000000000000"), dict(schema=True),
+                       dict(files={}), dict(votes=20)):
+            with self.subTest(change=change):
+                self.decision.write_text(json.dumps(dict(self.record, **change)))
+                with self.assertRaises(ValueError):
+                    self.load(pin)
+                self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_new_binary_path_or_rights_requires_a_new_decision(self):
+        for change in (dict(id="new-name"), dict(kind="import"), dict(format="glb"),
+                       dict(size=1), dict(sha256="0" * 64), dict(rights="licensed")):
+            with self.subTest(change=change):
+                with self.assertRaisesRegex(ValueError, "unapproved file revision"):
+                    self.load(self.index([dict(self.asset, **change)]))
+                self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_one_decision_can_cover_a_pair(self):
+        data = b"fixture export"
+        digest = sha256(data).hexdigest()
+        (self.mirror / "blobs" / digest).write_bytes(data)
+        export = dict(self.asset, kind="import", format="glb", sha256=digest, size=len(data))
+        self.record["files"]["import/test-block.glb"] = {
+            "size": len(data), "sha256": digest, "rights": "original",
+        }
+        self.decision.write_text(json.dumps(self.record))
+        pin = self.index([export, self.asset])
+        self.assertEqual(self.load(pin), 2)
+        cached = self.cache / pin / "decisions" / self.decision.name
+        cached.write_text(json.dumps(dict(self.record, status="withdrawn")))
+        with self.assertRaises(ValueError):
+            self.load(pin)
+        cached.unlink()
+        with self.assertRaises(ValueError):
+            self.load(pin)
 
     def test_bad_transfer_publishes_nothing(self):
         pin = self.index([self.asset])
