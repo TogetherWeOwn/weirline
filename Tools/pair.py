@@ -10,8 +10,9 @@ import tempfile
 import threading
 import time
 
+import build_info
 from check import rules
-from dev import ROOT, start_editor
+from dev import ROOT, REVISION, start_editor
 from history import ORDER, RELEASE, STATE, host_events
 
 VIEW = re.compile(r"WL view self=(-?\d+) rev=(\d+) phase=(\d+) player=(-?\d+) x=(-?\d+) y=(-?\d+)")
@@ -67,6 +68,7 @@ def verify(lines: dict[str, list[str]]) -> dict:
 
 
 def exercise(ue: Path, env: dict[str, str], port: int):
+    build = build_info.verified(ROOT, ue, REVISION)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("127.0.0.1", port))
     base = ROOT / "Saved" / "Proof"
@@ -150,5 +152,7 @@ def exercise(ue: Path, env: dict[str, str], port: int):
             if name not in stopped:
                 stop(name)
     proof["replayed"] = rules(False, trace, tests=False)
+    require(build == build_info.verified(ROOT, ue, REVISION), "Build changed during play")
+    proof["build"] = build
     (folder / "pass.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
     print("PASS", proof, flush=True)

@@ -43,11 +43,17 @@ python -B Tools/dev.py pair
 python -B Tools/dev.py solo
 ```
 
-`generate` creates project files for VS Code. It is optional. `build` defaults to WeirlineEditor in Development. Use `--jobs 1` or `--jobs 2` while sharing memory with another job. Preserve build products after an interrupted compile. Rerunning the same build lets the engine reuse completed work.
+`generate` creates project files for VS Code. It is optional. `build` compiles the shader worker and then WeirlineEditor in Development by default. Use `--jobs 1` or `--jobs 2` while sharing memory with another job. Preserve build products after an interrupted compile. Rerunning the same build lets the engine reuse completed work.
 
 `edit` opens the editor. The map is created when play starts. `solo --control` removes the sprint penalty. For manual loopback play, start `host` and then `join` in two separate shells on the same PC. Specify the same `--port` on all processes if UDP 17777 is busy.
 
 `build --target server`, `--target client` and `--target game` request separate native targets. These targets require cooked content to run outside the editor. Building the editor and running the local network proof make no claim about cooking, packaging or a public service.
+
+## Match the build to the test
+
+After a successful editor build, `Saved/Proof/build.json` records the engine revision and hashes of the project sources, default configuration, descriptor, worker, editor executables and game module. The automated runs check those files before and after play and include the record in their result. If anything changes, build again. Manual play does not need this record.
+
+The hashes catch an accidental stale binary. They do not authenticate a build or account for local engine edits, saved settings or optional content. Use a clean checkout for measurements you share.
 
 ## Check the player's view
 
@@ -60,7 +66,7 @@ python -B Tools/dev.py walk --frames standard
 python -B Tools/dev.py walk --frames narrow
 ```
 
-Open the run folder printed by each command. Check the four PNGs at 1280 by 800 and 800 by 600. Look for an identifiable motor, visible change on pickup, the dropped motor at the player's feet and an obvious end state. Check labels against the frame edges and the player. A passing file size and dimension check cannot judge a picture. The logs, frames and pass records stay in `Saved/Proof`.
+Open the run folder printed by each command. Check the four PNGs at 1280 by 800 and 800 by 600. Look for an identifiable motor, visible change on pickup, the dropped motor at the player's feet and an obvious end state. Check labels against the frame edges and the player. A passing PNG header and dimension check cannot judge a picture. The logs, frames and pass records stay in `Saved/Proof`.
 
 ## Troubleshooting
 

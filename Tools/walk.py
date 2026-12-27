@@ -8,8 +8,9 @@ import subprocess as sp
 import time
 import uuid
 
+import build_info
 from check import rules
-from dev import ROOT, start_editor
+from dev import ROOT, REVISION, start_editor
 from history import ORDER, STATE, host_events
 from pair import FATAL, VIEW, require
 
@@ -56,6 +57,7 @@ def images(folder, size):
 
 
 def exercise(ue: Path, env: dict[str, str], control: bool, frames: str | None):
+    build = build_info.verified(ROOT, ue, REVISION)
     folder = ROOT / "Saved" / "Proof" / uuid.uuid4().hex.upper()
     folder.mkdir(parents=True)
     print("Solo proof:", folder, flush=True)
@@ -75,5 +77,7 @@ def exercise(ue: Path, env: dict[str, str], control: bool, frames: str | None):
     proof.update(seconds=round(time.monotonic() - started, 2), frames=images(folder, size) if size else [],
                  commit=sp.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
     proof["replayed"] = rules(False, trace, tests=False)
+    require(build == build_info.verified(ROOT, ue, REVISION), "Build changed during play")
+    proof["build"] = build
     (folder / "pass.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
     print("PASS", proof)

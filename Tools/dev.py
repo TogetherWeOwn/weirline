@@ -10,6 +10,8 @@ import shutil
 import subprocess as sp
 import sys
 
+import build_info
+
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "Weirline.uproject"
 REVISION = "3eff67728f3af055923319b71972e86b39cc77bd"
@@ -145,6 +147,12 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
     return cmd
 
 
+def targets(target: str):
+    if target == "editor":
+        return ["ShaderCompileWorker", TARGETS["editor"]]
+    return [TARGETS[target]]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["doctor", "sync", "generate", "build",
@@ -178,12 +186,17 @@ def main():
         if args.command == "generate":
             command = [ue / "GenerateProjectFiles.bat", "-project=" + str(PROJECT),
                        "-game", "-engine", "-vscode"]
-        else:
-            command = [ue / ENGINE_SCRIPT, TARGETS[args.target], "Win64", "Development",
+            sp.run(command, cwd=ue, env=env, check=True, creationflags=sp.BELOW_NORMAL_PRIORITY_CLASS)
+            return
+        initial = build_info.sources(ROOT)
+        for target in targets(args.target):
+            command = [ue / ENGINE_SCRIPT, target, "Win64", "Development",
                        "-Project=" + str(PROJECT), "-NoHotReloadFromIDE", "-NoXGE", "-NoUBA",
                        "-NoUBALocal", "-CompilerVersion=14.50.35717",
                        "-MaxParallelActions=" + str(args.jobs)]
-        sp.run(command, cwd=ue, env=env, check=True, creationflags=sp.BELOW_NORMAL_PRIORITY_CLASS)
+            sp.run(command, cwd=ue, env=env, check=True, creationflags=sp.BELOW_NORMAL_PRIORITY_CLASS)
+        if args.target == "editor":
+            build_info.record(ROOT, ue, REVISION, initial)
     elif args.command == "walk":
         from walk import exercise
         exercise(ue, env, args.control, args.frames)
