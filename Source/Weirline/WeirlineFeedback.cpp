@@ -482,6 +482,7 @@ void FWeirlineStudy::Draw()
 }
 
 #if !UE_BUILD_SHIPPING && !WL_PREVIEW
+#include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 
@@ -493,7 +494,8 @@ void FWeirlineStudy::Drive(double Now)
     {
         if (Player->GetWorld()->GetGameViewport() && FApp::CanEverRender())
         {
-            const FString Folder = FPaths::ProjectSavedDir() / TEXT("StudyProof");
+            const FString Folder = Exercise==5 && !Player->ProofFolder.IsEmpty() ?
+                Player->ProofFolder : FPaths::ProjectSavedDir() / TEXT("StudyProof");
             IFileManager::Get().MakeDirectory(*Folder,true);
             FScreenshotRequest::RequestScreenshot(Folder / (FString(Name)+TEXT(".png")),true,false);
         }
@@ -506,10 +508,13 @@ void FWeirlineStudy::Drive(double Now)
         using Cmd=Weirline::Input::Command;
         const Button Path[] = {
             Button::Menu, Button::South, Button::RightShoulder, Button::South, Button::South,
-            Button::Left, Button::South, Button::West, Button::East
+            Button::Left, Button::South, Button::West, Button::Down, Button::Down,
+            Button::South, Button::South, Button::East
         };
         const auto& P=Player->Controls();
-        const auto Key=FWeirlinePad::Key(Path[MenuStep++]);
+        const bool bMixed=FParse::Param(FCommandLine::Get(),TEXT("WLKeysInSetup"));
+        const auto Key=bMixed && MenuStep==7 ? EKeys::BackSpace : FWeirlinePad::Key(Path[MenuStep]);
+        ++MenuStep;
         if (!Player->SendPadEvent(Key,IE_Pressed,1.f) || !Player->SendPadEvent(Key,IE_Released,0.f))
         {
             UE_LOG(LogTemp,Error,TEXT("WL controls menu missed %s"),*Key.ToString());
@@ -523,12 +528,42 @@ void FWeirlineStudy::Drive(double Now)
         }
         if (MenuStep==7)
         {
-            if (P.Map.WalkDead!=21) UE_LOG(LogTemp,Error,TEXT("WL dead zone was not applied"));
+            const bool bMove=Player->SendPadEvent(EKeys::Gamepad_LeftX,IE_Axis,.14f);
+            const bool bAim=Player->SendPadEvent(EKeys::Gamepad_RightY,IE_Axis,.61f);
+            if (!bMove || !bAim || !P.bOpen || P.Map.WalkDead!=21 || P.Walk().Active() ||
+                !FMath::IsNearlyEqual(P.Left.X,.14,.001) || !FMath::IsNearlyEqual(P.Target().Y,.5,.001))
+            {
+                UE_LOG(LogTemp,Error,TEXT("WL dead zone or live reading failed"));
+            }
             Check(TEXT("threshold"));
+        }
+        if (MenuStep==8 && (!P.bOpen || P.bActive==bMixed || P.Map.WalkDead!=20))
+        {
+            UE_LOG(LogTemp,Error,TEXT("WL threshold adjustment used the wrong input device"));
+        }
+        if (MenuStep==11)
+        {
+            if (!P.bOpen || !P.bActive || !P.Map.SwapSticks || P.Target().Active() ||
+                !FMath::IsNearlyEqual(P.Walk().Y,.5125,.001))
+            {
+                UE_LOG(LogTemp,Error,TEXT("WL switched stick readings did not follow input"));
+            }
+            Check(TEXT("swapped"));
         }
         if (MenuStep==int32(UE_ARRAY_COUNT(Path)))
         {
             MenuStep=-1;
+            const bool bHeld=P.bAwaitCenter;
+            const bool bLeft=Player->SendPadEvent(EKeys::Gamepad_LeftX,IE_Axis,0.f);
+            const bool bRight=Player->SendPadEvent(EKeys::Gamepad_RightY,IE_Axis,0.f);
+            if (!bHeld || !bLeft || !bRight || P.bAwaitCenter || P.Walk().Active() || P.Target().Active())
+            {
+                UE_LOG(LogTemp,Error,TEXT("WL stick resume must wait for neutral"));
+            }
+            else
+            {
+                UE_LOG(LogTemp,Display,TEXT("WL live stick readings and neutral verified mixed=%d"),int32(bMixed));
+            }
             FWeirlinePad Reloaded;
             Reloaded.Load(P.SettingsFile);
             if (P.bOpen || P.Map!=Weirline::Input::Bindings{} || Reloaded.Map!=P.Map ||

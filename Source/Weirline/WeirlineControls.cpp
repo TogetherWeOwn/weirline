@@ -73,14 +73,12 @@ FString FWeirlinePad::Label(Layer Scope, Command What) const
 
 FWeirlinePad::Stick FWeirlinePad::Walk() const
 {
-    return Weirline::Input::Trim(Map.SwapSticks ? Right : Left,Map.WalkDead);
+    return Map.Sample(Weirline::Input::StickUse::Move,Left,Right).Output;
 }
 
 FWeirlinePad::Stick FWeirlinePad::Target() const
 {
-    Stick Value = Weirline::Input::Trim(Map.SwapSticks ? Left : Right,Map.AimDead);
-    if (Map.ReverseAimY) Value.Y = -Value.Y;
-    return Value;
+    return Map.Sample(Weirline::Input::StickUse::Aim,Left,Right).Output;
 }
 
 bool FWeirlinePad::Axis(const FKey& Value, float Level)

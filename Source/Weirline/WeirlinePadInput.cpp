@@ -32,8 +32,10 @@ void AWeirlineController::SetupPad()
             Pad.Status = TEXT("Controller disconnected");
             if (!Pad.bOpen) SelectDevice(false);
         });
-    if (FParse::Param(FCommandLine::Get(),TEXT("WLController")) ||
-        GetWorld()->URL.HasOption(TEXT("WLController"))) SelectDevice(true);
+    const auto& URL = GetWorld()->URL;
+    if (URL.HasOption(TEXT("WLController")) ||
+        (!URL.HasOption(TEXT("WLKeyboard")) && FParse::Param(FCommandLine::Get(),TEXT("WLController"))))
+        SelectDevice(true);
 }
 
 void AWeirlineController::DetachPad()
@@ -99,10 +101,10 @@ bool AWeirlineController::InputKey(const FInputKeyEventArgs& Params)
     {
         using Button = Weirline::Input::Button;
         if (Params.Event!=IE_Pressed) return true;
+        SelectDevice(false);
         if (Value==EKeys::F1) PressPad(Button::Menu,true);
         else
         {
-            SelectDevice(false);
             if (Value==EKeys::Up || Value==EKeys::W) ChooseRoute(Button::Up);
             if (Value==EKeys::Down || Value==EKeys::S) ChooseRoute(Button::Down);
             if (Value==EKeys::Enter || Value==EKeys::E) ChooseRoute(Button::South);
@@ -121,6 +123,7 @@ bool AWeirlineController::InputKey(const FInputKeyEventArgs& Params)
         }
         if (const auto Button=FWeirlinePad::Identify(Value))
         {
+            if (Params.Event==IE_Pressed) SelectDevice(true);
             if (Params.Event==IE_Pressed || Params.Event==IE_Released)
                 PressPad(*Button,Params.Event==IE_Pressed);
             return true;
@@ -131,6 +134,7 @@ bool AWeirlineController::InputKey(const FInputKeyEventArgs& Params)
         if (Params.Event==IE_Pressed)
         {
             using Weirline::Input::Button;
+            SelectDevice(false);
             if (Value==EKeys::Escape || Value==EKeys::F1) PressPad(Button::Menu,true);
             else if (!Pad.bCapture && Value==EKeys::Y) PressPad(Button::North,true);
             else if (!Pad.bCapture)
@@ -140,6 +144,7 @@ bool AWeirlineController::InputKey(const FInputKeyEventArgs& Params)
                 else if (Value==EKeys::Left) PressPad(Button::Left,true);
                 else if (Value==EKeys::Right) PressPad(Button::Right,true);
                 else if (Value==EKeys::Enter) PressPad(Button::South,true);
+                else if (Value==EKeys::BackSpace) PressPad(Button::West,true);
             }
             Pad.Held=0;
         }
@@ -147,6 +152,7 @@ bool AWeirlineController::InputKey(const FInputKeyEventArgs& Params)
     }
     if (Value==EKeys::F1 && Params.Event==IE_Pressed)
     {
+        SelectDevice(false);
         PressPad(Weirline::Input::Button::Menu,true);
         Pad.Held=0;
         return true;
@@ -169,7 +175,6 @@ void AWeirlineController::PressPad(Weirline::Input::Button Which, bool bDown)
     }
     if (Pad.Held & Bit) return;
     Pad.Held |= Bit;
-    SelectDevice(true);
     if (Pad.bOpen)
     {
         if (Pad.bLeave)

@@ -60,7 +60,7 @@ void AWeirlineHUD::DrawControls(const AWeirlineController& PC)
         Line(Pages[I],40+147*I,73,125,26,P.Page==I ? Base : Text);
     }
     const bool bPrefs=P.Page==LayerCount;
-    if (bPrefs) Line(TEXT("Settings apply across all four layouts."),25,119,700,22,Jade);
+    if (bPrefs) Line(TEXT("Test both sticks here. The inner circle ignores drift."),25,119,700,22,Jade);
     else if (P.Page==int(Layer::Clinic))
         Line(TEXT("Use a direction to visit a station or follow the next prompt."),25,119,714,22,Jade);
     else Line(Config.SwapSticks ? TEXT("Right stick   Move        Left stick   Aim") :
@@ -96,10 +96,57 @@ void AWeirlineHUD::DrawControls(const AWeirlineController& PC)
         Line(Title,40,Top+2,413,24,bSelected ? Base : Text);
         Line(Binding,526,Top+2,214,24,bSelected ? Base : Jade);
     }
-    const FString Accept=P.Name(Button::South);
-    const FString Return=P.Name(Button::East);
+    if (bPrefs)
+    {
+        const auto Gauge=[&](StickUse Use, float Left)
+        {
+            const auto Value=Config.Sample(Use,P.Left,P.Right);
+            const bool Active=Value.Output.Active();
+            const auto Tone=Active ? Jade : Text;
+            const float CX=X+(Left+64)*S, CY=Y+431*S;
+            const float Radius=48*S;
+            const FLinearColor Guide(.14f,.225f,.21f,1);
+            DrawRect(Ground,X+Left*S,Y+372*S,361*S,118*S);
+            DrawLine(CX-Radius,CY,CX+Radius,CY,Guide,S);
+            DrawLine(CX,CY-Radius,CX,CY+Radius,Guide,S);
+            const auto Ring=[&](float R,FLinearColor Ink)
+            {
+                constexpr int32 Segments=40;
+                float LastX=CX+R, LastY=CY;
+                for (int32 I=1; I<=Segments; ++I)
+                {
+                    const float Angle=(2.f*UE_PI*I)/Segments;
+                    const float NextX=CX+R*FMath::Cos(Angle), NextY=CY+R*FMath::Sin(Angle);
+                    DrawLine(LastX,LastY,NextX,NextY,Ink,1.4f*S);
+                    LastX=NextX;
+                    LastY=NextY;
+                }
+            };
+            Ring(Radius,Guide);
+            Ring(Radius*Value.Dead/100.f,Orange);
+            const FVector2D Raw(Value.Raw.X,Value.Raw.Y);
+            const FVector2D Output(Value.Output.X,Value.Output.Y);
+            const auto Point=Raw/FMath::Max(1.,Raw.Size());
+            const float DX=CX+float(Point.X)*Radius, DY=CY-float(Point.Y)*Radius;
+            if (Active)
+                DrawLine(CX,CY,CX+float(Output.X)*Radius,CY-float(Output.Y)*Radius,Jade,4*S);
+            DrawRect(Base,DX-6*S,DY-6*S,12*S,12*S);
+            DrawRect(Orange,DX-4*S,DY-4*S,8*S,8*S);
+            const FString Hand=Value.RightHand ? TEXT("Right") : TEXT("Left");
+            const auto Title=Use==StickUse::Move ? TEXT("MOVE") : TEXT("AIM");
+            Line(Hand+TEXT(" stick   /   ")+Title,Left+129,382,215,22,Text);
+            const auto Percent=[](double Size){ return FMath::RoundToInt32(100.*FMath::Min(1.,Size)); };
+            Line(FString::Printf(TEXT("Stick     %d%%"),Percent(Raw.Size())),Left+129,416,215,22,Orange);
+            const auto Result=Active ? FString::Printf(TEXT("Game   %d%%"),Percent(Output.Size())) : FString(TEXT("Game   Rest"));
+            Line(Result,Left+129,451,215,23,Tone);
+        };
+        Gauge(StickUse::Move,25);
+        Gauge(StickUse::Aim,395);
+    }
+    const FString Accept=P.bActive ? P.Name(Button::South) : TEXT("Enter");
+    const FString Close=P.bActive ? P.Name(Button::Menu) : TEXT("Esc");
     if (P.bCapture)
-        Line(P.Name(Button::Menu)+TEXT("   Cancel     A used button swaps both actions."),25,502,734,23,Orange);
+        Line(Close+TEXT("   Cancel     A used controller button swaps both actions."),25,502,734,23,Orange);
     else if (P.bLeave)
         Line(Accept+TEXT("   End trip and return to routes?     Any other button cancels"),25,502,734,23,Orange);
     else if (P.bReset)
@@ -107,10 +154,12 @@ void AWeirlineHUD::DrawControls(const AWeirlineController& PC)
     else
     {
         if (P.Status.IsEmpty() && P.bAllowRoutes && P.Screen==FWeirlinePad::RouteScreen::InGame)
-            Line(P.Name(Button::North)+TEXT("   Return to routes     Unfinished trips are lost"),25,502,724,22,Orange);
+            Line((P.bActive ? P.Name(Button::North) : FString(TEXT("Y")))+TEXT("   Return to routes     Unfinished trips are lost"),25,502,724,22,Orange);
         else Line(P.Status,25,502,724,22,Jade);
-        Line(TEXT("D-pad left / right    Change page          Up / down    Select"),25,534,730,22,Text);
-        Line((bPrefs ? Accept+TEXT(" / ")+P.Name(Button::West)+TEXT("   Change") : Accept+TEXT("   Rebind"))+
-            TEXT("          ")+Return+TEXT("   Resume          ")+P.Name(Button::Menu)+TEXT("   Close"),25,562,725,22,Text);
+        Line(P.bActive ? TEXT("D-pad left / right    Change page          Up / down    Select") :
+            TEXT("Left / right    Change page          Up / down    Select"),25,534,730,22,Text);
+        const FString Less=P.bActive ? P.Name(Button::West) : TEXT("Backspace");
+        Line((bPrefs ? Accept+TEXT(" / ")+Less+TEXT("   Change") : Accept+TEXT("   Rebind"))+
+            TEXT("          ")+Close+TEXT("   Close")+(P.bActive ? TEXT("     ")+P.Name(Button::East)+TEXT("   Back") : FString()),25,562,725,22,Text);
     }
 }

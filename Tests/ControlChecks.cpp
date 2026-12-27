@@ -89,6 +89,24 @@ int main()
     assert(!Trim({.7,std::numeric_limits<double>::infinity()},22).Active());
     assert(std::abs(Trim({.6,0},20).X-.5)<1e-10);
     assert(Axis(0)==0 && Axis(.34)==1 && Axis(-.91)==-1);
+    for (bool Swap : {false,true})
+    for (bool Reverse : {false,true})
+    {
+        Bindings Layout;
+        Layout.AimDead=25;
+        Layout.SwapSticks=Swap;
+        Layout.ReverseAimY=Reverse;
+        auto Move=Layout.Sample(StickUse::Move,{0,.2},{0,.625});
+        auto Aim=Layout.Sample(StickUse::Aim,{0,.2},{0,.625});
+        assert(Move.RightHand==Swap && Aim.RightHand!=Swap);
+        assert(Move.Dead==20 && Aim.Dead==25);
+        assert(Move.Raw.Y==(Swap?.625:.2) && Aim.Raw.Y==(Swap?.2:.625));
+        assert(Move.Output.Active()==Swap && Aim.Output.Active()!=Swap);
+        if (Swap) assert(std::abs(Move.Output.Y-.53125)<1e-10);
+        else assert(std::abs(Aim.Output.Y-(Reverse?-.5:.5))<1e-10);
+    }
+    const auto Bad=Default.Sample(StickUse::Move,{.9,std::numeric_limits<double>::quiet_NaN()},{});
+    assert(!Bad.Raw.Active() && !Bad.Output.Active());
     for (int Degree=0; Degree<360; ++Degree)
     {
         const double Radians = Degree*std::numbers::pi/180.;

@@ -45,7 +45,8 @@ void AWeirlineController::OpenRoute(const FString& Options)
     Pad.Screen=FWeirlinePad::RouteScreen::Travelling;
     FlushPressedKeys();
     FString Travel=Options;
-    if (Pad.bActive) Travel+=Travel.IsEmpty() ? TEXT("WLController") : TEXT("?WLController");
+    if (!Travel.IsEmpty()) Travel+=TEXT("?");
+    Travel+=Pad.bActive ? TEXT("WLController") : TEXT("WLKeyboard");
     UGameplayStatics::OpenLevel(this,TEXT("/Engine/Maps/Entry"),true,Travel);
 }
 

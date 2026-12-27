@@ -43,6 +43,18 @@ Stick Planar(Stick Screen, double Compression)
     return {North*Scale,East*Scale};
 }
 
+StickReading Bindings::Sample(StickUse Use, Stick Left, Stick Right) const
+{
+    const bool Aim = Use == StickUse::Aim;
+    const bool Hand = Aim != SwapSticks;
+    const int Dead = Aim ? AimDead : WalkDead;
+    Stick Raw = Hand ? Right : Left;
+    if (!std::isfinite(Raw.X) || !std::isfinite(Raw.Y)) Raw = {};
+    Stick Out = Trim(Raw,Dead);
+    if (Aim && ReverseAimY) Out.Y = -Out.Y;
+    return {Hand,Dead,Raw,Out};
+}
+
 int Axis(double Amount)
 {
     return int(Amount > .02) - int(Amount < -.02);

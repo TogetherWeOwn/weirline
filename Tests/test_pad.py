@@ -4,9 +4,23 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 import pad
+import controller
 
 
 class InputEvidence(unittest.TestCase):
+    def test_device_change_during_setup(self):
+        first = 'WL select index=2 gamepad=1'
+        ready = 'WL live stick readings and neutral verified mixed=1'
+        saved = 'WL layout reloaded after swap and restore'
+        form = ['WL slate button=Gamepad_DPad_Up handled=1'] * 23
+        rows = [first, ready, saved, *form]
+        _, played = controller.check_setup(rows, True)
+        self.assertEqual(played, rows[1:])
+        self.assertRaises(RuntimeError, controller.check_setup, rows, False)
+        for bad in (rows[1:], [first, *rows], ['WL local record', *rows], [first, *rows[2:]],
+                    [first, ready, *form], rows[:-1], [*rows, form[0]], [*rows, 'LogTemp: Error: missed']):
+            self.assertRaises(RuntimeError, controller.check_setup, bad, True)
+
     def test_device_receipts_across_the_visit(self):
         rows = [
             'WL key name=LeftMouseButton state=down',

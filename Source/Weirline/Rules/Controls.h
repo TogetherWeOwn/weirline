@@ -32,6 +32,14 @@ struct Stick
     double Y = 0;
     bool Active() const { return X != 0 || Y != 0; }
 };
+enum class StickUse : std::uint8_t { Move, Aim };
+struct StickReading
+{
+    bool RightHand;
+    int Dead;
+    Stick Raw;
+    Stick Output;
+};
 Stick Trim(Stick Raw, int Dead);
 Stick Planar(Stick Screen, double Compression);
 int Axis(double Amount);
@@ -43,6 +51,7 @@ public:
     Command Read(Layer Where, Button Which) const;
     std::optional<Button> Find(Layer Where, Command What) const;
     bool Assign(Layer Where, Command What, Button New);
+    StickReading Sample(StickUse Use, Stick Left, Stick Right) const;
     std::string Encode() const;
     static std::optional<Bindings> Decode(std::string_view Data);
 

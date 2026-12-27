@@ -25,7 +25,9 @@ Move with the left stick and aim with the right. Release the stick to keep the l
 | Mark a moment in an observed test | View | F8 |
 | Controller setup | Menu | F1 |
 
-In setup use left or right for the page and up or down for a row. A starts reassignment. Press a button to move the action there. If occupied, the two commands swap on this page. Menu cancels capture and always remains available. In Settings use A or X to change values. B returns to play. The game continues while adjusting controls online. The controller layouts and stick options are local to the current profile. Choosing shapes changes the labels only.
+In setup use left or right for the page and up or down for a row. A starts reassignment. Press a button to move the action there. If occupied, the two commands swap on this page. Menu cancels capture and always remains available. B returns to play. The game continues while adjusting controls online. The controller layouts and stick options are local to the current profile. Choosing shapes changes the labels only.
+
+In Settings use A and X or Enter and Backspace to change values. Let go of both sticks. A small off-center signal can appear in orange. Raise the dead zone just enough for the game to read Rest. Tilt slowly and check that movement starts when you expect it. The green line shows the direction and strength the game uses. The gauges follow your stick swap and vertical aim options. Release both sticks to resume after closing Settings.
 
 In feedback use X to cycle through the optional answers or Y to type. Choose a character with the D-pad and A. X erases, Y inserts a space and RB changes case. Menu keeps the draft, B cancels typing. Back in the form, A submits, B keeps just the mark and Menu opens the exit confirmation. Text typed on the physical keyboard remains available. A controller connected at the initial notice must see the sharing condition before playing. Declining exits.
 
