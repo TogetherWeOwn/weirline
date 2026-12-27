@@ -1,0 +1,102 @@
+#pragma once
+
+#include "Round.h"
+#include <vector>
+
+namespace Weirline::Store
+{
+using Number = std::int64_t;
+enum class Kind : std::uint8_t { Start, Bank, Refit, Wear, Return, Spend, Restore, Recall };
+enum class State : std::uint8_t { Raw, Clean, Worn, Spent };
+
+struct Receipt
+{
+    Number Serial;
+    Number Trip;
+    Kind What;
+    Player Who;
+    Number Item;
+    Number Link = 0;
+    bool operator==(const Receipt&) const = default;
+};
+
+struct Unit
+{
+    Number Id;
+    Player BroughtBy;
+    Player Maker{-1};
+    Player User{-1};
+    State Status = State::Raw;
+    Number UsedAt = 0;
+    bool operator==(const Unit&) const = default;
+};
+
+class Locker
+{
+public:
+    bool Post(Receipt Entry);
+    Number Revision() const { return Last; }
+    Number Journey() const { return Trip; }
+    bool Paid() const { return Banked; }
+    const Unit* Find(Number Id) const;
+    Number First(State What, Player WornBy = {-1}) const;
+    int Count(State What) const;
+    bool operator==(const Locker&) const = default;
+
+private:
+    Number Last = 0;
+    Number Trip = 0;
+    bool Banked = false;
+    std::vector<Unit> Stock;
+};
+
+struct Gone { bool operator==(const Gone&) const = default; };
+struct Delivered { Number Item; bool operator==(const Delivered&) const = default; };
+using Load = std::variant<Gone,AtRest,InTransit,Delivered>;
+enum class Intent : std::uint8_t { Lift, Lower, Deposit, Rebuild, Equip, Remove };
+enum class Response : std::uint8_t { Applied, Stale, TooFar, Hot, Occupied, Unavailable, Failed };
+enum class Effect : std::uint8_t { None, Warning, Missed, Released, Protected, Fault };
+
+struct Order
+{
+    Intent What;
+    Number Seen;
+};
+
+struct Journal
+{
+    virtual bool Append(Receipt Next) = 0;
+    virtual ~Journal() = default;
+};
+
+inline constexpr double Whistle = 1.65;
+inline constexpr double VentSeconds = 1.45;
+inline constexpr int NorthLimit = 255;
+inline constexpr int EastLimit = 164;
+inline constexpr int Sensor = 615;
+
+class Journey
+{
+public:
+    bool Begin(Locker Restored, Journal& History);
+    bool Issue(const Ward::Record& Round);
+    Response Act(Player Who, Point Here, Order Request, double Now, Journal& History);
+    Effect Advance(Player Who, Point Here, double Now, Journal& History);
+    bool Leave(Player Who, Point LastKnown, Journal& History);
+    const Locker& Shelf() const { return Inventory; }
+    const Load& Cargo() const { return Core; }
+    bool Carrying(Player Who) const;
+    Number Revision() const { return Version; }
+    double Strike() const { return Burst; }
+    Effect LastEffect() const { return Signal; }
+
+private:
+    Locker Inventory;
+    Number Version = 0;
+    Load Core;
+    double Burst = 0.;
+    Effect Signal = Effect::None;
+    bool Save(Kind Operation, Player Who, Number Item, Journal& History);
+    bool Release(Player Who, Point Here);
+};
+}

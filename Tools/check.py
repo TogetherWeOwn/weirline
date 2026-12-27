@@ -81,6 +81,9 @@ def rules(sanitize: bool, trace: Path | None = None, tests: bool = True,
             if tests:
                 subprocess.run([sys.executable, "-B", "Tests/StationPlaybackChecks.py", incident], cwd=ROOT, check=True)
         if tests:
+            depot = Path(work) / "depot.exe"
+            compile_program(depot, [ROOT / "Tests/DepotChecks.cpp", RULES / "Depot.cpp", RULES / "Run.cpp"])
+            subprocess.run([depot], cwd=work, env=env, check=True)
             ward = Path(work) / "round.exe"
             compile_program(ward, [ROOT / "Tests/RoundChecks.cpp", RULES / "Round.cpp", RULES / "Run.cpp"])
             subprocess.run([ward], cwd=work, env=env, check=True)
