@@ -210,6 +210,21 @@ void AWeirlineController::ExerciseBarrels()
     const double Now = GetWorld()->GetTimeSeconds();
     if (TappedKey.IsValid())
     {
+        if (TappedKey == EKeys::LeftMouseButton)
+        {
+            const auto& Events = State->GetYard()->Marks();
+            if (Events.IsEmpty() || Events.Last().Time < LastProbeShot ||
+                Events.Last().Event.Kind != uint8(Weirline::Crossing::Answer::Shot) ||
+                Now - Events.Last().Time >= .094)
+            {
+                UE_LOG(LogTemp,Error,TEXT("WL missing shot window %d"), SocketStep-1);
+            }
+            else
+            {
+                const auto File = ProofFolder / FString::Printf(TEXT("flash-%02d.png"), SocketStep-1);
+                FScreenshotRequest::RequestScreenshot(File,false,false);
+            }
+        }
         ExerciseKey(TappedKey, false);
         TappedKey = FKey();
     }
@@ -247,22 +262,17 @@ void AWeirlineController::ExerciseBarrels()
     FVector2D SocketPixel;
     if (!Runner->BarrelTip(Tip) || !ProjectWorldLocationToScreen(Tip,SocketPixel)) return;
     if (FMath::Abs(FMath::FindDeltaAngleDegrees(Runner->GetActorRotation().Yaw, Heading)) > 1.) return;
-    const auto Sample = [this](const TCHAR* Name)
-    {
-        const auto File = ProofFolder / FString::Printf(TEXT("%s-%02d.png"), Name, SocketStep);
-        FScreenshotRequest::RequestScreenshot(File,false,false);
-    };
     if (RequestedFrame != SocketStep)
     {
         RequestedFrame = SocketStep;
-        Sample(TEXT("before"));
+        const auto File = ProofFolder / FString::Printf(TEXT("before-%02d.png"), SocketStep);
+        FScreenshotRequest::RequestScreenshot(File,false,false);
         return;
     }
     UE_LOG(LogTemp,Display,TEXT("WL barrel id=%d angle=%d px=%.2f py=%.2f"),
         SocketStep, int32(Heading), SocketPixel.X, SocketPixel.Y);
     TappedKey = EKeys::LeftMouseButton;
     ExerciseKey(TappedKey,true);
-    Sample(TEXT("flash"));
     LastProbeShot = Now;
     AimSince = -1.;
     ++SocketStep;
