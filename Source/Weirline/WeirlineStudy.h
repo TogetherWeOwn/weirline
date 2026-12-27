@@ -8,7 +8,6 @@
 
 class AWeirlineController;
 class SMultiLineEditableTextBox;
-class SWidget;
 class SWeirlineNote;
 
 class FWeirlineStudy : public TSharedFromThis<FWeirlineStudy>
@@ -80,7 +79,7 @@ private:
     void Choose(int32 Answer);
     void Draw();
     void Hide();
-    TSharedPtr<SWidget> Panel;
+    TSharedPtr<SWeirlineNote> Panel;
     TSharedPtr<SMultiLineEditableTextBox> Text;
     FString Draft;
     FString Error;

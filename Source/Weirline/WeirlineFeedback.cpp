@@ -35,6 +35,11 @@ public:
         ChildSlot[Args._Content.Widget];
     }
 
+    void ReplaceBody(const TSharedRef<SWidget>& Body)
+    {
+        ChildSlot[Body];
+    }
+
     bool SupportsKeyboardFocus() const override { return true; }
     FReply OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event) override
     {
@@ -301,7 +306,7 @@ void FWeirlineStudy::ControllerLost()
 
 void FWeirlineStudy::Draw()
 {
-    Hide();
+    Text.Reset();
     auto* View = Player->GetWorld()->GetGameViewport();
     if (!View || !FSlateApplication::IsInitialized())
     {
@@ -478,14 +483,18 @@ void FWeirlineStudy::Draw()
     const float Scale = GetDefault<UUserInterfaceSettings>()->GetDPIScaleBasedOnSize(Pixels);
     const float Fit = FMath::Min3(1.f,Pixels.X / 620.f,Pixels.Y / 530.f);
     const float ReadingScale = FMath::Max(1.f, Fit / FMath::Max(.5f, Scale));
-    Panel = SNew(SWeirlineNote).Study(Weak)
-        [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+    const auto Body = SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
         .BorderBackgroundColor(FLinearColor(0,0,0,.62f)).HAlign(HAlign_Center).VAlign(VAlign_Center)
         [SNew(SDPIScaler).DPIScale(ReadingScale)
         [SNew(SBox).WidthOverride(566).MaxDesiredHeight(484)
             [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Night)
-                .Padding(24)[SNew(SScrollBox)+SScrollBox::Slot()[Content]]]]]];
-    View->AddViewportWidgetContent(Panel.ToSharedRef(),100);
+                .Padding(24)[SNew(SScrollBox)+SScrollBox::Slot()[Content]]]]];
+    if (Panel) Panel->ReplaceBody(Body);
+    else
+    {
+        Panel = SNew(SWeirlineNote).Study(Weak)[Body];
+        View->AddViewportWidgetContent(Panel.ToSharedRef(),100);
+    }
     FInputModeUIOnly Mode;
     if (Player->Controls().bActive || bTyping || bConfirmExit) Mode.SetWidgetToFocus(Panel);
     else if (Text) Mode.SetWidgetToFocus(Text);
