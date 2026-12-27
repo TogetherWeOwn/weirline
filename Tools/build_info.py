@@ -36,10 +36,16 @@ def record(root: Path, ue: Path, revision: str, initial: str):
         raise RuntimeError("Inputs changed during compilation. Run Tools/dev.py build again.")
     directory = root / "Saved" / "Proof"
     directory.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=directory) as work:
-        file = Path(work) / "build.json"
-        file.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
-        file.replace(directory / "build.json")
+    # Windows keeps the file's ACL on rename. Inherit from Proof so a build
+    # made with elevation is readable by the normal game launcher.
+    pending = tempfile.NamedTemporaryFile(dir=directory, mode="w", encoding="utf-8", delete=False)
+    path = Path(pending.name)
+    try:
+        with pending:
+            pending.write(json.dumps(info, indent=2) + "\n")
+        path.replace(directory / "build.json")
+    finally:
+        path.unlink(missing_ok=True)
 
 
 def verified(root: Path, ue: Path, revision: str):

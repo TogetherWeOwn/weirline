@@ -1,4 +1,5 @@
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -55,3 +56,26 @@ class BuildEvidence(unittest.TestCase):
             build_info.record(*self.args, self.initial)
         added.unlink()
         self.assertEqual(build_info.verified(*self.args), old)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows file permissions")
+    def test_receipt_inherits_access_from_proof_folder(self):
+        proof = self.root / "Saved/Proof"
+        proof.mkdir(parents=True)
+        # Give only the fixture's creator an inheritable read rule so the
+        # destination has a different ACL from a private temporary directory.
+        subprocess.run(["icacls", proof, "/grant", "*S-1-3-0:(OI)(CI)(IO)(R)"],
+                       check=True, stdout=subprocess.DEVNULL)
+        peer = proof / "peer.txt"
+        peer.touch()
+
+        def permissions(path):
+            output = self.root / "permissions.txt"
+            subprocess.run(["icacls", path, "/save", output], check=True, stdout=subprocess.DEVNULL)
+            return output.read_text(encoding="utf-16-le").splitlines()[1]
+
+        expected = permissions(peer)
+        for content in (b"original", b"rebuilt"):
+            self.module.write_bytes(content)
+            build_info.record(*self.args, self.initial)
+            self.assertEqual(permissions(proof / "build.json"), expected)
+            build_info.verified(*self.args)
