@@ -1,5 +1,10 @@
 #include "WeirlineYard.h"
 
+#include "WeirlineAcoustics.h"
+#include "Engine/World.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
 #include "Engine/Texture2D.h"
 #include "HAL/FileManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -170,6 +175,7 @@ bool AWeirlineYard::OpenWorkshop()
         LayerMesh->RegisterComponent();
     }
 
+    if (FParse::Param(FCommandLine::Get(), TEXT("WLSluice"))) LoadWatcher(Solid);
     const TArray<FVector2D> Full = {{0,0}, {1,0}, {1,1}, {0,1}};
     for (const auto& Lamp : Kit->Lamps)
     {
@@ -219,4 +225,72 @@ void AWeirlineYard::Animate(UProceduralMeshComponent* Model, Weirline::Pose Legs
 {
     Model->UpdateMeshSection(1, Card(201, 201, 299./320., 19.), {}, Region(Legs), {}, {});
     Model->UpdateMeshSection(2, Card(201, 201, 299./320., 20.), {}, Region(Body), {}, {});
+}
+
+UTexture2D* AWeirlineYard::Flashes() const
+{
+    return Reactions;
+}
+
+void AWeirlineYard::LoadWatcher(UMaterialInterface* Material)
+{
+    using namespace Weirline::Crossing;
+    const auto File = FPaths::ProjectDir() / TEXT("Local/Sluice/Sluice.wlx");
+    const auto Bytes = IFileManager::Get().FileSize(*File);
+    TArray<uint8> Bundle;
+    if (Bytes < 1 || Bytes > int64(MaxTrialBytes) || !FFileHelper::LoadFileToArray(Bundle,*File) ||
+        Bundle.Num() != Bytes) return;
+    auto Kit = ReadLockKit({Bundle.GetData(), std::size_t(Bytes)});
+    if (!Kit) return;
+    auto* Figure = Upload(Kit->Watch, false);
+    auto* Reaction = Upload(Kit->Sparks, false);
+    if (!Figure || !Reaction) return;
+    Reactions = Reaction;
+    Ambience->Prime(MoveTemp(Kit->Clips));
+    Sentinel = ModelFor(this);
+    Shade(Sentinel, Paint[int32(Sheet::Shadow)], 94);
+    Section(Sentinel, 1, ApplyInk(this, Material, Figure), Card(201,201,299./320.,18.),
+        {{0,0},{1./6.,0},{1./6.,.2},{0,.2}});
+    Sentinel->SetRelativeLocation(FVector(Lookout.X,Lookout.Y,0));
+    Sentinel->SetVisibility(false);
+    Sentinel->RegisterComponent();
+    UE_LOG(LogTemp, Display, TEXT("WL sluice bytes=%d clips=%d"), Bundle.Num(), int32(SlotCount));
+}
+
+void AWeirlineYard::Sighted(const FWatchView& View)
+{
+    using Weirline::Crossing::Lookout;
+    const double Now = GetWorld()->GetTimeSeconds();
+    const bool bAway = View.Resolve == 0;
+    if (bAway && (LeaveAt == 0 || Now >= LeaveAt))
+    {
+        Sentinel->SetVisibility(false);
+        return;
+    }
+    Sentinel->SetVisibility(true);
+    int32 Frame = Weirline::Stride(0,0,Now);
+    if (View.Traveler != INDEX_NONE)
+    {
+        FacingPoint = View.Focus;
+        Frame = 2;
+    }
+    if (Now < KickEnd) Frame = 3;
+    if (Now < FlinchEnd) Frame = 4;
+    if (bAway && Now >= FlinchEnd)
+    {
+        Frame = 5;
+        const double T = FMath::Clamp((Now - FlinchEnd) / .64,0.,1.);
+        Sentinel->SetRelativeLocation(FVector(Lookout.X + T*38, Lookout.Y + T*204, FMath::Abs(FMath::Sin(T*11.))*7));
+        FacingPoint = FIntPoint(Lookout.X + 32, Lookout.Y + 330);
+    }
+    const auto Heading = FVector(FacingPoint.X-Lookout.X, FacingPoint.Y-Lookout.Y,0).Rotation().Yaw;
+    const auto Pose = Weirline::Facing(Heading,Frame,false);
+    const int32 Key = Pose.Row*12 + Frame*2 + int32(Pose.Mirror);
+    if (Key == LastPose) return;
+    LastPose = Key;
+    const double L = (Frame + int32(Pose.Mirror)) / 6.;
+    const double R = (Frame + int32(!Pose.Mirror)) / 6.;
+    const double U = Pose.Row / 5.;
+    const double D = U + .2;
+    Sentinel->UpdateMeshSection(1, Card(201,201,299./320.,18.), {}, {{L,U},{R,U},{R,D},{L,D}}, {}, {});
 }

@@ -35,6 +35,25 @@ def verify(root: Path = ROOT) -> dict:
             "sha256": record["sha256"]}
 
 
+def verify_lock(layout: str, root: Path = ROOT) -> dict:
+    where = root / "Local/Sluice"
+    pack = where / "Sluice.wlx"
+    receipt = where / "Sluice.json"
+    if not receipt.is_file() or not pack.is_file():
+        raise ValueError("Restore the private trial in Local/Sluice. See Docs/Assets.md.")
+    size = pack.stat().st_size
+    if receipt.stat().st_size > 65536 or not 16 + 4*(1152*960 + 576*576) + 44*1924 <= size <= 16*1024**2:
+        raise ValueError("Unexpected crossing kit size")
+    record = json.loads(receipt.read_text(encoding="utf-8"))
+    with pack.open("rb") as stream:
+        magic, code, rate, count = struct.unpack("<4sIII", stream.read(16))
+    expected = {"status": "candidate", "layout": layout, "format": "WLS1", "bytes": size,
+                "sha256": digest(pack), "poses": 30, "flashes": 36, "takes": 44}
+    if (magic, f"{code:08x}", rate, count) != (b"WLS1", layout, 48000, 44) or expected != record:
+        raise ValueError("Check the crossing receipt and the matching yard")
+    return expected
+
+
 def confirm(root: Path, candidate: dict, rows: list[str]):
     runtime = "WL art layout={layout} layers={layers} lamps={lamps} bytes={bytes}".format(**candidate)
     if [r.split("WL art ", 1)[1] for r in rows if "WL art " in r] != [runtime[7:]]:

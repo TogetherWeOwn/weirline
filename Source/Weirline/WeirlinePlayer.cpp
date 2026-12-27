@@ -8,6 +8,7 @@
 #include "Misc/Paths.h"
 #include "Misc/Parse.h"
 #include "WeirlineMatch.h"
+#include "Net/UnrealNetwork.h"
 
 AWeirlineController::AWeirlineController()
 {
@@ -42,6 +43,8 @@ void AWeirlineController::BeginPlay()
 void AWeirlineController::SetupInputComponent()
 {
     Super::SetupInputComponent();
+    InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AWeirlineController::Fire);
+    InputComponent->BindKey(EKeys::R, IE_Pressed, this, &AWeirlineController::Reload);
     InputComponent->BindKey(EKeys::E, IE_Pressed, this, &AWeirlineController::Use);
     InputComponent->BindKey(EKeys::Q, IE_Pressed, this, &AWeirlineController::Drop);
     InputComponent->BindKey(EKeys::LeftShift, IE_Pressed, this, &AWeirlineController::StartSprint);
@@ -95,14 +98,27 @@ void AWeirlineController::PlayerTick(float DeltaSeconds)
 
 void AWeirlineController::LookAtPoint(AWeirlineRunner& Runner, float X, float Y)
 {
-    FVector Eye, Ray;
-    if (DeprojectScreenPositionToWorld(X, Y, Eye, Ray) && Ray.Z < -0.01)
+    FVector Aim;
+    if (AimPoint(X, Y, Aim))
     {
-        const FVector Origin = Runner.GetActorLocation();
-        const FVector Aim = Eye + Ray * ((Origin.Z - Eye.Z) / Ray.Z) - Origin;
-        SetControlRotation(FRotator(0, Aim.Rotation().Yaw, 0));
-        Runner.SetLookOffset(Aim * .18);
+        const auto Direction = Aim - Runner.GetActorLocation();
+        SetControlRotation(FRotator(0, Direction.Rotation().Yaw, 0));
+        Runner.SetLookOffset(FVector(Direction.X,Direction.Y,0) * .18);
     }
+}
+
+bool AWeirlineController::AimPoint(float X, float Y, FVector& Aim) const
+{
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    FVector Eye, Ray;
+    if (GetPawn() && DeprojectScreenPositionToWorld(X, Y, Eye, Ray) && Ray.Z < -0.01)
+    {
+        const double Height = State && State->Watch().Enabled() ?
+            Weirline::Crossing::FocusHeight : GetPawn()->GetActorLocation().Z;
+        Aim = Eye + Ray * ((Height - Eye.Z) / Ray.Z);
+        return !Aim.ContainsNaN();
+    }
+    return false;
 }
 
 void AWeirlineController::ZoomIn()
@@ -167,6 +183,11 @@ void AWeirlineController::ServerOrder_Implementation(uint8 Intent, int64 Seen)
         return;
     }
     NextOrder = Now + .125;
+    if (!Rifle.CanLift(Now) && Intent != uint8(Weirline::Action::Drop))
+    {
+        ClientHint(uint8(Weirline::Crossing::Answer::Wait));
+        return;
+    }
     const auto Result = Mode->Interact(*this, {static_cast<Weirline::Action>(Intent), {Seen}});
     ClientResponse(uint8(Result));
 }
@@ -195,4 +216,64 @@ void AWeirlineController::ClientResponse_Implementation(uint8 Outcome)
 FString AWeirlineController::Response() const
 {
     return GetWorld()->GetTimeSeconds() < MessageUntil ? Message : FString();
+}
+
+void AWeirlineController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(AWeirlineController, Ammo);
+    DOREPLIFETIME(AWeirlineController, Changing);
+    DOREPLIFETIME(AWeirlineController, Staggered);
+}
+
+void AWeirlineController::Snapshot()
+{
+    if (Ammo == Rifle.Count() && Changing == Rifle.Loading() && Staggered == Rifle.Stunned()) return;
+    Ammo = Rifle.Count();
+    Changing = Rifle.Loading();
+    Staggered = Rifle.Stunned();
+    UE_LOG(LogTemp, Display, TEXT("WL kit player=%d rounds=%d loading=%d shaken=%d"),
+        PlayerState ? PlayerState->GetPlayerId() : INDEX_NONE, Ammo,
+        int32(Changing > 0), int32(Staggered > GetWorld()->GetTimeSeconds()));
+    ForceNetUpdate();
+}
+
+void AWeirlineController::Fire()
+{
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    if (!State || !State->Watch().Enabled()) return;
+    float X, Y;
+    FVector Aim;
+    if (GetMousePosition(X, Y) && AimPoint(X, Y, Aim))
+    {
+        ServerTrigger(FIntPoint(FMath::RoundToInt32(Aim.X), FMath::RoundToInt32(Aim.Y)), false);
+    }
+}
+
+void AWeirlineController::Reload()
+{
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    if (State && State->Watch().Enabled()) ServerTrigger(FIntPoint::ZeroValue, true);
+}
+
+void AWeirlineController::ServerTrigger_Implementation(FIntPoint Aim, bool bChange)
+{
+    auto* Mode = GetWorld()->GetAuthGameMode<AWeirlineGameMode>();
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (!Mode || Now < NextTrigger) return;
+    NextTrigger = Now + .125;
+    Mode->Trigger(*this, Aim, bChange);
+}
+
+void AWeirlineController::ClientHint_Implementation(uint8 Result)
+{
+    using Weirline::Crossing::Answer;
+    switch (Answer(Result))
+    {
+    case Answer::Hands: Message = TEXT("Q  SET DOWN TO FIRE"); break;
+    case Answer::Full: Message = TEXT("ALREADY FULL"); break;
+    default: return;
+    }
+    MessageUntil = GetWorld()->GetTimeSeconds() + .94;
+    UE_LOG(LogTemp, Display, TEXT("WL hint kind=%d"), Result);
 }

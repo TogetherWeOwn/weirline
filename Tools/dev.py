@@ -113,7 +113,7 @@ def doctor(ue: Path, env: dict[str, str]) -> None:
 
 
 def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None = None,
-                 probe: str | None = None, frames: tuple[int, int] | None = None) -> list[str]:
+                 probe: str | None = None, frames: tuple[int, int] | None = None, *, sluice: bool = False) -> list[str]:
     headless = kind == "host" or probe is not None
     exe = "UnrealEditor-Cmd.exe" if headless else "UnrealEditor.exe"
     path = ue / "Engine/Binaries/Win64" / exe
@@ -123,9 +123,13 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
     if kind == "edit":
         return cmd + ["-nop4", "-NoLiveCoding"]
     url = f"127.0.0.1:{port}" if kind == "join" else ENTRY + ("?Burden=0" if control else "")
+    if sluice and kind in ("solo", "host"):
+        url += "?Sluice=1"
     cmd += [url, "-server" if kind == "host" else "-game", "-nop4", "-NoLiveCoding",
             "-nosplash", "-NoHotReload", "-NoSteam", "-MULTIHOME=127.0.0.1",
             "-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False"]
+    if sluice and kind in ("solo", "join"):
+        cmd.append("-WLSluice")
     if kind == "host":
         cmd += [f"-port={port}"]
     if headless:
@@ -158,6 +162,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["doctor", "sync", "generate", "build",
                                             "edit", "solo", "host", "join", "pair", "walk"])
+    parser.add_argument("--sluice", action="store_true", help="enable the optional lookout trial")
     parser.add_argument("--target", choices=TARGETS, default="editor")
     parser.add_argument("--jobs", type=int, default=3, choices=range(1, 25))
     parser.add_argument("--port", type=int, default=17777)
@@ -173,6 +178,8 @@ def main():
         parser.error("Use a Windows engine checkout, or run Tools/check.py for the portable checks.")
     if not 1024 <= args.port <= 65535:
         parser.error("Choose a port from 1024 through 65535.")
+    if args.sluice and args.command not in ("solo", "host", "join"):
+        parser.error("Use --sluice with solo, host or join.")
     if args.impaired and args.command != "pair":
         parser.error("--impaired is only available for the pair test.")
     if args.reverse and args.command != "pair":
@@ -221,10 +228,13 @@ def main():
         exercise(ue, env, args.port, args.impaired, args.reverse, args.crew)
     else:
         if args.command in ("solo", "join"):
-            from workshop import verify
-            print("Local artwork", verify(), flush=True)
+            from workshop import verify, verify_lock
+            art = verify()
+            print("Local artwork", art, flush=True)
+            if args.sluice:
+                print("Local trial", verify_lock(art["layout"]), flush=True)
             build_info.verified(ROOT, ue, REVISION)
-        sp.run(start_editor(ue, args.command, args.port, args.control), cwd=ROOT, env=env, check=True)
+        sp.run(start_editor(ue, args.command, args.port, args.control, sluice=args.sluice), cwd=ROOT, env=env, check=True)
 
 
 if __name__ == "__main__":

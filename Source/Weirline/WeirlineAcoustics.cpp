@@ -14,6 +14,8 @@
 struct FCanalFeed
 {
     TCircularQueue<Weirline::Sound::Cue> Pending{64};
+    TCircularQueue<Weirline::Crossing::Cue> Contacts{64};
+    Weirline::Crossing::Waves Bank;
     std::atomic<float> Flow{0};
     std::atomic<uint32> Heard{0};
     std::atomic<int32> PoweredSamples{0};
@@ -62,7 +64,7 @@ class FCanalGenerator final : public ISoundGenerator
 {
 public:
     FCanalGenerator(TSharedRef<FCanalFeed, ESPMode::ThreadSafe> InFeed, int32 Rate)
-        : Feed(MoveTemp(InFeed)), Mix(Rate), PlaybackRate(Rate) {}
+        : Feed(MoveTemp(InFeed)), Mix(Rate), LockMix(Rate), PlaybackRate(Rate) {}
 
     virtual int32 GetNumChannels() const override { return 2; }
 
@@ -75,9 +77,17 @@ public:
             Mix.Play(Next);
             Batch |= 1u << static_cast<uint32>(Next.What);
         }
+        Weirline::Crossing::Cue Incoming{};
+        while (Feed->Contacts.Dequeue(Incoming))
+        {
+            LockMix.Fire(Feed->Bank, Incoming);
+            Batch |= 1u << (8 + static_cast<uint32>(Incoming.Kind));
+        }
         const float Current = Feed->Flow.load();
         Mix.SetFlow(Current);
-        Mix.Render(std::span<float>(Out, static_cast<std::size_t>(Count)));
+        const std::span<float> Stereo(Out, static_cast<std::size_t>(Count));
+        Mix.Render(Stereo);
+        if (!Feed->Bank.front().empty()) LockMix.Mix(Stereo);
         if (Feed->bTest)
         {
 #if !UE_BUILD_SHIPPING
@@ -104,6 +114,7 @@ public:
 private:
     TSharedRef<FCanalFeed, ESPMode::ThreadSafe> Feed;
     Soundscape Mix;
+    Weirline::Crossing::Returns LockMix;
     const int32 PlaybackRate;
 };
 
@@ -151,6 +162,7 @@ void UWeirlineAcoustics::Listen()
     if (!FParse::Param(FCommandLine::Get(), TEXT("nosound")) && GetWorld()->AllowAudioPlayback())
     {
         Feed = MakeShared<FCanalFeed, ESPMode::ThreadSafe>();
+        Feed->Bank = MoveTemp(Trial);
 #if !UE_BUILD_SHIPPING
         Feed->bTest = FParse::Param(FCommandLine::Get(), TEXT("WLCheckMix"));
         if (Feed->bTest)
@@ -221,4 +233,49 @@ void UWeirlineAcoustics::Footfall(const FVector& At, bool bLoaded, bool bLeft)
     Sound.OnGrate = OnGrate(At.X, At.Y);
     Sound.Pan += bLeft ? -.064f : .064f;
     Feed->Pending.Enqueue(Sound);
+}
+
+void UWeirlineAcoustics::Prime(Weirline::Crossing::Waves&& Sounds)
+{
+    check(!Feed);
+    Trial = MoveTemp(Sounds);
+}
+
+void UWeirlineAcoustics::PlayContact(const FCrossingEvent& Event)
+{
+    using Weirline::Crossing::Answer;
+    using Weirline::Crossing::Sample;
+    using Weirline::Crossing::Contact;
+    if (!Feed || Feed->Bank.front().empty()) return;
+    const auto PlayAt = [this,&Event](Sample Kind, FIntPoint P, float Gain, float Delay)
+    {
+        const auto Direction = Locate(Effect::Step, P.X - Ear.X, P.Y - Ear.Y);
+        const float Strength = FMath::Sqrt(Direction.Level) * Gain;
+        Feed->Contacts.Enqueue(Weirline::Crossing::Cue{Kind, uint32(Event.Serial), Strength, Direction.Pan, Delay});
+    };
+    if (Event.Kind == uint8(Answer::Empty)) PlayAt(Sample::Empty, Event.From, 1.f, 0);
+    if (Event.Kind == uint8(Answer::Ready)) PlayAt(Sample::Ready, Event.From, 1.f, 0);
+    if (Event.Kind == uint8(Answer::Reload)) PlayAt(Sample::Reload, Event.From, .79f, 0);
+    if (Event.Kind != uint8(Answer::Shot)) return;
+
+    const Weirline::Point Listener{FMath::RoundToInt32(Ear.X), FMath::RoundToInt32(Ear.Y)};
+    const Weirline::Point Start{Event.From.X, Event.From.Y};
+    const auto Line = Weirline::Crossing::Sight(Start,Listener,Listener);
+    const double Range = FVector2D(Ear.X - Start.X, Ear.Y - Start.Y).Size();
+    const Sample Report = Line && Line->Blocked ? Sample::Obstructed :
+        Range > 1040. ? Sample::Distant : Sample::Close;
+    PlayAt(Report, Event.From, .91f, 0);
+    const float Distance = float(FVector2D(Event.To.X-Event.From.X, Event.To.Y-Event.From.Y).Size());
+    const float Arrival = FMath::Clamp(.033f + Distance * .000032f, .036f, .09f);
+    Sample Hit;
+    switch (Contact(Event.Surface))
+    {
+    case Contact::Steel: Hit = Sample::Steel; break;
+    case Contact::Silt: Hit = Sample::Silt; break;
+    case Contact::Coat: Hit = Sample::Coat; break;
+    case Contact::Water: Hit = Sample::Water; break;
+    case Contact::Wood: Hit = Sample::Wood; break;
+    default: return;
+    }
+    PlayAt(Hit, Event.To, Hit == Sample::Coat ? .65f : .52f, Arrival);
 }

@@ -39,6 +39,30 @@ class WorkshopChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             workshop.confirm(self.root, kit, [self.marker])
 
+    def test_lock_kit_must_share_the_yard_layout(self):
+        layout = workshop.verify(self.root)["layout"]
+        with self.assertRaisesRegex(ValueError, "Local/Sluice"):
+            workshop.verify_lock(layout, self.root)
+        where = self.root / "Local/Sluice"
+        where.mkdir()
+        bank = where / "Sluice.wlx"
+        data = struct.pack("<4sIII", b"WLS1", 0xaaaaaaaa, 48000, 44) + bytes(5900000)
+        bank.write_bytes(data)
+        receipt = {"status": "candidate", "layout": layout, "format": "WLS1", "bytes": len(data),
+                   "sha256": hashlib.sha256(data).hexdigest(), "takes": 44, "poses": 30, "flashes": 36}
+        note = where / "Sluice.json"
+        note.write_text(json.dumps(receipt))
+        self.assertEqual(workshop.verify_lock(layout, self.root), receipt)
+        with self.assertRaises(ValueError):
+            workshop.verify_lock("bbbbbbbb", self.root)
+        note.write_text(json.dumps({**receipt, "status": "approved"}))
+        with self.assertRaises(ValueError):
+            workshop.verify_lock(layout, self.root)
+        note.write_text(json.dumps(receipt))
+        bank.write_bytes(data[:-1] + b"X")
+        with self.assertRaises(ValueError):
+            workshop.verify_lock(layout, self.root)
+
     def test_missing_kit_fails_before_launch(self):
         self.pack.unlink()
         with self.assertRaisesRegex(ValueError, "Local/Intake"):

@@ -52,3 +52,11 @@ python -B Tools/depot.py --verify
 For a configured private remote use `--remote profile:bucket` in place of `--mirror`. No credentials belong in the repository or command. Executables, absolute paths and unknown fields are refused. A batch becomes visible under `Local/Depot/<pin>` only after every object checks out. An invalid existing cache is reported and left in place for inspection. The tool never imports, opens or publishes an asset.
 
 Reverting the pin selects the previous batch. A clean checkout still works with no batch at all.
+
+## Optional lookout trial
+
+The trial uses a separate private folder named Local/Sluice with Sluice.wlx and Sluice.json. Keep the existing yard in Local/Intake. WLS1 contains two BGRA sheets and forty-four mono takes at 48 kHz. The receipt must name the same layout as the installed yard. The reader also checks every plate and playing voice.
+
+Run `python -B Tools/check.py --lock-kit Local/Sluice/Sluice.wlx` before using the candidate. Start `python -B Tools/dev.py solo --sluice` to try it. For loopback, use `host --sluice` and `join --sluice` on separate command lines. The host needs only the matching executable. A client needs both local kits. Omit the option for the original delivery.
+
+Aim at chest level. Click to fire, press R to change loads and Q to put the motor down. A closing ring marks the watcher's aim. When it turns red the point is fixed and a sidestep can clear the line. A hit makes a courier put down the motor. Two hits make the watcher retreat. Anyone can recover the same motor in this trial. Nothing here changes permanent possessions.

@@ -38,6 +38,7 @@ void AWeirlineState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AWeirlineState, Motor);
+    DOREPLIFETIME(AWeirlineState, Watcher);
 }
 
 void AWeirlineState::PostInitializeComponents()
@@ -83,6 +84,7 @@ void AWeirlineState::Publish(const Weirline::State& Current, bool bBurden)
 
 AWeirlineGameMode::AWeirlineGameMode()
 {
+    PrimaryActorTick.bCanEverTick = true;
     GameStateClass = AWeirlineState::StaticClass();
     PlayerControllerClass = AWeirlineController::StaticClass();
     DefaultPawnClass = AWeirlineRunner::StaticClass();
@@ -92,6 +94,7 @@ AWeirlineGameMode::AWeirlineGameMode()
 void AWeirlineGameMode::InitGame(const FString& MapName, const FString& Options, FString& Error)
 {
     Super::InitGame(MapName, Options, Error);
+    bCrossing = UGameplayStatics::ParseOption(Options, TEXT("Sluice")) == TEXT("1");
     bBurden = UGameplayStatics::ParseOption(Options, TEXT("Burden")) != TEXT("0");
     for (const int X : {-92, 92})
     {
@@ -127,12 +130,18 @@ void AWeirlineGameMode::InitGameState()
 {
     Super::InitGameState();
     Publish(TEXT("start"));
+    if (bCrossing) PublishWatch();
 }
 
 void AWeirlineGameMode::Publish(const TCHAR* Reason)
 {
     auto* View = GetGameState<AWeirlineState>();
     check(View);
+    if (bCrossing && std::holds_alternative<Weirline::Installed>(Match.Read().Cargo))
+    {
+        Lookout.Withdraw();
+        PublishWatch();
+    }
     View->Publish(Match.Read(), bBurden);
     const auto& V = View->Read();
     UE_LOG(LogTemp, Display, TEXT("WL state rev=%lld phase=%d player=%d x=%d y=%d event=%s"),
@@ -168,6 +177,7 @@ void AWeirlineGameMode::Detach(AController& Sender)
     }
     const Weirline::Player Who{Identity->GetPlayerId()};
     const auto Here = PositionOf(Sender.GetPawn());
+    if (bCrossing) Lookout.Leave(Who);
     if (Match.Release(Who, Here))
     {
         UE_LOG(LogTemp, Display, TEXT("WL release player=%d x=%d y=%d"), Who.Id, Here.X, Here.Y);
@@ -182,4 +192,138 @@ void AWeirlineGameMode::Logout(AController* Exiting)
         Detach(*Exiting);
     }
     Super::Logout(Exiting);
+}
+
+void AWeirlineState::ShowEvent_Implementation(FCrossingEvent Event)
+{
+    if (GetNetMode() != NM_DedicatedServer && Yard)
+    {
+        Yard->See(Event);
+    }
+}
+
+namespace
+{
+FIntPoint Grid(Weirline::Point P)
+{
+    return FIntPoint(P.X, P.Y);
+}
+
+FCrossingEvent Report(Weirline::Crossing::Answer Kind, Weirline::Point From,
+                      std::optional<Weirline::Crossing::Strike> Contact = {})
+{
+    FCrossingEvent Event;
+    Event.Kind = uint8(Kind);
+    Event.From = Grid(From);
+    Event.To = Contact ? Grid(Contact->End) : Event.From;
+    if (Contact)
+    {
+        Event.Surface = uint8(Contact->On);
+        Event.bBlocked = Contact->Blocked;
+    }
+    return Event;
+}
+}
+
+void AWeirlineGameMode::Broadcast(FCrossingEvent Event)
+{
+    Event.Serial = ++Serial;
+    UE_LOG(LogTemp, Display, TEXT("WL crossing seq=%d kind=%d source=%d struck=%d from=%d,%d to=%d,%d surface=%d cover=%d remaining=%d"),
+        Serial, Event.Kind, Event.SourceId, Event.StruckId, Event.From.X, Event.From.Y,
+        Event.To.X, Event.To.Y, Event.Surface, int32(Event.bBlocked), Lookout.Remaining());
+    GetGameState<AWeirlineState>()->ShowEvent(Event);
+}
+
+void AWeirlineGameMode::PublishWatch()
+{
+    auto* View = GetGameState<AWeirlineState>();
+    FWatchView Next;
+    Next.Resolve = Lookout.Remaining();
+    if (const auto& Warning = Lookout.Foreshadow())
+    {
+        Next.Traveler = Warning->Who.Id;
+        Next.FireAt = Warning->FireAt;
+        Next.Focus = Grid(Warning->Mark);
+    }
+    const auto& Last = View->Watcher;
+    const bool bUrgent = Last.Traveler != Next.Traveler || Last.Resolve != Next.Resolve;
+    View->Watcher = Next;
+    if (bUrgent)
+    {
+        UE_LOG(LogTemp, Display, TEXT("WL watch remaining=%d traveler=%d"), Next.Resolve, Next.Traveler);
+        View->ForceNetUpdate();
+    }
+}
+
+void AWeirlineGameMode::Trigger(AWeirlineController& Sender, FIntPoint Aim, bool bChange)
+{
+    using namespace Weirline::Crossing;
+    const auto* Identity = Sender.GetPlayerState<APlayerState>();
+    const APawn* Body = Sender.GetPawn();
+    if (!bCrossing || !IsValid(Identity) || !IsValid(Body) || Body->GetController() != &Sender ||
+        std::holds_alternative<Weirline::Installed>(Match.Read().Cargo)) return;
+    const auto Here = PositionOf(Body);
+    const Weirline::Point Mark{Aim.X,Aim.Y};
+    if (!Weirline::InYard(Here) || (!bChange && !Sight(Here,Mark,{}))) return;
+
+    const auto Now = GetWorld()->GetTimeSeconds();
+    const Weirline::Player Who{Identity->GetPlayerId()};
+    const Answer Result = Sender.Rifle.Trigger(Now, Weirline::Carries(Match.Read(), Who), bChange);
+    Sender.Snapshot();
+    if (Result == Answer::Wait || Result == Answer::Hands || Result == Answer::Full)
+    {
+        Sender.ClientHint(uint8(Result));
+        return;
+    }
+    auto Event = Report(Result, Here, Result == Answer::Shot ? Lookout.Shoot(Now, Here, Mark) : std::nullopt);
+    Event.SourceId = Who.Id;
+    PublishWatch();
+    Broadcast(Event);
+}
+
+void AWeirlineGameMode::HandleReturn(const Weirline::Crossing::Retort& Shot)
+{
+    using namespace Weirline::Crossing;
+    auto Event = Report(Answer::Shot, Weirline::Crossing::Lookout, Shot.Contacted);
+    if (Shot.Contacted.On == Contact::Coat)
+    {
+        for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+        {
+            auto* PC = Cast<AWeirlineController>(It->Get());
+            if (!PC || !PC->PlayerState || PC->PlayerState->GetPlayerId() != Shot.Who.Id) continue;
+            Event.StruckId = Shot.Who.Id;
+            PC->Rifle.Stagger(GetWorld()->GetTimeSeconds());
+            PC->Snapshot();
+            Detach(*PC);
+            break;
+        }
+    }
+    Broadcast(Event);
+}
+
+void AWeirlineGameMode::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (!bCrossing || !GameState || !GetWorld()->HasBegunPlay()) return;
+    using namespace Weirline::Crossing;
+    const double Now = GetWorld()->GetTimeSeconds();
+    TArray<Traveler, TInlineAllocator<4>> Team;
+    for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+    {
+        auto* PC = Cast<AWeirlineController>(It->Get());
+        if (!PC || !PC->GetPawn() || !PC->PlayerState) continue;
+        PC->Rifle.Advance(Now);
+        PC->Snapshot();
+        Team.Add(Traveler{{PC->PlayerState->GetPlayerId()}, PositionOf(PC->GetPawn())});
+    }
+    const bool bWatching = Lookout.Foreshadow().has_value();
+    const auto Shot = Lookout.Advance(Now, {Team.GetData(), std::size_t(Team.Num())});
+    if (Shot) HandleReturn(*Shot);
+    if (!bWatching && Lookout.Foreshadow())
+    {
+        auto Event = Report(Answer::Ready, Weirline::Crossing::Lookout);
+        Event.To = Grid(Lookout.Foreshadow()->Mark);
+        Broadcast(Event);
+    }
+    PublishWatch();
 }

@@ -4,9 +4,11 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/HUD.h"
 #include "Rules/FieldKit.h"
+#include "WeirlineMatch.h"
 #include "WeirlineYard.generated.h"
 
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UProceduralMeshComponent;
 class UTexture2D;
 class UWeirlineAcoustics;
@@ -21,6 +23,14 @@ public:
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     void Footfall(const FVector& At, bool bLoaded, bool bLeft) const;
+    void See(const FCrossingEvent& Event);
+    UTexture2D* Flashes() const;
+    struct FMark
+    {
+        FCrossingEvent Event;
+        double Time;
+    };
+    const TArray<FMark>& Marks() const { return Recent; }
     bool HasArt() const { return Parcel != nullptr; }
     UTexture2D* Image(Weirline::Sheet Id) const;
     UProceduralMeshComponent* Outfit(AActor* Runner) const;
@@ -28,6 +38,21 @@ public:
 
 private:
     bool OpenWorkshop();
+    void LoadWatcher(UMaterialInterface* Material);
+    void Sighted(const FWatchView& View);
+
+    TArray<FMark> Recent;
+    FIntPoint FacingPoint = FIntPoint(-950,0);
+    int32 LastPose = -1;
+    double FlinchEnd = 0;
+    double KickEnd = 0;
+    double LeaveAt = 0;
+
+    UPROPERTY()
+    TObjectPtr<UTexture2D> Reactions;
+
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> Sentinel;
 
     UPROPERTY()
     TObjectPtr<UWeirlineAcoustics> Ambience;
@@ -55,4 +80,9 @@ class AWeirlineHUD : public AHUD
 
 public:
     virtual void DrawHUD() override;
+
+private:
+    FString DrawCrossing(const AWeirlineState& State, const AWeirlineController& PC,
+                         const AWeirlineYard& Yard, float Scale);
+
 };

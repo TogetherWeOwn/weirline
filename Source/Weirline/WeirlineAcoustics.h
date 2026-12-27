@@ -3,10 +3,12 @@
 #include "CoreMinimal.h"
 #include "Components/SynthComponent.h"
 #include "Rules/Soundscape.h"
+#include "Rules/LockKit.h"
 #include "WeirlineAcoustics.generated.h"
 
 struct FCanalFeed;
 struct FMotorView;
+struct FCrossingEvent;
 
 UCLASS()
 class UWeirlineAcoustics final : public USynthComponent
@@ -15,7 +17,9 @@ class UWeirlineAcoustics final : public USynthComponent
 
 public:
     explicit UWeirlineAcoustics(const FObjectInitializer& Initializer);
+    void Prime(Weirline::Crossing::Waves&& Sounds);
     void Listen();
+    void PlayContact(const FCrossingEvent& Event);
 #if !UE_BUILD_SHIPPING
     bool SaveTake(const FString& Folder) const;
 #endif
@@ -27,6 +31,7 @@ private:
     virtual ISoundGeneratorPtr CreateSoundGenerator(const FSoundGeneratorInitParams& Params) override;
 
     TSharedPtr<FCanalFeed, ESPMode::ThreadSafe> Feed;
+    Weirline::Crossing::Waves Trial;
     Weirline::Sound::Listener Observer;
     FVector Ear = FVector::ZeroVector;
     FIntPoint LastSite = FIntPoint::ZeroValue;

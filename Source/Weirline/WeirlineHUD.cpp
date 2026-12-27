@@ -148,7 +148,10 @@ void AWeirlineHUD::DrawHUD()
         Letter(Count, Margin + 82*S, Feet - 19*S, 1.35f, Accent);
     }
 
-    const FString Reply = Controller->Response().ToUpper();
+    FString Contact;
+    const bool bActive = State->Watch().Enabled() && !bDone;
+    if (bActive) Contact = DrawCrossing(*State, *Controller, *Yard, S);
+    const FString Reply = Contact.IsEmpty() ? Controller->Response().ToUpper() : Contact;
     if (!Reply.IsEmpty())
     {
         DrawRect(Ink, W*.5f - 194*S, Feet - 90*S, 388*S, 35*S);
@@ -168,7 +171,26 @@ void AWeirlineHUD::DrawHUD()
         }
     }
     const float KeyX = W - Margin - 213*S;
-    Plate(0, 160, 256, 54, KeyX, Feet - 52*S, .83f);
-    Letter(TEXT("WASD  SHIFT  WHEEL"), KeyX + 16*S, Feet - 46*S, 1.46f, Accent);
-    Letter(TEXT("MOVE  RUN    ZOOM"), KeyX + 16*S, Feet - 27*S, 1.46f, Paper);
+    if (!bActive)
+    {
+        Plate(0, 160, 256, 54, KeyX, Feet - 52*S, .83f);
+        Letter(TEXT("WASD  SHIFT  WHEEL"), KeyX + 16*S, Feet - 46*S, 1.46f, Accent);
+        Letter(TEXT("MOVE  RUN    ZOOM"), KeyX + 16*S, Feet - 27*S, 1.46f, Paper);
+        return;
+    }
+    const int32 Count = Controller->Rounds();
+    const bool bChanging = Controller->LoadingUntil() > State->GetServerWorldTimeSeconds();
+    const auto Warn = FLinearColor::FromSRGBColor(FColor(255,137,93));
+    Plate(0,0,472,124,KeyX,Feet-62*S,.45f);
+    Letter(TEXT("REED"), KeyX + 14*S, Feet - 51*S, 1.74f, Paper);
+    for (int32 I=0; I<Weirline::Crossing::Capacity; ++I)
+    {
+        const float X = KeyX + (87+I*22)*S;
+        const auto Fill = I < Count ? (bLoaded ? Sea : Ochre) : FLinearColor(.082f,.082f,.065f);
+        DrawRect(Fill,X,Feet-51*S,13*S,12*S);
+        DrawRect(Fill,X,Feet-37*S,13*S,2*S);
+    }
+    const TCHAR* Help = bLoaded ? TEXT("Q  FREE HANDS") : bChanging ? TEXT("RELOADING") :
+        Count ? TEXT("CLICK   R RELOAD") : TEXT("EMPTY   R RELOAD");
+    Letter(Help, KeyX+14*S, Feet-26*S, 1.48f, !Count && !bChanging ? Warn : Paper);
 }

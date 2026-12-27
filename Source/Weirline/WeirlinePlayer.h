@@ -5,6 +5,7 @@
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Rules/FieldKit.h"
+#include "Rules/Crossing.h"
 #include "WeirlinePlayer.generated.h"
 
 class UCameraComponent;
@@ -55,8 +56,36 @@ public:
     virtual void SetupInputComponent() override;
     virtual void BeginPlay() override;
     FString Response() const;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+    int32 Rounds() const { return Ammo; }
+    double LoadingUntil() const { return Changing; }
+    double SafeAfter() const { return Staggered; }
 
 private:
+    friend class AWeirlineGameMode;
+    void Fire();
+    void Reload();
+    bool AimPoint(float X, float Y, FVector& Aim) const;
+    void Snapshot();
+
+    UFUNCTION(Server, Reliable)
+    void ServerTrigger(FIntPoint Aim, bool bChange);
+
+    UFUNCTION(Client, Reliable)
+    void ClientHint(uint8 Result);
+
+    UPROPERTY(Replicated)
+    int32 Ammo = 5;
+
+    UPROPERTY(Replicated)
+    double Changing = 0;
+
+    UPROPERTY(Replicated)
+    double Staggered = 0;
+
+    Weirline::Crossing::Carbine Rifle;
+    double NextTrigger = 0;
+
     void LookAtPoint(AWeirlineRunner& Runner, float X, float Y);
     void Use();
     void Drop();

@@ -80,6 +80,12 @@ void AWeirlineYard::Tick(float DeltaSeconds)
     }
     const auto& V = State->Read();
     Ambience->Follow(V);
+    if (State->Watch().Enabled())
+    {
+        if (Sentinel) Sighted(State->Watch());
+        const double Cut = GetWorld()->GetTimeSeconds() - 1.4;
+        Recent.RemoveAll([Cut](const FMark& Mark) { return Mark.Time < Cut; });
+    }
     const bool bRunning = V.Phase == EMotorPhase::Fitted;
     const bool bOnCrate = V.Revision == 0;
     const double Seconds = GetWorld()->GetTimeSeconds();
@@ -97,4 +103,30 @@ void AWeirlineYard::Tick(float DeltaSeconds)
                               FMath::Sin(Seconds * 10.1 + I * 2.7) * .014;
         Halos[I]->SetRelativeScale3D(FVector(1.0 + Ripple));
     }
+}
+
+void AWeirlineYard::See(const FCrossingEvent& Event)
+{
+    using Weirline::Crossing::Answer;
+    using Weirline::Crossing::Contact;
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (Recent.Num() >= 24) Recent.RemoveAt(0);
+    Recent.Add(FMark{Event, Now});
+    if (Event.Kind == uint8(Answer::Shot))
+    {
+        if (Event.SourceId == INDEX_NONE)
+        {
+            KickEnd = Now + .145;
+            FacingPoint = Event.To;
+        }
+        else if (Event.Surface == uint8(Contact::Coat))
+        {
+            FlinchEnd = Now + .19;
+            LeaveAt = FlinchEnd + .64;
+            FacingPoint = Event.From;
+        }
+    }
+    Ambience->PlayContact(Event);
+    UE_LOG(LogTemp, Display, TEXT("WL seen seq=%d kind=%d source=%d surface=%d cover=%d"),
+        Event.Serial, Event.Kind, Event.SourceId, Event.Surface, int32(Event.bBlocked));
 }
