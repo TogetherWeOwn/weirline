@@ -28,9 +28,10 @@ Weirline::Point PositionOf(const APawn* Pawn)
 bool FMotorView::NetSerialize(FArchive& Ar, UPackageMap*, bool& bSuccess)
 {
     uint8 RawPhase = static_cast<uint8>(Phase);
-    Ar << Revision << RawPhase << PlayerId << Site.X << Site.Y << bBurden;
+    Ar << Revision << RawPhase << PlayerId << Site.X << Site.Y << PaceId;
     Phase = static_cast<EMotorPhase>(RawPhase);
-    bSuccess = !Ar.IsError() && RawPhase <= static_cast<uint8>(EMotorPhase::Fitted);
+    bSuccess = !Ar.IsError() && RawPhase <= static_cast<uint8>(EMotorPhase::Fitted) &&
+               PaceId <= uint8(Weirline::Pace::Short);
     return bSuccess;
 }
 
@@ -57,12 +58,12 @@ AWeirlineYard* AWeirlineState::GetYard() const
     return Yard;
 }
 
-void AWeirlineState::Publish(const Weirline::State& Current, bool bBurden)
+void AWeirlineState::Publish(const Weirline::State& Current, Weirline::Pace Mode)
 {
     check(HasAuthority());
     FMotorView Next;
     Next.Revision = Current.Version.Value;
-    Next.bBurden = bBurden;
+    Next.PaceId = uint8(Mode);
     if (const auto* Ground = std::get_if<Weirline::AtRest>(&Current.Cargo))
     {
         Next.Site = FIntPoint(Ground->Where.X, Ground->Where.Y);
@@ -95,7 +96,16 @@ void AWeirlineGameMode::InitGame(const FString& MapName, const FString& Options,
 {
     Super::InitGame(MapName, Options, Error);
     bCrossing = UGameplayStatics::ParseOption(Options, TEXT("Sluice")) == TEXT("1");
-    bBurden = UGameplayStatics::ParseOption(Options, TEXT("Burden")) != TEXT("0");
+    const FString Rate = UGameplayStatics::ParseOption(Options, TEXT("Pace"));
+    const bool bFree = UGameplayStatics::ParseOption(Options, TEXT("Burden")) == TEXT("0");
+    if (Rate.IsEmpty()) CarryMode = bFree ? Weirline::Pace::Free : Weirline::Pace::Legacy;
+    else if (!bFree && Rate == TEXT("full")) CarryMode = Weirline::Pace::Full;
+    else if (!bFree && Rate == TEXT("short")) CarryMode = Weirline::Pace::Short;
+    else
+    {
+        Error = TEXT("Invalid carry setting");
+        return;
+    }
     for (const int X : {-92, 92})
     {
         for (const int Y : {-92, 92})
@@ -142,7 +152,7 @@ void AWeirlineGameMode::Publish(const TCHAR* Reason)
         Lookout.Withdraw();
         PublishWatch();
     }
-    View->Publish(Match.Read(), bBurden);
+    View->Publish(Match.Read(), CarryMode);
     const auto& V = View->Read();
     UE_LOG(LogTemp, Display, TEXT("WL state rev=%lld phase=%d player=%d x=%d y=%d event=%s"),
            V.Revision, int32(V.Phase), V.PlayerId, V.Site.X, V.Site.Y, Reason);

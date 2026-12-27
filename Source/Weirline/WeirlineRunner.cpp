@@ -40,6 +40,8 @@ void AWeirlineRunner::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AWeirlineRunner, bSprinting);
+    DOREPLIFETIME(AWeirlineRunner, bWinded);
+    DOREPLIFETIME_CONDITION(AWeirlineRunner, Wind, COND_OwnerOnly);
 }
 
 void AWeirlineRunner::SetSprint(bool bActive)
@@ -87,7 +89,17 @@ void AWeirlineRunner::Tick(float DeltaSeconds)
     }
     const auto& View = State->Read();
     const bool bLoaded = View.HeldBy(GetPlayerState()->GetPlayerId());
-    GetCharacterMovement()->MaxWalkSpeed = Weirline::Speed(bLoaded, bSprinting, View.bBurden);
+    if (HasAuthority() && Weirline::Timed(View.Rate()))
+    {
+        Effort.Advance(DeltaSeconds, View.Rate(), bLoaded, GetVelocity().SizeSquared2D() > 25., bSprinting);
+        Wind = Effort.Percent();
+        if (bWinded != Effort.Winded())
+        {
+            bWinded = Effort.Winded();
+            ForceNetUpdate();
+        }
+    }
+    GetCharacterMovement()->MaxWalkSpeed = Weirline::Speed(bLoaded, bSprinting && !bWinded, View.Rate());
     const auto* Yard = State->GetYard();
     if (!Yard || !Yard->HasArt())
     {

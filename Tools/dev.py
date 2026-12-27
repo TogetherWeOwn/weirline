@@ -113,7 +113,8 @@ def doctor(ue: Path, env: dict[str, str]) -> None:
 
 
 def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None = None,
-                 probe: str | None = None, frames: tuple[int, int] | None = None, *, sluice: bool = False) -> list[str]:
+                 probe: str | None = None, frames: tuple[int, int] | None = None, *,
+                 sluice: bool = False, pace: str | None = None) -> list[str]:
     headless = kind == "host" or probe is not None
     exe = "UnrealEditor-Cmd.exe" if headless else "UnrealEditor.exe"
     path = ue / "Engine/Binaries/Win64" / exe
@@ -123,6 +124,10 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
     if kind == "edit":
         return cmd + ["-nop4", "-NoLiveCoding"]
     url = f"127.0.0.1:{port}" if kind == "join" else ENTRY + ("?Burden=0" if control else "")
+    if pace is not None:
+        if kind not in ("solo", "host") or pace not in ("full", "short") or control:
+            raise ValueError("A single sprint duration must be chosen by the host")
+        url += "?Pace=" + pace
     if sluice and kind in ("solo", "host"):
         url += "?Sluice=1"
     cmd += [url, "-server" if kind == "host" else "-game", "-nop4", "-NoLiveCoding",
@@ -137,7 +142,7 @@ def start_editor(ue: Path, kind: str, port: int, control: bool, log: Path | None
                 "-NoLogTimes", "-NoPause", "-NoLogWindow", "-NoAssetRegistryCache",
                 "-nosaveddircleanup", "-NoAnalytics"]
         if frames:
-            if not log or not (probe == "walk" or (sluice and probe in ("direct", "west", "advance"))):
+            if not log or not (probe == "walk" or (sluice and probe in ("direct", "west", "advance", "rush"))):
                 raise ValueError("Frames require a supported probe and its own proof folder")
             cmd += ["-RenderOffScreen", "-windowed", f"-ResX={frames[0]}", f"-ResY={frames[1]}",
                     "-WLFrames=" + log.parent.name]
@@ -162,7 +167,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["doctor", "sync", "generate", "build",
                                             "edit", "solo", "host", "join", "pair", "walk", "crossing"])
-    parser.add_argument("--approach", choices=["direct", "west", "advance"], help="route for the crossing test")
+    parser.add_argument("--approach", choices=["direct", "west", "advance", "rush"], help="route for the crossing test")
+    parser.add_argument("--pace", choices=["full", "short"], help="compare sprint duration under load at equal speeds")
     parser.add_argument("--sluice", action="store_true", help="enable the optional lookout trial")
     parser.add_argument("--target", choices=TARGETS, default="editor")
     parser.add_argument("--jobs", type=int, default=3, choices=range(1, 25))
@@ -183,6 +189,10 @@ def main():
         parser.error("Use --sluice with solo, host or join.")
     if args.approach and args.command != "crossing":
         parser.error("Use --approach with crossing.")
+    if args.approach == "rush" and not args.pace:
+        parser.error("Choose --pace full or --pace short for the sprint drive.")
+    if args.pace and (args.control or (args.command not in ("solo", "host") and args.approach != "rush")):
+        parser.error("Use --pace with solo, host or crossing --approach rush. Leave --control off.")
     if args.impaired and args.command != "pair" and args.approach != "advance":
         parser.error("Use --impaired with pair or crossing --approach advance.")
     if args.reverse and args.command != "pair":
@@ -225,7 +235,7 @@ def main():
             build_info.record(ROOT, ue, REVISION, initial)
     elif args.command == "crossing":
         from trial import exercise
-        exercise(ue, env, args.approach or "direct", args.frames or "standard", args.port, args.impaired)
+        exercise(ue, env, args.approach or "direct", args.frames or "standard", args.port, args.impaired, args.pace)
     elif args.command == "walk":
         from walk import exercise
         exercise(ue, env, args.control, args.frames, args.sound, args.survey)
@@ -240,7 +250,8 @@ def main():
             if args.sluice:
                 print("Local trial", verify_lock(art["layout"]), flush=True)
             build_info.verified(ROOT, ue, REVISION)
-        sp.run(start_editor(ue, args.command, args.port, args.control, sluice=args.sluice), cwd=ROOT, env=env, check=True)
+        cmd = start_editor(ue, args.command, args.port, args.control, sluice=args.sluice, pace=args.pace)
+        sp.run(cmd, cwd=ROOT, env=env, check=True)
 
 
 if __name__ == "__main__":

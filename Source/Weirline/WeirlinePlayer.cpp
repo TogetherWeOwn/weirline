@@ -28,8 +28,9 @@ void AWeirlineController::BeginPlay()
         bClaimAfterRival = RoleName == TEXT("second");
         bContender = RoleName == TEXT("contest") || bClaimAfterRival;
         bWest = RoleName == TEXT("west");
+        bRush = RoleName == TEXT("rush");
         bTogether = RoleName == TEXT("advance");
-        bTrialCheck = RoleName == TEXT("direct") || bWest || bTogether;
+        bTrialCheck = RoleName == TEXT("direct") || bWest || bTogether || bRush;
         bWatchChanges = bTrialCheck || RoleName == TEXT("witness");
         bWalkingTest = (RoleName == TEXT("walk") && GetNetMode() == NM_Standalone) || bTrialCheck;
         FString Folder;

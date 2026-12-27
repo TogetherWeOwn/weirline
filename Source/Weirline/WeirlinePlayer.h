@@ -21,6 +21,9 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     void SetSprint(bool bActive);
+    uint8 Reserve() const { return Wind; }
+    bool Winded() const { return bWinded; }
+    bool SprintHeld() const { return bSprinting; }
     void Zoom(float Amount);
     void SetLookOffset(FVector Offset);
 
@@ -37,6 +40,14 @@ private:
 
     UPROPERTY(Replicated)
     bool bSprinting = false;
+
+    Weirline::Breath Effort;
+
+    UPROPERTY(Replicated)
+    uint8 Wind = 100;
+
+    UPROPERTY(Replicated)
+    bool bWinded = false;
 
     float AimWidth = 2500.f;
     float Width = 2500.f;
@@ -112,12 +123,13 @@ private:
     {
         Pad, Lift, Busy, Direct, InView, WaitForReturn, Recover,
         Blocked, First, Second, Shelf, Wide, Empty, Change, Fetch, Carry,
-        Turn, Slip, Screened, Hidden, Flank, Rejoin, Arrival, Delivery
+        Turn, Slip, Screened, Hidden, Flank, Rejoin, Still, Running, Arrival, Delivery
     };
     void ExerciseCrossing();
     void ExerciseKey(const FKey& Button, bool bDown);
     bool bTrialCheck = false;
     bool bWest = false;
+    bool bRush = false;
     bool bTogether = false;
     bool bWatchChanges = false;
     int32 LastResolve = -2;

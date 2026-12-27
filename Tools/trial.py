@@ -185,7 +185,7 @@ def verify(lines, route, size, impaired=False):
             "input": "simulated controller keys and projected pointer"}
 
 
-def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, impaired: bool):
+def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, impaired: bool, pace=None):
     build = build_info.verified(ROOT, ue, REVISION)
     candidate = workshop.verify()
     bank = workshop.verify_lock(candidate["layout"])
@@ -204,7 +204,7 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
             game.finish("pilot")
             lines = game.captured
     else:
-        command = start_editor(ue, "solo", port, False, log, route, size, sluice=True)
+        command = start_editor(ue, "solo", port, False, log, route, size, sluice=True, pace=pace)
         command.remove("-nosound")
         command += ["-WLCheckMix", "-UseFixedTimeStep", "-FixedSeed", "-FPS=30", "-DeterministicAudio"]
         with (folder / "pilot.stdout").open("xb") as out:
@@ -213,7 +213,11 @@ def exercise(ue: Path, env: dict[str, str], route: str, frames: str, port: int, 
         lines = {}
     pilot = log.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     lines["pilot"] = pilot
-    proof = verify(lines, route, size, impaired)
+    if route == "rush":
+        from pace import verify_rush
+        proof = verify_rush(pilot, size, pace)
+    else:
+        proof = verify(lines, route, size, impaired)
     workshop.confirm(ROOT, candidate, pilot)
     loaded = "WL sluice bytes={bytes} clips={takes}".format(**bank)
     require([r[r.index("WL sluice "):] for r in pilot if "WL sluice " in r] == [loaded],

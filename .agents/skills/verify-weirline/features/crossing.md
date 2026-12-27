@@ -32,3 +32,18 @@ Look at pass.json, history.txt and the PNGs in each printed proof directory. Dir
 ## Gotchas
 
 Solo uses a fixed simulation step. Advance uses actual loopback timing. A rendered courier joins a server with a second, observing client. Both clients must see the same ownership and impact sequence. The host trace replays motor orders, including any forced release. It does not replay aim. Projected pixel coordinates can move impact locations slightly across viewport sizes. Do not use the fixed step for a frame rate claim or label the observer a second active courier.
+
+## Compare sprint duration
+
+A courier who likes quick movement might save a short sprint for the exposed gap. Try `python -B Tools/dev.py solo --sluice --pace full` and repeat with `--pace short`. Swap the order for the next person. Both runs keep the same yard, lookout, delivery, walk and top sprint speed. Carrying shortens a continuous sprint from 4.8 s to 1.7 s in the second condition. After emptying the gauge, release Shift and walk until a quarter of the reserve returns. Dropping and reclaiming the motor preserves the runner's reserve. The host chooses the rule in a shared yard. The older `--control` selects a separate speed check.
+
+The off-screen comparison follows a single lane. Start it from the prepared root.
+
+```powershell
+python -B Tools/dev.py crossing --approach rush --pace full
+python -B Tools/dev.py crossing --approach rush --pace short
+```
+
+Look for one delivery in each receipt, normal walking and top running speeds, and an earlier return to walking for a loaded courier in the short test. Check the warning, reserved energy, walking recovery and arrival pictures. A fresh run must begin fully rested. Compare each connection's observations separately in a manual network test.
+
+Record the route, pauses, set-downs, close calls and spontaneous retries in a human test. Ask what changed the player's decision. Remove the penalty if everyone simply waits. The drive can measure the time cost and surface synchronization errors. It cannot answer whether someone wants another run.

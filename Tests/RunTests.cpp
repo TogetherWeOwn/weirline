@@ -41,10 +41,10 @@ void Contest(Player First, Player Second)
     Rejected(Game, First, Depot, {Action::Install, {1}}, Result::OutOfReach);
     Expect(!Game.Release(Second, Pump), "bystander released cargo");
     Expect(Game.Read() == State{{1}, InTransit{First, Depot}}, "one winner");
-    Expect(Speed(Carries(Game.Read(), First), false, true) == 300, "walking penalty");
-    Expect(Speed(Carries(Game.Read(), First), true, true) == 375, "carrier sprint");
-    Expect(Speed(Carries(Game.Read(), First), true, false) == 540, "control sprint");
-    Expect(Speed(Carries(Game.Read(), Second), true, true) == 540, "bystander sprint");
+    Expect(Speed(Carries(Game.Read(), First), false, Pace::Legacy) == 300, "walking penalty");
+    Expect(Speed(Carries(Game.Read(), First), true, Pace::Legacy) == 375, "carrier sprint");
+    Expect(Speed(Carries(Game.Read(), First), true, Pace::Free) == 540, "control sprint");
+    Expect(Speed(Carries(Game.Read(), Second), true, Pace::Legacy) == 540, "bystander sprint");
 
     const Point Exit{-300, 225};
     Expect(Game.Release(First, Exit), "carrier disconnect");
@@ -63,6 +63,60 @@ void Contest(Player First, Player Second)
     }
     Expect(!Game.Release(Second, Depot), "delivery undone by logout");
     Expect(Game.Read() == State{{4}, Installed{Second}}, "single delivery");
+}
+
+void Endurance()
+{
+    for (const int Hz : {15, 30, 60, 120})
+    {
+        for (const auto Rate : {Pace::Full, Pace::Short})
+        {
+            for (const bool Laden : {false, true})
+            {
+                Breath Air;
+                const double Dt = 1. / Hz;
+                const double Limit = Laden && Rate == Pace::Short ? 1.7 : 4.8;
+                Expect(Speed(Laden, false, Rate) == 300, "pace altered walking");
+                Expect(Speed(Laden, true, Rate) == 540, "pace altered sprinting");
+                Air.Advance(10., Rate, Laden, false, true);
+                Expect(Air.Percent() == 100 && !Air.Winded(), "idle shift spent energy");
+                int Ticks = 0;
+                while (Ticks < 6*Hz && !Air.Winded())
+                {
+                    Air.Advance(Dt, Rate, Laden, true, true);
+                    ++Ticks;
+                }
+                Expect(Ticks*Dt >= Limit-1e-6 && Ticks*Dt < Limit + Dt, "wrong sprint duration");
+                Expect(Air.Percent() == 0 && Air.Winded(), "empty sprint still enabled");
+                Air.Advance(.30, Rate, !Laden, true, false);
+                Expect(Air.Percent() == 0 && Air.Winded(), "switching load restored sprint");
+                Air.Advance(.12, Rate, Laden, true, false);
+                Expect(Air.Percent() > 0 && Air.Winded(), "partial recovery missing");
+                Air.Advance(8, Rate, Laden, true, false);
+                Expect(Air.Percent() == 100 && !Air.Winded(), "no recovery while moving");
+                Air.Advance(5, Rate, Laden, true, true);
+                Air.Advance(9, Rate, Laden, true, true);
+                Expect(Air.Percent() == 100 && Air.Winded(), "auto sprint while shift stays held");
+                Air.Advance(Dt, Rate, Laden, true, false);
+                Expect(!Air.Winded(), "release failed to rearm sprint");
+            }
+        }
+    }
+    Breath Shared;
+    Shared.Advance(.85, Pace::Short, true, true, true);
+    Shared.Advance(1.2, Pace::Short, false, true, true);
+    Expect(Shared.Percent() == 25, "load transition discarded effort");
+    Shared.Advance(.80, Pace::Short, false, true, false);
+    Expect(Shared.Percent() == 35, "recovery included initial delay");
+    Shared.Advance(-1, Pace::Short, false, true, true);
+    Shared.Advance(std::numeric_limits<double>::quiet_NaN(), Pace::Short, false, true, true);
+    Expect(Shared.Percent() == 35, "invalid clock changed effort");
+    for (const auto Rate : {Pace::Free, Pace::Legacy})
+    {
+        Breath Normal;
+        Normal.Advance(20., Rate, true, true, true);
+        Expect(!Normal.Winded() && Normal.Percent()==100, "limited unrestricted stamina");
+    }
 }
 
 void Solo()
@@ -129,6 +183,7 @@ int main(int Argc, char** Argv)
     Expect(Argc == 1, "unexpected arguments");
     Contest(A, B);
     Contest(B, A);
+    Endurance();
     Solo();
     Replay();
     std::cout << "PASS both claim orders, distance, disconnect, solo, burden and replay\n";

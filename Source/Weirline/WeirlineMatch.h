@@ -35,8 +35,9 @@ struct FMotorView
     FIntPoint Site = FIntPoint::ZeroValue;
 
     UPROPERTY()
-    bool bBurden = true;
+    uint8 PaceId = uint8(Weirline::Pace::Legacy);
 
+    Weirline::Pace Rate() const { return static_cast<Weirline::Pace>(PaceId); }
     bool HeldBy(int32 Id) const { return Phase == EMotorPhase::Held && PlayerId == Id; }
     bool NetSerialize(FArchive& Ar, UPackageMap* Map, bool& bSuccess);
 };
@@ -113,7 +114,7 @@ public:
 
 private:
     friend class AWeirlineGameMode;
-    void Publish(const Weirline::State& Current, bool bBurden);
+    void Publish(const Weirline::State& Current, Weirline::Pace Mode);
 
     UPROPERTY()
     TObjectPtr<AWeirlineYard> Yard;
@@ -157,5 +158,5 @@ private:
     bool bCrossing = false;
     Weirline::Crossing::Sentry Lookout;
     Weirline::Run Match;
-    bool bBurden = true;
+    Weirline::Pace CarryMode = Weirline::Pace::Legacy;
 };

@@ -158,7 +158,7 @@ void AWeirlineHUD::DrawHUD()
     Plate(0, 320, 106, 108, Margin, Feet - 68*S, .63f);
     DrawTexture(Yard->Image(Sheet::Motor), Margin + 4*S, Feet - 64*S, 58*S, 58*S, 0, 0, 1, 1,
                 bLoaded ? FLinearColor::White : FLinearColor(.34f,.34f,.34f,.61f));
-    const FString Tag = bLoaded ? (V.bBurden ? TEXT("HEAVY LOAD") : TEXT("CARRYING")) :
+    const FString Tag = bLoaded ? (V.Rate() == Weirline::Pace::Legacy ? TEXT("HEAVY LOAD") : TEXT("CARRYING")) :
                         bDone ? TEXT("INSTALLED") : TEXT("HANDS FREE");
     Plate(0, 160, 256, 54, Margin + 70*S, Feet - 58*S, .52f);
     Letter(Tag, Margin + 82*S, Feet - 50*S, 1.47f, Paper);
@@ -170,6 +170,19 @@ void AWeirlineHUD::DrawHUD()
     {
         const FString Count = FString::Printf(TEXT("%d ON SITE"), State->PlayerArray.Num());
         Letter(Count, Margin + 82*S, Feet - 19*S, 1.35f, Accent);
+    }
+
+    const auto* Courier = Cast<AWeirlineRunner>(Controller->GetPawn());
+    if (Courier && Weirline::Timed(V.Rate()) && !bDone)
+    {
+        const auto Tone = Courier->Winded() || Courier->Reserve() < 25 ? Ochre : Sea;
+        const TCHAR* Tip = !Courier->Winded() ? TEXT("SHIFT   SPRINT") :
+                           Courier->SprintHeld() ? TEXT("RELEASE SHIFT") : TEXT("CATCH BREATH");
+        DrawRect(Ink, Margin, Feet - 110*S, 203*S, 36*S);
+        Letter(Tip, Margin + 9*S, Feet - 104*S, 1.48f, Tone);
+        DrawRect(FLinearColor(.07f,.095f,.085f), Margin + 9*S, Feet - 89*S, 185*S, 7*S);
+        DrawRect(Tone, Margin + 9*S, Feet - 89*S, 1.85f*Courier->Reserve()*S, 7*S);
+        DrawRect(Ink, Margin + 54*S, Feet - 89*S, 2*S, 7*S);
     }
 
     const FString Reply = Contact.IsEmpty() ? Controller->Response().ToUpper() : Contact;

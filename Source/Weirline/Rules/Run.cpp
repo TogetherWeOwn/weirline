@@ -1,5 +1,8 @@
 #include "Run.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace Weirline
 {
 bool InYard(Point P)
@@ -24,13 +27,40 @@ bool Carries(const State& Current, Player Who)
     return Transit && Transit->Carrier == Who;
 }
 
-int Speed(bool Carrying, bool Sprinting, bool Burden)
+int Speed(bool Carrying, bool Sprinting, Pace Mode)
 {
     if (!Sprinting)
     {
         return WalkSpeed;
     }
-    return Burden && Carrying ? CarrySprintSpeed : SprintSpeed;
+    return Mode == Pace::Legacy && Carrying ? CarrySprintSpeed : SprintSpeed;
+}
+
+void Breath::Advance(double Seconds, Pace Mode, bool Carrying, bool Moving, bool SprintHeld)
+{
+    if (!Timed(Mode) || !std::isfinite(Seconds) || Seconds <= 0.) return;
+    if (Moving && SprintHeld && !Resting)
+    {
+        const double Duration = Carrying && Mode == Pace::Short ? 1.7 : 4.8;
+        Energy -= Seconds / Duration;
+        Coast = .35;
+        if (Energy <= 1.e-7)
+        {
+            Energy = 0.;
+            Resting = true;
+        }
+        return;
+    }
+
+    const double Delay = std::min(Coast, Seconds);
+    Coast -= Delay;
+    Energy = std::min(1., Energy + (Seconds - Delay) / 4.5);
+    if (!SprintHeld && Energy >= .25) Resting = false;
+}
+
+std::uint8_t Breath::Percent() const
+{
+    return static_cast<std::uint8_t>(std::round(100. * Energy));
 }
 
 void Run::Commit(Motor Next)

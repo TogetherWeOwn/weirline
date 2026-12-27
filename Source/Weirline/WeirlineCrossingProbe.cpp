@@ -93,7 +93,55 @@ void AWeirlineController::ExerciseCrossing()
         Step(EDrive::Lift);
         break;
     case EDrive::Lift:
-        if (V.HeldBy(LocalId) && Age>.52) Click(-530,-92,EDrive::Busy);
+        if (!V.HeldBy(LocalId) || Age<=.52) return;
+        if (!bRush) Click(-530,-92,EDrive::Busy);
+        else
+        {
+            ExerciseKey(EKeys::LeftShift,true);
+            Step(EDrive::Still);
+        }
+        break;
+    case EDrive::Still:
+        if (Age<.8) return;
+        Photo(TEXT("loaded"));
+        ExerciseKey(EKeys::W,true);
+        Step(EDrive::Running);
+        break;
+    case EDrive::Running:
+        UE_LOG(LogTemp, Display, TEXT("WL stride time=%d x=%d y=%d speed=%d wind=%d locked=%d shift=%d rate=%d"),
+            FMath::RoundToInt32(1000.*Age), FMath::RoundToInt32(Here.X), FMath::RoundToInt32(Here.Y),
+            FMath::RoundToInt32(Runner->GetVelocity().Size2D()), int32(Runner->Reserve()),
+            int32(Runner->Winded()), int32(Runner->SprintHeld()), int32(V.Rate()));
+        if (Age>=.9 && RequestedFrame<1)
+        {
+            Photo(TEXT("stride"));
+            RequestedFrame=1;
+        }
+        if (Age>=2.2 && RequestedFrame<2)
+        {
+            Photo(TEXT("reserve"));
+            RequestedFrame=2;
+        }
+        if (Age>=2.45 && RequestedFrame<3)
+        {
+            ExerciseKey(EKeys::LeftShift,false);
+            RequestedFrame=3;
+        }
+        if (Age>=3.55 && RequestedFrame<4)
+        {
+            Photo(TEXT("walking"));
+            RequestedFrame=4;
+        }
+        if (Age>=4.1 && RequestedFrame<5)
+        {
+            ExerciseKey(EKeys::LeftShift,true);
+            RequestedFrame=5;
+        }
+        if (Here.X < 825.) return;
+        ExerciseKey(EKeys::W,false);
+        ExerciseKey(EKeys::LeftShift,false);
+        Photo(TEXT("finish"));
+        Step(EDrive::Arrival);
         break;
     case EDrive::Busy:
         if (Age<.42 || Response().IsEmpty()) return;
@@ -261,7 +309,7 @@ void AWeirlineController::ExerciseCrossing()
                 UE_LOG(LogTemp, Error, TEXT("WL trial sound missing"));
         }
         UE_LOG(LogTemp, Display, TEXT("WL crossing complete path=%s"),
-            bWest ? TEXT("west") : bTogether ? TEXT("advance") : TEXT("direct"));
+            bWest ? TEXT("west") : bTogether ? TEXT("advance") : bRush ? TEXT("rush") : TEXT("direct"));
         Quit();
         break;
     }

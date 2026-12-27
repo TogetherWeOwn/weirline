@@ -74,7 +74,22 @@ struct State
 bool InYard(Point P);
 bool InReach(Point A, Point B);
 bool Carries(const State& Current, Player Who);
-int Speed(bool Carrying, bool Sprinting, bool Burden);
+enum class Pace : std::uint8_t { Legacy, Free, Full, Short };
+constexpr bool Timed(Pace Mode) { return Mode == Pace::Full || Mode == Pace::Short; }
+int Speed(bool Carrying, bool Sprinting, Pace Mode);
+
+class Breath
+{
+public:
+    void Advance(double Seconds, Pace Mode, bool Carrying, bool Moving, bool SprintHeld);
+    bool Winded() const { return Resting; }
+    std::uint8_t Percent() const;
+
+private:
+    double Energy = 1.;
+    double Coast = 0.;
+    bool Resting = false;
+};
 
 class Run
 {
