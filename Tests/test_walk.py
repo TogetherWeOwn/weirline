@@ -105,3 +105,8 @@ class SoloProof(unittest.TestCase):
     def test_input_error_invalidates_a_finished_walk(self):
         with self.assertRaises(RuntimeError):
             verify(trip() + ["LogEnhancedInput: Error: Null player input"], False)
+
+    def test_player_must_begin_on_the_loading_pad(self):
+        lines = [row.replace("seen=0 x=-1042 y=92", "seen=0 x=55 y=79") for row in trip()]
+        with self.assertRaisesRegex(RuntimeError, "loading pad"):
+            verify(lines, False)

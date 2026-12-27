@@ -1,5 +1,7 @@
 # Network contract
 
+The game mode selects an unoccupied position on the loading pad. The entry map also has its own starting point outside pickup range. It is never a yard spawn.
+
 A run owns one motor. Its location is one of three values. On the ground it has a position. In transit it has a carrier and a fallback position. Once fitted it has the player who completed the delivery.
 
 The server accepts an action and the revision the player saw. The owning controller supplies identity and the server pawn supplies position. The client cannot choose an owner, a location or a reward. Every successful transition increments the revision. A stale order has no effect. Releasing an already released item has no effect.

@@ -98,9 +98,29 @@ void AWeirlineGameMode::InitGame(const FString& MapName, const FString& Options,
         for (const int Y : {-92, 92})
         {
             const FVector Start(Weirline::Depot.X + X, Weirline::Depot.Y + Y, 110);
-            GetWorld()->SpawnActor<APlayerStart>(Start, FRotator::ZeroRotator);
+            if (auto* Pad = GetWorld()->SpawnActor<APlayerStart>(Start, FRotator::ZeroRotator))
+            {
+                PadStarts.Add(Pad);
+            }
         }
     }
+}
+
+AActor* AWeirlineGameMode::FindPlayerStart_Implementation(AController* Player, const FString& IncomingName)
+{
+    UClass* PawnClass = GetDefaultPawnClassForController(Player);
+    auto* Pawn = PawnClass ? PawnClass->GetDefaultObject<APawn>() : nullptr;
+    if (Pawn)
+    {
+        for (APlayerStart* Pad : PadStarts)
+        {
+            if (IsValid(Pad) && !GetWorld()->EncroachingBlockingGeometry(Pawn, Pad->GetActorLocation(), Pad->GetActorRotation()))
+            {
+                return Pad;
+            }
+        }
+    }
+    return nullptr;
 }
 
 void AWeirlineGameMode::InitGameState()

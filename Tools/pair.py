@@ -29,6 +29,12 @@ def require(ok, why):
         raise RuntimeError(why)
 
 
+def check_pad(claims):
+    pads = {(x, y) for x in (-1042, -858) for y in (-92, 92)}
+    positions = {(int(order[3]), int(order[4])) for order in claims}
+    require(positions <= pads and len(positions) == len(claims), "Unexpected or shared loading pad position")
+
+
 def verify(lines: dict[str, list[str]], impaired=False, reverse=False) -> dict:
     def parse(role, pattern):
         return [match.groups() for row in lines[role] if (match := pattern.search(row))]
@@ -72,6 +78,7 @@ def verify(lines: dict[str, list[str]], impaired=False, reverse=False) -> dict:
             int(views["late"][0][0]) >= 0 and views["late"][0][0] not in owners,
             "A late joiner did not start with the final state")
     orders = parse("host", ORDER)
+    check_pad(orders[:2])
     outcomes = [(actor, act, rev, result) for actor, act, rev, _, _, result in orders]
     require(outcomes == [(first, "0", "0", "0"), (last, "0", "0", "1"),
                          (last, "0", "2", "0"), (last, "2", "3", "0"),

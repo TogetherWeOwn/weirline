@@ -118,3 +118,10 @@ class TraceReader(unittest.TestCase):
                 lines["late"][0] = lines["late"][0].replace("self=14", f"self={who}")
                 with self.assertRaisesRegex(RuntimeError, "late joiner"):
                     verify(lines)
+
+    def test_both_claimants_start_at_distinct_pad_positions(self):
+        for bad in ("x=55 y=79", "x=-1042 y=92"):
+            lines = capture()
+            lines["host"][3] = lines["host"][3].replace("x=-858 y=92", bad)
+            with self.subTest(where=bad), self.assertRaisesRegex(RuntimeError, "loading pad"):
+                verify(lines)

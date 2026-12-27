@@ -6,6 +6,7 @@
 #include "Rules/Run.h"
 #include "WeirlineMatch.generated.h"
 
+class APlayerStart;
 class AWeirlineYard;
 
 UENUM()
@@ -77,12 +78,16 @@ public:
     AWeirlineGameMode();
     virtual void InitGame(const FString& MapName, const FString& Options, FString& Error) override;
     virtual void InitGameState() override;
+    virtual AActor* FindPlayerStart_Implementation(AController* Player, const FString& IncomingName) override;
     virtual void Logout(AController* Exiting) override;
     Weirline::Result Interact(APlayerController& Sender, Weirline::Request Order);
     void Detach(AController& Sender);
 
 private:
     void Publish(const TCHAR* Reason);
+    UPROPERTY()
+    TArray<TObjectPtr<APlayerStart>> PadStarts;
+
     Weirline::Run Match;
     bool bBurden = true;
 };

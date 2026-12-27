@@ -13,7 +13,7 @@ import workshop
 from check import rules
 from dev import ROOT, REVISION, start_editor
 from history import ORDER, STATE, host_events
-from pair import FATAL, VIEW, require
+from pair import FATAL, VIEW, check_pad, require
 
 SIZES = {"standard": (1280, 800), "narrow": (800, 600)}
 KEY = re.compile(r"WL key name=(\w+) state=(down|up)")
@@ -50,6 +50,7 @@ def verify(rows, control):
     require(int(actor) >= 0 and views == [(actor, *row[:5]) for row in states],
             "Player missed an authoritative state")
     orders = events(ORDER)
+    check_pad(orders[:1])
     require([(who, act, rev, result) for who, act, rev, _, _, result in orders] == [
         (actor, "0", "0", "0"), (actor, "2", "1", "2"), (actor, "1", "1", "0"),
         (actor, "0", "2", "0"), (actor, "2", "3", "0")], "Unexpected solo action sequence")

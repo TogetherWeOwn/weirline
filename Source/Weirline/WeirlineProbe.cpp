@@ -120,6 +120,13 @@ void AWeirlineController::ExerciseSolo()
     {
         return;
     }
+    if (LastView == 0 && bSentTake && !Response().IsEmpty())
+    {
+        UE_LOG(LogTemp, Error, TEXT("WL first lift failed at the loading pad"));
+        bFinished = true;
+        UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
+        return;
+    }
     const auto Here = GetPawn()->GetActorLocation();
     const auto Speed = GetPawn()->GetVelocity().Size2D();
     switch (LastView)
