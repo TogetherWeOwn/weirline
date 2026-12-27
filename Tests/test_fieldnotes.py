@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
-from fieldnotes import combine, extract, read_native, save, summarize, validate
+from fieldnotes import combine, extract, read_native, read_report, save, summarize, validate
 
 HEADER = dict(v=1, run='c'*32, build='d'*64, layout='6311db73', pace=0, watch=1)
 
@@ -25,6 +25,20 @@ def blocks(rows):
 
 
 class FieldNotes(unittest.TestCase):
+    def test_operator_report_keeps_the_assigned_cohort_and_feedback(self):
+        comment = [120, 0, 0, "I thought the path was open. 🐾"]
+        rows = [packet(done=0), packet(1, [step(120, mark=1)], [comment, [120, 1, 4, '']])]
+        export = [dict(cohort='guest', seq=p['seq'], done=p['done'],
+                       body=json.dumps({k: p[k] for k in ('rows', 'notes', 'done')}),
+                       **{k: v for k, v in HEADER.items() if k != 'v'}) for p in rows]
+        self.assertEqual(read_report(export), combine(HEADER, rows, 'guest'))
+        self.assertFalse(read_report(export[:1])['complete'])
+        for diff in (dict(cohort='script'), dict(watch=True), dict(unknown=0),
+                     dict(run='e'*32), dict(seq=0), dict(seq=2), dict(done=0), dict(body='[]'),
+                     dict(body=json.dumps(dict(rows=[], notes=[], done=1, cohort='guest')))):
+            with self.assertRaises(ValueError):
+                read_report([export[0], dict(export[1], **diff)])
+
     def test_requires_contact_and_intent_then_measured_retreat(self):
         approach = [step(t, mark=int(t == 300)) for t in range(0, 501, 100)]
         reverse = [step(600, 1000, f=-1, wall=-1), step(700, 971, f=-1, wall=-1)]

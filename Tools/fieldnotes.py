@@ -129,6 +129,30 @@ def read_native(folder):
     return combine(header, map(read, sorted(folder.glob('[0-9][0-9][0-9][0-9].json'))), folder.parent.name)
 
 
+def read_report(records):
+    """Reconstruct one run from the operator's ordered playtest_reports view."""
+    meta = ('run', 'build', 'layout', 'pace', 'watch')
+    columns = {*meta, 'cohort', 'seq', 'done', 'body'}
+    if not isinstance(records, list) or not 1 <= len(records) <= 900:
+        raise ValueError('Expected one playtest with 1 to 900 packets')
+    packets = []
+    for row in records:
+        if not isinstance(row, dict) or set(row) != columns:
+            raise ValueError('Export only playtest columns')
+        if any(row[k] != records[0][k] or type(row[k]) is not type(records[0][k])
+               for k in (*meta, 'cohort')):
+            raise ValueError('A report cannot cross sessions, builds or cohorts')
+        if not isinstance(row['body'], str) or len(row['body'].encode('utf-8')) > 24576:
+            raise ValueError('Unexpected packet size')
+        body = json.loads(row['body'])
+        if (not isinstance(body, dict) or set(body) != {'done', 'rows', 'notes'} or
+                type(row['done']) is not int or row['done'] != body['done']):
+            raise ValueError('Inconsistent packet')
+        packets.append(dict(body, v=1, seq=row['seq'], run=row['run']))
+    header = dict(v=1, **{k: records[0][k] for k in meta})
+    return combine(header, packets, records[0]['cohort'])
+
+
 PREFIX = re.compile(r'(?:\[[0-9.:-]+\]\[ *[0-9]+\])?LogTemp: Display: ((?:WLP1 |WL ).+)')
 START = re.compile(r'WLP1 start ([a-f0-9]{8}) ([01]) ([0-3]) ([01])')
 MOVE = re.compile(r'WLP1 step ((?:-?\d{1,8} ){16}-?\d{1,8})')
@@ -291,6 +315,8 @@ def main():
     read.add_argument('record', type=Path)
     native = action.add_parser('native')
     native.add_argument('folder', type=Path)
+    report = action.add_parser('report', help="Read one ordered operator export")
+    report.add_argument('file', type=Path)
     args = parser.parse_args()
     if args.operation == 'play':
         return local(args.route, args.out)
@@ -299,6 +325,11 @@ def main():
             record = extract(source, args.build, uuid.uuid4().hex)
     elif args.operation == 'native':
         record = read_native(args.folder)
+    elif args.operation == 'report':
+        batches = json.loads(args.file.read_text(encoding='utf-8-sig'))
+        record = read_report(batches)
+        if not record['complete']:
+            args.out = args.out / 'partial' / str(len(batches))
     else:
         record = validate(json.loads(args.record.read_text(encoding='utf-8-sig')))
     output, report = save(record, args.out)
