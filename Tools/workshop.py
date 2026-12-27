@@ -1,0 +1,50 @@
+"""Verify the locally produced development candidate. This never approves a depot revision."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+import struct
+import sys
+
+from build_info import digest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def verify(root: Path = ROOT) -> dict:
+    where = root / "Local/Intake"
+    pack = where / "Intake.wlp"
+    receipt = where / "Intake.json"
+    if not receipt.is_file() or not pack.is_file():
+        raise ValueError("Restore the private yard in Local/Intake. See Docs/Assets.md.")
+    if receipt.stat().st_size > 65536 or not 20 <= pack.stat().st_size <= 384 * 1024**2:
+        raise ValueError("Unexpected kit size")
+    record = json.loads(receipt.read_text(encoding="utf-8"))
+    layout = (root / "Source/Weirline/Rules/WeirlineSite.h").read_text(encoding="utf-8")
+    key = re.search(r"\bSiteLayout = 0x([a-f0-9]{8})u;", layout)
+    with pack.open("rb") as stream:
+        magic, code, images, count, lights = struct.unpack("<4s4I", stream.read(20))
+    if (magic != b"WLY2" or images != 9 or not 2 <= count <= 96 or lights > 64 or not key or
+            key[1] != f"{code:08x}" or not isinstance(record, dict) or
+            record.get("layout") != key[1] or record.get("status") != "candidate" or
+            record.get("format") != "WLY2" or record.get("bytes") != pack.stat().st_size or
+            record.get("sha256") != digest(pack)):
+        raise ValueError("Kit does not match this yard and its build receipt")
+    return {"layout": key[1], "layers": count, "lamps": lights, "bytes": record["bytes"],
+            "sha256": record["sha256"]}
+
+
+def confirm(root: Path, candidate: dict, rows: list[str]):
+    runtime = "WL art layout={layout} layers={layers} lamps={lamps} bytes={bytes}".format(**candidate)
+    if [r.split("WL art ", 1)[1] for r in rows if "WL art " in r] != [runtime[7:]]:
+        raise ValueError("Missing or unexpected art in the running process")
+    if verify(root) != candidate:
+        raise ValueError("Candidate changed while the game was running")
+
+
+if __name__ == "__main__":
+    try:
+        print(json.dumps(verify()))
+    except (ValueError, OSError) as exc:
+        sys.exit(str(exc))

@@ -45,8 +45,13 @@ void AWeirlineState::PostInitializeComponents()
     Super::PostInitializeComponents();
     if (GetWorld()->IsGameWorld())
     {
-        GetWorld()->SpawnActor<AWeirlineYard>();
+        Yard = GetWorld()->SpawnActor<AWeirlineYard>();
     }
+}
+
+AWeirlineYard* AWeirlineState::GetYard() const
+{
+    return Yard;
 }
 
 void AWeirlineState::Publish(const Weirline::State& Current, bool bBurden)

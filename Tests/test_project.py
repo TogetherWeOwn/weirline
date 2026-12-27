@@ -18,6 +18,7 @@ class PublicWorkspace(unittest.TestCase):
     def test_artifacts_stay_out_of_normal_git_add(self):
         for name in (
             "Saved/Logs/build.log", "Source/Weirline/Saved/Copy.cpp",
+            "Local/Intake/Intake.wlp", "Local/Intake/Intake.json",
             "Content/Depot.uasset", "Content/Yard.umap", "Content/Private/record.wav",
             "SourceArt/model.blend", "Local/guide.md", "Local/Tools/setup.py",
             "Config/Local.ini", ".env", "Tools/cloud.env", "Secrets/manifest.json",

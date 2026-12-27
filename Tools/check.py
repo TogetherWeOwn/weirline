@@ -46,7 +46,8 @@ def msvc_environment() -> dict[str, str]:
     raise SystemExit("No x64 MSVC toolchain found.")
 
 
-def rules(sanitize: bool, trace: Path | None = None, tests: bool = True) -> int:
+def rules(sanitize: bool, trace: Path | None = None, tests: bool = True,
+          field_kit: Path | None = None) -> int:
     sources = [ROOT / "Tests/RunTests.cpp", ROOT / "Tests/Playback.cpp", RULES / "Run.cpp"]
     with tempfile.TemporaryDirectory(prefix="weirline-") as work:
         env = os.environ.copy()
@@ -57,16 +58,26 @@ def rules(sanitize: bool, trace: Path | None = None, tests: bool = True) -> int:
             env = msvc_environment()
             cl = shutil.which("cl.exe", path=env["PATH"])
             args = [cl, "/nologo", "/W4", "/WX", "/permissive-", "/EHsc", "/std:c++20",
-                    "/utf-8", "/I" + str(RULES), *sources, "/Fe:" + str(exe)]
+                    "/utf-8", "/I" + str(RULES)]
         else:
             cxx = os.environ.get("CXX", "c++")
             args = [cxx, "-std=c++20", "-Wall", "-Wextra", "-Werror", "-Wpedantic",
-                    "-I", RULES, *sources, "-o", exe]
+                    "-I", RULES]
             if sanitize:
                 args.extend(["-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
                              "-fno-sanitize-recover=all"])
-        subprocess.run(args, cwd=work, env=env, check=True)
+
+        def compile_program(binary, files):
+            output = ["/Fe:" + str(binary)] if os.name == "nt" else ["-o", binary]
+            subprocess.run([*args, *files, *output], cwd=work, env=env, check=True)
+
+        compile_program(exe, sources)
         if tests:
+            reader = Path(work) / "field-kit.exe"
+            compile_program(reader, [ROOT / "Tests/FieldKitChecks.cpp", RULES / "FieldKit.cpp"])
+            subprocess.run([reader], cwd=work, env=env, check=True)
+            if field_kit:
+                subprocess.run([reader, field_kit.resolve()], cwd=work, env=env, check=True)
             subprocess.run([exe], cwd=work, env=env, check=True)
             subprocess.run([sys.executable, "-B", "Tests/PlaybackChecks.py", exe], cwd=ROOT, check=True)
             subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "Tests",
@@ -81,8 +92,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sanitize", action="store_true", help="enable address and UB checks")
     parser.add_argument("--trace", type=Path, help="replay a private host log with these rules")
+    parser.add_argument("--field-kit", type=Path, help="check a private yard with the game's own reader")
     opts = parser.parse_args()
-    rules(opts.sanitize, opts.trace)
+    rules(opts.sanitize, opts.trace, field_kit=opts.field_kit)
 
 
 if __name__ == "__main__":

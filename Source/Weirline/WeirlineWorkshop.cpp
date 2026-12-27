@@ -1,0 +1,222 @@
+#include "WeirlineYard.h"
+
+#include "Engine/Texture2D.h"
+#include "HAL/FileManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "ProceduralMeshComponent.h"
+#include "Rules/WeirlineSite.h"
+
+namespace
+{
+using Weirline::Sheet;
+constexpr double Tilt = Weirline::Foreshortening;
+constexpr double Lift = Weirline::Rise;
+const FVector TowardEye(-Lift, 0, Tilt);
+
+UTexture2D* Upload(const Weirline::Bitmap& Source, bool bHardEdges)
+{
+    const TConstArrayView64<uint8> Pixels(Source.Bgra.data(), int64(Source.Bgra.size()));
+    auto* Texture = UTexture2D::CreateTransient(int32(Source.Width), int32(Source.Height),
+                                                PF_B8G8R8A8, NAME_None, Pixels);
+    if (Texture)
+    {
+        Texture->SRGB = true;
+        Texture->NeverStream = true;
+        Texture->Filter = bHardEdges ? TF_Nearest : TF_Bilinear;
+        Texture->AddressX = TA_Clamp;
+        Texture->AddressY = TA_Clamp;
+        Texture->UpdateResource();
+    }
+    return Texture;
+}
+
+UMaterialInstanceDynamic* ApplyInk(UObject* Outer, UMaterialInterface* Base, UTexture2D* Texture)
+{
+    auto* Instance = UMaterialInstanceDynamic::Create(Base, Outer);
+    Instance->SetTextureParameterValue(TEXT("SpriteTexture"), Texture);
+    return Instance;
+}
+
+UProceduralMeshComponent* ModelFor(AActor* Owner)
+{
+    auto* Mesh = NewObject<UProceduralMeshComponent>(Owner);
+    Mesh->SetupAttachment(Owner->GetRootComponent());
+    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Mesh->SetGenerateOverlapEvents(false);
+    Mesh->SetCanEverAffectNavigation(false);
+    Mesh->SetCastShadow(false);
+    return Mesh;
+}
+
+void Section(UProceduralMeshComponent* Model, int32 Index, UMaterialInterface* Material,
+             const TArray<FVector>& Positions, const TArray<FVector2D>& UV,
+             const TArray<FColor>& Colors = {})
+{
+    const TArray<int32> Faces = {0, 1, 2, 0, 2, 3};
+    Model->CreateMeshSection(Index, Positions, Faces, {}, UV, Colors, {}, false);
+    Model->SetMaterial(Index, Material);
+}
+
+void Layer(UProceduralMeshComponent* Model, const Weirline::Panel& Source, UMaterialInterface* Material)
+{
+    if (Source.Geometry.empty())
+    {
+        const double Extent = 3000. / Tilt;
+        Section(Model, 0, Material,
+            {{Extent,-3000,0}, {Extent,3000,0}, {-Extent,3000,0}, {-Extent,-3000,0}},
+            {{0,0}, {1,0}, {1,1}, {0,1}});
+        return;
+    }
+    const int32 Count = int32(Source.Geometry.size() / (3 * sizeof(float)));
+    TArray<FVector> Positions;
+    TArray<FVector2D> UV;
+    TArray<int32> Indices;
+    Positions.Reserve(Count);
+    UV.Reserve(Count);
+    Indices.Reserve(Count);
+    for (int32 I = 0; I < Count; ++I)
+    {
+        float Point[3];
+        FMemory::Memcpy(Point, Source.Geometry.data() + I * sizeof(Point), sizeof(Point));
+        Positions.Emplace(100. * Point[1], 100. * Point[0], 100. * Point[2]);
+        UV.Emplace((Point[0] - Source.Left) * Source.Density / Source.Texture.Width,
+                   (Source.Top - Point[1] * Tilt - Point[2] * Lift) * Source.Density / Source.Texture.Height);
+        Indices.Add(I);
+    }
+    Model->CreateMeshSection(0, Positions, Indices, {}, UV, {}, {}, false);
+    Model->SetMaterial(0, Material);
+}
+
+TArray<FVector> Card(double Width, double Height, double Anchor, double Bias)
+{
+    const FVector Right(0, Width * .5, 0);
+    const FVector Up(Tilt * Height, 0, Lift * Height);
+    const FVector Top = Up * Anchor + TowardEye * Bias;
+    return {Top - Right, Top + Right, Top + Right - Up, Top - Right - Up};
+}
+
+TArray<FVector2D> Region(Weirline::Pose Pose)
+{
+    const double Left = (Pose.Frame + (Pose.Mirror ? 1 : 0)) / 18.;
+    const double Right = (Pose.Frame + (Pose.Mirror ? 0 : 1)) / 18.;
+    const double Top = Pose.Row / 10.;
+    const double Bottom = (Pose.Row + 1) / 10.;
+    return {{Left,Top}, {Right,Top}, {Right,Bottom}, {Left,Bottom}};
+}
+
+void Shade(UProceduralMeshComponent* Mesh, UMaterialInterface* Material, double Span)
+{
+    const double R = Span / Tilt;
+    Section(Mesh, 0, Material, {{R,-Span,0}, {R,Span,0}, {-R,Span,0}, {-R,-Span,0}},
+            {{0,0}, {1,0}, {1,1}, {0,1}});
+}
+}
+
+UTexture2D* AWeirlineYard::Image(Sheet Id) const
+{
+    return Sheets[int32(Id)];
+}
+
+bool AWeirlineYard::OpenWorkshop()
+{
+    const FString Location = FPaths::ProjectDir() / TEXT("Local/Intake/Intake.wlp");
+    const int64 Count = IFileManager::Get().FileSize(*Location);
+    TArray<uint8> File;
+    if (Count <= 0 || Count > int64(Weirline::MaxKitBytes) ||
+        !FFileHelper::LoadFileToArray(File, *Location) || Count != File.Num())
+    {
+        return false;
+    }
+    const auto Kit = Weirline::ReadFieldKit({File.GetData(), std::size_t(File.Num())});
+    if (!Kit)
+    {
+        return false;
+    }
+    auto* Solid = LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Paper2D/MaskedUnlitSpriteMaterial.MaskedUnlitSpriteMaterial"));
+    auto* Soft = LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Paper2D/TranslucentUnlitSpriteMaterial.TranslucentUnlitSpriteMaterial"));
+    if (!Solid || !Soft)
+    {
+        return false;
+    }
+    for (const auto& Source : Kit->Sheets)
+    {
+        const auto Id = Sheet(Sheets.Num());
+        UTexture2D* Asset = Upload(Source, Id == Sheet::Stencil);
+        if (!Asset)
+        {
+            return false;
+        }
+        Sheets.Add(Asset);
+        if (Id <= Sheet::Lens)
+        {
+            Paint.Add(ApplyInk(this, Id < Sheet::Shadow ? Solid : Soft, Asset));
+        }
+    }
+
+    for (const auto& Source : Kit->Scene)
+    {
+        UTexture2D* Texture = Upload(Source.Texture, false);
+        if (!Texture)
+        {
+            return false;
+        }
+        auto* LayerMesh = ModelFor(this);
+        Layer(LayerMesh, Source, ApplyInk(this, Solid, Texture));
+        LayerMesh->RegisterComponent();
+    }
+
+    const TArray<FVector2D> Full = {{0,0}, {1,0}, {1,1}, {0,1}};
+    for (const auto& Lamp : Kit->Lamps)
+    {
+        auto* Halo = ModelFor(this);
+        const double Span = FMath::Clamp(Lamp.Radius * 110., 265., 490.);
+        const auto Tone = FLinearColor(FMath::Min(1.f,Lamp.Red), Lamp.Green * .69f, Lamp.Blue * .46f, .43f);
+        const FColor Color = Tone.ToFColor(false);
+        Section(Halo, 0, Paint[int32(Sheet::Halo)], Card(Span, Span, .5, 16.), Full, {Color,Color,Color,Color});
+        Halo->SetRelativeLocation({Lamp.North * 100. + 8.2, Lamp.East * 100., Lamp.Height * 100. + 14.2});
+        Halo->SetTranslucentSortPriority(2);
+        Halo->RegisterComponent();
+        Halos.Add(Halo);
+    }
+    Beacon = ModelFor(this);
+    Section(Beacon, 0, Paint[int32(Sheet::Lens)], Card(96, 25, .5, 3), Full);
+    Section(Beacon, 1, Paint[int32(Sheet::Halo)], Card(325, 325, .5, 7), Full,
+            TArray<FColor>({FColor(44,245,140),FColor(44,245,140),FColor(44,245,140),FColor(44,245,140)}));
+    Beacon->SetRelativeLocation({1115, 0, 211});
+    Beacon->SetVisibility(false);
+    Beacon->RegisterComponent();
+
+    Parcel = ModelFor(this);
+    Shade(Parcel, Paint[int32(Sheet::Shadow)], 86.);
+    Section(Parcel, 1, Paint[int32(Sheet::Motor)], Card(102.3, 102.3, .809, 18.), Full);
+    Parcel->SetVisibility(false);
+    Parcel->RegisterComponent();
+    UE_LOG(LogTemp, Display, TEXT("WL art layout=%08x layers=%d lamps=%d bytes=%d"),
+        Weirline::SiteLayout, int32(Kit->Scene.size()), Halos.Num(), File.Num());
+    return true;
+}
+
+UProceduralMeshComponent* AWeirlineYard::Outfit(AActor* Runner) const
+{
+    auto* Model = ModelFor(Runner);
+    Model->SetAbsolute(false, true, false);
+    Model->SetRelativeLocation(FVector(0, 0, -82));
+    Shade(Model, Paint[int32(Sheet::Shadow)], 96.);
+    for (int32 I = 1; I <= 2; ++I)
+    {
+        Section(Model, I, Paint[I-1], Card(201, 201, 299./320., 18. + I), Region({4,0,false}));
+    }
+    Model->RegisterComponent();
+    return Model;
+}
+
+void AWeirlineYard::Animate(UProceduralMeshComponent* Model, Weirline::Pose Legs, Weirline::Pose Body) const
+{
+    Model->UpdateMeshSection(1, Card(201, 201, 299./320., 19.), {}, Region(Legs), {}, {});
+    Model->UpdateMeshSection(2, Card(201, 201, 299./320., 20.), {}, Region(Body), {}, {});
+}

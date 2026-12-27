@@ -1,7 +1,7 @@
 #include "WeirlineYard.h"
 
 #include "Engine/Canvas.h"
-#include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
 #include "WeirlineMatch.h"
@@ -16,91 +16,140 @@ void AWeirlineHUD::DrawHUD()
     {
         return;
     }
+    const auto* Yard = State->GetYard();
+    if (!Yard || !Yard->HasArt())
+    {
+        DrawText(TEXT("Intake art unavailable. Restore the local workshop kit."), FLinearColor::White, 24, 24);
+        return;
+    }
+    using Weirline::Sheet;
     const auto& V = State->Read();
     const bool bLoaded = V.HeldBy(Controller->PlayerState->GetPlayerId());
     const bool bDone = V.Phase == EMotorPhase::Fitted;
-    const bool bTarget = bLoaded || V.Phase == EMotorPhase::Ground;
+    const bool bTarget = V.Revision >= 0 && (bLoaded || V.Phase == EMotorPhase::Ground);
     const FVector Here = Controller->GetPawn()->GetActorLocation();
     const Weirline::Point Goal = bLoaded ? Weirline::Pump : Weirline::Point{V.Site.X, V.Site.Y};
-    const FVector WorldPoint(Goal.X, Goal.Y, 105);
-    const auto Distance = FVector::Dist2D(Here, WorldPoint);
+    const double Distance = FVector::Dist2D(Here, FVector(Goal.X, Goal.Y, 0));
     const bool bNear = Distance <= Weirline::ReachCm;
 
-    const FLinearColor Ink(.009f, .022f, .024f, .94f);
-    const FLinearColor Paper(.90f, .91f, .82f);
-    const FLinearColor Sea(.22f, .87f, .68f);
-    const FLinearColor Ochre(1.f, .61f, .095f);
+    const FLinearColor Paper = FLinearColor::FromSRGBColor(FColor(245,233,200));
+    const FLinearColor Sea = FLinearColor::FromSRGBColor(FColor(145,223,181));
+    const FLinearColor Ochre = FLinearColor::FromSRGBColor(FColor(248,188,100));
+    const FLinearColor Ink(.009f, .013f, .013f, .98f);
     const auto Accent = bDone || bLoaded ? Sea : Ochre;
     const float W = Canvas->SizeX;
     const float H = Canvas->SizeY;
-    const float S = FMath::Clamp(FMath::Min(W / 1200.f, H / 750.f), .72f, 1.65f);
-    const auto Label = [this, S](const FString& Text, float X, float Y, FLinearColor Color, float Factor)
+    const float S = FMath::Clamp(FMath::Min(W / 1280.f, H / 800.f), .72f, 1.8f);
+    const float Margin = FMath::RoundToFloat(22*S);
+    DrawTexture(Yard->Image(Sheet::Vignette), 0, 0, W, H, 0, 0, 1, 1);
+
+    const auto Plate = [this, Yard, S](int U, int V0, int DX, int DY, float X, float Y, float Factor,
+                                       float Rotation = 0.f)
     {
-        DrawText(Text, Color, X, Y, GEngine->GetMediumFont(), S * Factor, false);
+        DrawTexture(Yard->Image(Sheet::Signs), X, Y, DX*S*Factor, DY*S*Factor,
+                    U/1024.f, V0/512.f, DX/1024.f, DY/512.f, FLinearColor::White,
+                    BLEND_Translucent, 1, false, Rotation, FVector2D(.5,.5));
     };
-    FString Objective = TEXT("Collect the motor");
+    const auto Letter = [this, Yard, S](const FString& Text, float X, float Y, float Size, FLinearColor Color,
+                                        bool bCenter = false)
+    {
+        const float Advance = FMath::Max(6.f, FMath::RoundToFloat(6 * S * Size));
+        const float Top = FMath::RoundToFloat(Y);
+        float Left = FMath::RoundToFloat(X - (bCenter ? Text.Len()*Advance*.5f : 0));
+        for (const TCHAR Symbol : Text)
+        {
+            if (Symbol > 32 && Symbol < 96)
+            {
+                const int Cell = int(Symbol) - 32;
+                DrawTexture(Yard->Image(Sheet::Stencil), Left, Top, Advance, Advance * (4.f/3.f),
+                            float(Cell % 16)/16, float(Cell / 16)/4, 1.f/16, .25f, Color);
+            }
+            Left += Advance;
+        }
+    };
+    FString Objective = TEXT("LIFT THE MOTOR");
     if (V.Revision < 0)
     {
-        Objective = TEXT("Joining the yard");
+        Objective = TEXT("JOINING YARD");
     }
     else if (bDone)
     {
-        Objective = TEXT("Water restored");
+        Objective = TEXT("WATER RESTORED");
     }
     else if (bLoaded)
     {
-        Objective = TEXT("Take the motor north");
+        Objective = TEXT("FIT AT INTAKE");
     }
     else if (!bTarget)
     {
-        Objective = TEXT("Escort the carrier north");
+        Objective = TEXT("ESCORT CARRIER");
     }
-    DrawRect(Ink, 18*S, 18*S, 376*S, 92*S);
-    DrawRect(Accent, 18*S, 18*S, 4*S, 92*S);
-    Label(TEXT("01   /   INTAKE YARD"), 36*S, 29*S, Accent, 1.13f);
-    Label(Objective, 36*S, 53*S, Paper, 1.55f);
-    const FString Detail = FString::Printf(TEXT("%d on site    /    %s"), State->PlayerArray.Num(),
-        bLoaded && V.bBurden ? TEXT("Heavy load") : bDone ? TEXT("Pump online") : TEXT("North up"));
-    Label(Detail, 36*S, 83*S, Paper, 1.f);
+    Plate(0, 0, 472, 124, Margin, Margin, .6f);
+    Letter(TEXT("CLINIC   /   03"), Margin + 20*S, Margin + 12*S, 1.56f, Accent);
+    Letter(Objective, Margin + 20*S, Margin + 42*S, 2.63f, Paper);
+    Plate(bDone ? 640 : 530, 8, 100, 100, W-Margin-62*S, Margin, .62f);
 
-    if (bTarget && V.Revision >= 0)
+    if (bTarget)
     {
+        const FVector Mark = bLoaded ? FVector(1110, 0, 261) : FVector(V.Site.X, V.Site.Y, 105);
         FVector2D P;
-        if (Controller->ProjectWorldLocationToScreen(WorldPoint, P))
+        if (Controller->ProjectWorldLocationToScreen(Mark, P))
         {
-            const float X = FMath::Clamp(float(P.X), 85*S, W - 85*S);
-            const float Y = FMath::Clamp(float(P.Y) - 25*S, 34*S, H - 136*S);
-            const FString Title = FString::Printf(TEXT("%s   %.1f m"),
+            const float X = FMath::Clamp(float(P.X), 102*S, W - 102*S);
+            float Y = FMath::Clamp(float(P.Y) - 42*S, 54*S, H - 136*S);
+            if ((X < 396*S || X > W-176*S) && Y < 129*S)
+            {
+                Y = 129*S;
+            }
+            const float Angle = FMath::RadiansToDegrees(FMath::Atan2(float(P.X) - X, Y - float(P.Y)));
+            const bool bOffTop = P.Y < Y;
+            Plate(528, 144, 64, 54, X - 11.2f*S, Y + (bOffTop ? -31.f : 13.f)*S, .35f, Angle);
+            Plate(0, 160, 256, 54, X - 79.36f*S, Y - 16.74f*S, .62f);
+            const FString Title = FString::Printf(TEXT("%s   %.1f M"),
                 bLoaded ? TEXT("PUMP") : TEXT("MOTOR"), Distance / 100.);
-            DrawRect(Ink, X - 76*S, Y - 14*S, 152*S, 28*S);
-            DrawRect(Accent, X - 76*S, Y + 14*S, 152*S, 2*S);
-            Label(Title, X - 63*S, Y - 8*S, Accent, 1.15f);
+            Letter(Title, X, Y - 6.4f*S, 1.55f, Accent, true);
         }
     }
 
-    FString Action = Controller->Response();
-    if (Action.IsEmpty())
+    const float Feet = H - Margin;
+    Plate(0, 320, 106, 108, Margin, Feet - 68*S, .63f);
+    DrawTexture(Yard->Image(Sheet::Motor), Margin + 4*S, Feet - 64*S, 58*S, 58*S, 0, 0, 1, 1,
+                bLoaded ? FLinearColor::White : FLinearColor(.34f,.34f,.34f,.61f));
+    const FString Tag = bLoaded ? (V.bBurden ? TEXT("HEAVY LOAD") : TEXT("CARRYING")) :
+                        bDone ? TEXT("INSTALLED") : TEXT("HANDS FREE");
+    Plate(0, 160, 256, 54, Margin + 70*S, Feet - 58*S, .52f);
+    Letter(Tag, Margin + 82*S, Feet - 50*S, 1.47f, Paper);
+    if (bLoaded || bDone)
     {
-        if (bTarget && bNear && V.Revision >= 0)
+        Plate(528, bDone ? 268 : 233, 146, 28, Margin + 76*S, Feet - 23*S, .62f);
+    }
+    else
+    {
+        const FString Count = FString::Printf(TEXT("%d ON SITE"), State->PlayerArray.Num());
+        Letter(Count, Margin + 82*S, Feet - 19*S, 1.35f, Accent);
+    }
+
+    const FString Reply = Controller->Response().ToUpper();
+    if (!Reply.IsEmpty())
+    {
+        DrawRect(Ink, W*.5f - 194*S, Feet - 90*S, 388*S, 35*S);
+        Letter(Reply, W*.5f, Feet - 79*S, 1.51f, Ochre, true);
+    }
+    if (bTarget && (bNear || bLoaded))
+    {
+        const float X = W*.5f - 117*S;
+        const bool bDrop = bLoaded && !bNear;
+        Plate(0, 224, 418, 60, X, Feet - 44*S, .56f);
+        Letter(bDrop ? TEXT("Q") : TEXT("E"), X + 16.5f*S, Feet - 35*S, 1.89f, Ink, true);
+        const TCHAR* Verb = bDrop ? TEXT("SET DOWN") : bLoaded ? TEXT("FIT MOTOR") : TEXT("LIFT MOTOR");
+        Letter(Verb, X + 46*S, Feet - 35*S, 1.76f, Paper);
+        if (bLoaded && bNear)
         {
-            Action = bLoaded ? TEXT("[E] Fit motor") : TEXT("[E] Lift motor");
-        }
-        else if (bLoaded)
-        {
-            Action = TEXT("[Q] Set motor down");
-        }
-        else if (bDone)
-        {
-            Action = TEXT("Delivery complete");
+            Letter(TEXT("Q DROP"), X + 159*S, Feet - 33.5f*S, 1.31f, Accent);
         }
     }
-    if (!Action.IsEmpty())
-    {
-        const float Bar = FMath::Min(430*S, W - 36*S);
-        DrawRect(Ink, (W - Bar) * .5f, H - 110*S, Bar, 43*S);
-        Label(Action, (W - Bar) * .5f + 16*S, H - 98*S, Accent, 1.25f);
-    }
-    DrawRect(Ink, 18*S, H - 51*S, W - 36*S, 34*S);
-    Label(TEXT("WASD  Move     SHIFT  Sprint     E  Use     Q  Drop     WHEEL  Zoom"),
-          32*S, H - 42*S, Paper, W < 600*S ? .78f : 1.12f);
+    const float KeyX = W - Margin - 213*S;
+    Plate(0, 160, 256, 54, KeyX, Feet - 52*S, .83f);
+    Letter(TEXT("WASD  SHIFT  WHEEL"), KeyX + 16*S, Feet - 46*S, 1.46f, Accent);
+    Letter(TEXT("MOVE  RUN    ZOOM"), KeyX + 16*S, Feet - 27*S, 1.46f, Paper);
 }

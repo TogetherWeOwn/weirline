@@ -4,10 +4,11 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "Rules/FieldKit.h"
 #include "WeirlinePlayer.generated.h"
 
 class UCameraComponent;
-class UStaticMeshComponent;
+class UProceduralMeshComponent;
 
 UCLASS()
 class AWeirlineRunner : public ACharacter
@@ -17,7 +18,6 @@ class AWeirlineRunner : public ACharacter
 public:
     AWeirlineRunner();
     virtual void Tick(float DeltaSeconds) override;
-    virtual void BeginPlay() override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     void SetSprint(bool bActive);
     void Zoom(float Amount);
@@ -28,15 +28,18 @@ private:
     TObjectPtr<UCameraComponent> Camera;
 
     UPROPERTY()
-    TObjectPtr<UStaticMeshComponent> Pack;
+    TObjectPtr<UProceduralMeshComponent> Outfit;
 
-    UPROPERTY()
-    TObjectPtr<UStaticMeshComponent> Coat;
+    Weirline::Pose LastLegs{-1, -1, false};
+    Weirline::Pose LastBody{-1, -1, false};
+    double Steps = 0;
 
     UPROPERTY(Replicated)
     bool bSprinting = false;
 
-    float Height = 1150.f;
+    float AimWidth = 2500.f;
+    float Width = 2500.f;
+    FVector AimOffset = FVector::ZeroVector;
     FVector LookOffset = FVector::ZeroVector;
 };
 

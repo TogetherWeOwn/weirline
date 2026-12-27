@@ -40,8 +40,9 @@ python -B Tools/dev.py build --jobs 3
 python -B Tools/dev.py walk
 python -B Tools/dev.py walk --control
 python -B Tools/dev.py pair
-python -B Tools/dev.py solo
 ```
+
+For a windowed run, restore the [development kit](Assets.md) and run `python -B Tools/dev.py solo`. Without the kit, the checks above still cover compilation and the headless simulation.
 
 `generate` creates project files for VS Code. It is optional. `build` compiles the shader worker and then WeirlineEditor in Development by default. Use `--jobs 1` or `--jobs 2` while sharing memory with another job. Preserve build products after an interrupted compile. Rerunning the same build lets the engine reuse completed work.
 

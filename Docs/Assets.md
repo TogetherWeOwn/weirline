@@ -1,6 +1,22 @@
 # Asset intake
 
-The game builds from code and built-in primitives. A prototype, a favorable comment or a presentation file gives no permission to ship an asset. Start with an empty list. Keep editable originals and engine imports private.
+The game separates development candidates from the approved depot. A prototype, a favorable comment or a presentation file gives no permission to ship an asset. The depot starts empty. Keep editable originals and engine imports private.
+
+## Local development kit
+
+Visual play uses a locally built yard, courier, machine and instrument panel. On a prepared workstation, copy the matching `Intake.wlp` and `Intake.json` from the trusted workshop build into `Local/Intake/`. Both stay outside Git. Validate them before playing.
+
+```powershell
+python -B Tools/workshop.py
+python -B Tools/check.py --field-kit Local/Intake/Intake.wlp
+python -B Tools/dev.py walk --frames standard
+```
+
+The first command verifies the local receipt, size, layout and digest. A local receipt cannot establish where a file came from. The second runs the same C++ parser the game uses and checks the delivery paths. The third starts the built game and records the kit used by that run. Compare the captures at their actual size. A kit read or screenshot alone cannot prove visual quality.
+
+The WLY2 kit is little-endian. It contains nine BGRA sheets, projected materials, triangle positions and lamp locations. World positions in the kit use east, north and up in metres. In play, X points north, Y points east and distances use centimetres. The code defines collision even on a headless server. Change the private scene and regenerate `Rules/WeirlineSite.h` together if a footprint moves.
+
+The workshop is for original development art only. It never writes to the approved depot or creates a review record. Shipping and public redistribution require a separate decision.
 
 ## Admit one item
 

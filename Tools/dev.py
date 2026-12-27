@@ -207,6 +207,10 @@ def main():
         from pair import exercise
         exercise(ue, env, args.port, args.impaired)
     else:
+        if args.command in ("solo", "join"):
+            from workshop import verify
+            print("Local artwork", verify(), flush=True)
+            build_info.verified(ROOT, ue, REVISION)
         sp.run(start_editor(ue, args.command, args.port, args.control), cwd=ROOT, env=env, check=True)
 
 

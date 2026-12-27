@@ -6,6 +6,8 @@
 #include "Rules/Run.h"
 #include "WeirlineMatch.generated.h"
 
+class AWeirlineYard;
+
 UENUM()
 enum class EMotorPhase : uint8
 {
@@ -51,12 +53,16 @@ class AWeirlineState : public AGameStateBase
 
 public:
     const FMotorView& Read() const { return Motor; }
+    AWeirlineYard* GetYard() const;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     virtual void PostInitializeComponents() override;
 
 private:
     friend class AWeirlineGameMode;
     void Publish(const Weirline::State& Current, bool bBurden);
+
+    UPROPERTY()
+    TObjectPtr<AWeirlineYard> Yard;
 
     UPROPERTY(Replicated)
     FMotorView Motor;

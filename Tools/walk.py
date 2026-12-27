@@ -9,6 +9,7 @@ import time
 import uuid
 
 import build_info
+import workshop
 from check import rules
 from dev import ROOT, REVISION, start_editor
 from history import ORDER, STATE, host_events
@@ -81,6 +82,7 @@ def exercise(ue: Path, env: dict[str, str], control: bool, frames: str | None):
     folder.mkdir(parents=True)
     print("Solo proof:", folder, flush=True)
     size = SIZES.get(frames)
+    candidate = workshop.verify() if size else None
     log = folder / "walk.log"
     command = start_editor(ue, "solo", 17777, control, log, "walk", size)
     command += ["-ExecCmds=t.MaxFPS 30"]
@@ -90,6 +92,9 @@ def exercise(ue: Path, env: dict[str, str], control: bool, frames: str | None):
                check=True, timeout=1800 if size else 300, creationflags=sp.BELOW_NORMAL_PRIORITY_CLASS)
     rows = log.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     proof = verify(rows, control)
+    if candidate:
+        workshop.confirm(ROOT, candidate, rows)
+        proof["workshop"] = candidate
     trace = folder / "history.txt"
     host = [row for row in rows if re.search(r"WL (state|order|release) ", row)]
     trace.write_text("\n".join(host_events(host)) + "\n", encoding="utf-8")

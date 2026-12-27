@@ -3,10 +3,12 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/HUD.h"
+#include "Rules/FieldKit.h"
 #include "WeirlineYard.generated.h"
 
-class UStaticMeshComponent;
-class UStaticMesh;
+class UMaterialInstanceDynamic;
+class UProceduralMeshComponent;
+class UTexture2D;
 
 UCLASS()
 class AWeirlineYard : public AActor
@@ -17,18 +19,29 @@ public:
     AWeirlineYard();
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
+    bool HasArt() const { return Parcel != nullptr; }
+    UTexture2D* Image(Weirline::Sheet Id) const;
+    UProceduralMeshComponent* Outfit(AActor* Runner) const;
+    void Animate(UProceduralMeshComponent* Model, Weirline::Pose Legs, Weirline::Pose Body) const;
 
 private:
-    UPROPERTY()
-    TObjectPtr<UStaticMesh> Cube;
+    void Bound(FVector At, FVector Size, double Heading = 0);
+    bool OpenWorkshop();
 
     UPROPERTY()
-    TObjectPtr<UStaticMeshComponent> Parcel;
+    TArray<TObjectPtr<UTexture2D>> Sheets;
 
     UPROPERTY()
-    TObjectPtr<UStaticMeshComponent> Beacon;
+    TArray<TObjectPtr<UMaterialInstanceDynamic>> Paint;
 
-    UStaticMeshComponent* Block(FVector At, FVector Size, FLinearColor Color, bool bSolid = false);
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> Parcel;
+
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> Beacon;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UProceduralMeshComponent>> Halos;
 };
 
 UCLASS()
