@@ -62,7 +62,7 @@ void FWeirlineStudy::Begin()
         FPlatformMisc::RequestExit(false);
         return;
     }
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING && !WL_PREVIEW
     if (bScripted) FParse::Value(FCommandLine::Get(), TEXT("WLProofCase="), Exercise);
 #endif
     Timer = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(
@@ -85,6 +85,8 @@ void FWeirlineStudy::Accept()
 #if WL_PREVIEW
     Site = TEXT(WL_SERVICE);
     Build = TEXT(WL_BUILD);
+#elif !WITH_EDITOR
+    Build = StudyValue(FPaths::ProjectDir() / TEXT("Local/Build.txt"));
 #else
     TSharedPtr<FJsonObject> Info;
     const FString File = StudyValue(FPaths::ProjectSavedDir() / TEXT("Proof/build.json"));
@@ -225,7 +227,7 @@ bool FWeirlineStudy::Tick(float)
     if (bRemote && !Sending && Phase != EPhase::Interrupted && Phase != EPhase::Notice &&
         Phase != EPhase::Closed && Phase != EPhase::Fault && Now >= SentAt)
         SendNext();
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING && !WL_PREVIEW
     if (Exercise) Drive(Now);
 #endif
     return true;

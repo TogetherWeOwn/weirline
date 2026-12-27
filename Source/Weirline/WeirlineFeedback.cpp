@@ -173,7 +173,7 @@ void FWeirlineStudy::Draw()
     auto* View = Player->GetWorld()->GetGameViewport();
     if (!View || !FSlateApplication::IsInitialized())
     {
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING && !WL_PREVIEW
         if (Exercise) return;
 #endif
         FPlatformMisc::RequestExit(false);
@@ -310,7 +310,7 @@ void FWeirlineStudy::Draw()
     Player->SetInputMode(Mode);
 }
 
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING && !WL_PREVIEW
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 

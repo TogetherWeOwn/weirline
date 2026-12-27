@@ -73,7 +73,7 @@ private:
     TSharedPtr<SMultiLineEditableTextBox> Text;
     FString Draft;
     FString Error;
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING && !WL_PREVIEW
     int32 Exercise = 0;
     int32 ProofStep = 0;
     bool bRetried = false;

@@ -58,6 +58,8 @@ void AWeirlineController::BeginPlay()
         bool bAutomated = false;
 #if WITH_EDITOR && !UE_BUILD_SHIPPING
         bRemote |= FParse::Param(FCommandLine::Get(), TEXT("WLInvite"));
+#endif
+#if !UE_BUILD_SHIPPING && !WL_PREVIEW
         bLocal = FParse::Param(FCommandLine::Get(), TEXT("WLObserve"));
         bAutomated = bProbe;
 #endif
