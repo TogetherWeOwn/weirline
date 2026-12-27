@@ -24,8 +24,12 @@ class EngineSync(unittest.TestCase):
                 <File Name="Engine/Plugin/lib/iOS/archive.a" />
                 <File Name="Engine/Plugin/lib/IOSExtra/setup.ini" />
             </Files></DependencyManifest>""", encoding="utf-8")
-            with patch.object(dev, "engine_root", return_value=ue), \
-                    patch.object(sys, "argv", ["dev.py", "sync"]), patch.object(dev.sp, "run") as run:
+            with (
+                patch.object(sys, "platform", "win32"),
+                patch.object(dev, "engine_root", return_value=ue),
+                patch.object(sys, "argv", ["dev.py", "sync"]),
+                patch.object(dev.sp, "run") as run,
+            ):
                 dev.main()
             run.assert_called_once()
             flags = [arg.removeprefix("--exclude=") for arg in run.call_args.args[0]
