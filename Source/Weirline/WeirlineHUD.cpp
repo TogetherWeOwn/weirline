@@ -433,8 +433,8 @@ void AWeirlineHUD::DrawHUD()
     const int32 Count = Controller->Rounds();
     const auto Warn = FLinearColor::FromSRGBColor(FColor(255,137,93));
     Plate(0,0,472,124,KeyX,Feet-62*S,.45f);
-    Letter(TEXT("REED"), KeyX + 14*S, Feet - 51*S, 1.74f, Paper);
-    for (int32 I=0; I<Weirline::Crossing::Capacity; ++I)
+    Letter(Controller->ShortMagazine() ? TEXT("SHORT") : TEXT("REED"), KeyX + 14*S, Feet - 51*S, 1.74f, Paper);
+    for (int32 I=0; I<Controller->WeaponSetup().Rounds; ++I)
     {
         const float X = KeyX + (87+I*22)*S;
         const auto Fill = I < Count ? (bLoaded ? Sea : Ochre) : FLinearColor(.082f,.082f,.065f);
@@ -449,7 +449,7 @@ void AWeirlineHUD::DrawHUD()
     if (!bReady)
     {
         const double Left = bStunned ? Controller->SafeAfter() - Clock : Controller->LoadingUntil() - Clock;
-        const double Full = bStunned ? Weirline::Crossing::RecoverySeconds : Weirline::Crossing::ChangeSeconds;
+        const double Full = bStunned ? Weirline::Crossing::RecoverySeconds : Controller->WeaponSetup().Reload;
         const float Progress = float(FMath::Clamp(1.0 - Left/Full, 0.0, 1.0));
         DrawRect(bStunned ? Warn : Sea, KeyX+14*S, Feet-10*S, 176*S*Progress, 2*S);
     }

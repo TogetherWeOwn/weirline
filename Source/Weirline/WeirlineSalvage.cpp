@@ -95,6 +95,17 @@ void AWeirlineController::SalvagePack(const FDepotView& Box, bool bAtItem)
             (Box.Place==ECorePlace::Banked ? Box.bPlate : !(Box.Raw || Box.Clean) && (Box.Bent || Box.Plates))));
 }
 
+bool AWeirlineController::CanFitMagazine() const
+{
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    if (!State || !Inspecting() || !GetPawn() || !Rifle.CanSwitch() || State->Read().Revision != 0) return false;
+    const auto& Box = State->Locker();
+    const auto P = GetPawn()->GetActorLocation();
+    return !Box.bFault && Box.PumpStage() == Weirline::Store::Cooling::Online &&
+           Box.Place == ECorePlace::None &&
+           Weirline::InReach({FMath::RoundToInt32(P.X),FMath::RoundToInt32(P.Y)},Weirline::Depot);
+}
+
 void AWeirlineController::HandleInspection(Weirline::Input::Command Key)
 {
     using Cmd = FSalvageKey;
@@ -105,6 +116,7 @@ void AWeirlineController::HandleInspection(Weirline::Input::Command Key)
         Pad.bAwaitCenter=true;
         return;
     }
+    if (Key == Cmd::Reload && CanFitMagazine() && Rifle.SwitchKit()) return Snapshot();
     if (Key == Cmd::Refit) InspectGear=FSalvageGear::Filter;
     if (Key == Cmd::Depart) InspectGear=FSalvageGear::Plate;
     if (Key != Cmd::Use) return;
@@ -126,6 +138,7 @@ void AWeirlineController::HandleInspection(Weirline::Input::Command Key)
 void AWeirlineController::InspectKey(const FKey& Key)
 {
     using Cmd = FSalvageKey;
+    if (Key==EKeys::R) return HandleInspection(Cmd::Reload);
     if (Key==EKeys::F8) return HandleInspection(Cmd::Feedback);
     if (Key==EKeys::Q || Key==EKeys::B || Key==EKeys::Escape) return HandleInspection(Cmd::Back);
     if (Key==EKeys::Left || Key==EKeys::C || Key==EKeys::MouseScrollUp) return HandleInspection(Cmd::Refit);
@@ -148,6 +161,7 @@ void AWeirlineController::InspectKey(const FKey& Key)
     const FBenchLayout L(W,H);
     X=(X-L.Left)/L.Scale;
     Y=(Y-L.Top)/L.Scale;
+    if (X>=28 && X<784 && Y>=399 && Y<425) return HandleInspection(Cmd::Reload);
     if (Y>=L.CardY && Y<L.CardY+L.CardH)
         for (bool bPlate : {false,true})
             if (X>=L.CardX(bPlate) && X<L.CardX(bPlate)+L.CardW)
@@ -253,7 +267,17 @@ void AWeirlineHUD::DrawSalvage(const FDepotView& Box, const AWeirlineController&
         bBanked ? (Box.Bent || Box.Raw ? TEXT("Repair a part now or keep it in the locker for later.") :
                   TEXT("Close the bench. On your next trip, open the locker before lifting the motor.")) :
         TEXT("Wear one item. Unused gear returns to the locker after the trip.");
-    Label(Box.bFault ? FString(TEXT("Save failed. Leave the route and retry.")) : Info,28,407,756,24,Box.bFault ? Brass : Mint);
+    const bool bFit = PC.CanFitMagazine();
+    if (bFit)
+    {
+        const FString Toggle = PC.Bind(Cmd::Reload,TEXT("R")) + TEXT("   Change magazine");
+        Bar(28,399,756,26,Field);
+        Label(PC.ShortMagazine() ? TEXT("Short    /    3 rounds    /    Quick fire and reload") :
+                                  TEXT("Standard    /    5 rounds    /    More shots per reload"),38,401,494,21,Paper);
+        Label(Toggle,543,401,229,21,Brass,true);
+    }
+    Label(Box.bFault ? FString(TEXT("Save failed. Leave the route and retry.")) : Info,28,bFit ? 427 : 407,
+          756,bFit ? 20 : 24,Box.bFault ? Brass : Mint);
     Bar(28,462,158,52,Field);
     Label(PC.Bind(Cmd::Back,TEXT("Q"))+TEXT("   Close"),35,473,144,28,Paper,true);
     const auto Hint=PC.Bind(Cmd::Refit,TEXT("Left"))+TEXT(" / ")+PC.Bind(Cmd::Depart,TEXT("Right"))+TEXT("    Select");

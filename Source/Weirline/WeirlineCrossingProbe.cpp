@@ -146,6 +146,7 @@ void AWeirlineController::ExerciseCrossing()
     };
     if (FScreenshotRequest::IsScreenshotRequested()) return;
     const double ServerNow = State->GetServerWorldTimeSeconds();
+    const auto Kit = Rifle.Setup();
     switch (Drive)
     {
     case EDrive::Pad:
@@ -309,13 +310,13 @@ void AWeirlineController::ExerciseCrossing()
         if (ServerNow>=Staggered) Click(-430,-490,EDrive::Blocked);
         break;
     case EDrive::Blocked:
-        if (Ammo==4 && Age>.14 && RequestedFrame<1)
+        if (Ammo==Kit.Rounds-1 && Age>.14 && RequestedFrame<1)
         {
             Photo(TEXT("sandbags"));
             RequestedFrame=1;
         }
         if (Age>.24) Align(Lookout.X,Lookout.Y);
-        if (Age>.67 && Ammo==4) Click(Lookout.X,Lookout.Y,EDrive::First);
+        if (Age>.67 && Ammo==Kit.Rounds-1) Click(Lookout.X,Lookout.Y,EDrive::First);
         break;
     case EDrive::First:
         Align(Lookout.X,Lookout.Y);
@@ -333,7 +334,8 @@ void AWeirlineController::ExerciseCrossing()
             RequestedFrame=3;
         }
         if (Age>.62) Align(-850,480);
-        if (Age>1.10 && Guard.Resolve==0) Click(-850,480,EDrive::Shelf);
+        if (Age>1.10 && Guard.Resolve==0)
+            Click(-850,480,Rifle.ShortKit() ? EDrive::Empty : EDrive::Shelf);
         break;
     case EDrive::Shelf:
         if (Ammo==1 && Age>.18 && RequestedFrame<4)
@@ -366,7 +368,7 @@ void AWeirlineController::ExerciseCrossing()
             Photo(TEXT("reload"));
             RequestedFrame=6;
         }
-        if (Ammo==Capacity && Changing==0 && Age>ChangeSeconds)
+        if (Ammo==Kit.Rounds && Changing==0 && Age>Kit.Reload)
         {
             if (bSalvage && FParse::Param(FCommandLine::Get(),TEXT("WLFieldCare")))
             {

@@ -79,11 +79,25 @@ void AWeirlineController::ExerciseSalvage()
         UE_LOG(LogTemp,Display,TEXT("WL pump stage=%d cooldown=%.2f"),int32(Box.CoolingStage),Box.CooldownSeconds());
         if (!bSecond)
         {
+            if (FParse::Param(Args,TEXT("WLShortKit"))) return Tap(EKeys::B,Step::SelectKit);
             Next(Step::Outside);
             return;
         }
         if (!(bFirstPlate ? Box.Plates : Box.Clean)) return;
         Tap(EKeys::B,Step::Rack);
+        break;
+    case Step::SelectKit:
+        if (!CanFitMagazine() || Age<.3) return;
+        Tap(EKeys::R,Step::CheckKit);
+        break;
+    case Step::CheckKit:
+        if (!ShortMagazine() || Ammo!=3 || Age<.3) return;
+        Frame(TEXT("short"));
+        Next(Step::ShutKit);
+        break;
+    case Step::ShutKit:
+        if (Inspecting()) return Tap(EKeys::Q,Step::ShutKit);
+        Next(Step::Outside);
         break;
     case Step::Rack:
         if (!Inspecting() || Age<.3) return;
