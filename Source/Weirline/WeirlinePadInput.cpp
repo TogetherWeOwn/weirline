@@ -18,6 +18,7 @@ void AWeirlineController::SetupPad()
 #endif
     Pad.Load(Folder.IsEmpty() ? FString() : Folder / TEXT("Controller.txt"));
     Pad.bAllowRoutes = Weirline::Local::Selector(*GetWorld());
+    Pad.RouteIndex = Weirline::Local::FirstRoute;
     if (Pad.bAllowRoutes && !GetWorld()->URL.GetOption(TEXT("WLRun="),nullptr))
         Pad.Screen = FWeirlinePad::RouteScreen::Picking;
     Pad.Devices = IPlatformInputDeviceMapper::Get().GetOnInputDeviceConnectionChange().AddWeakLambda(
@@ -72,6 +73,7 @@ void AWeirlineController::StopPadSprint()
 
 void AWeirlineController::FlushPressedKeys()
 {
+    InspectGear.Reset();
     StopPadSprint();
     Pad.bFire=false;
     Pad.Held=0;
@@ -175,6 +177,11 @@ bool AWeirlineController::InputKey(const FInputKeyEventArgs& Params)
     if (!Value.IsGamepadKey() && (Params.Event==IE_Pressed ||
         ((Value==EKeys::MouseX || Value==EKeys::MouseY) && FMath::Abs(Params.AmountDepressed)>.25f)))
         SelectDevice(false);
+    if (Inspecting() && (Params.Event==IE_Pressed || Params.Event==IE_Repeat))
+    {
+        if (Params.Event==IE_Pressed) InspectKey(Value);
+        return true;
+    }
     return Super::InputKey(Params);
 }
 
@@ -226,6 +233,7 @@ void AWeirlineController::PressPad(Weirline::Input::Button Which, bool bDown)
     }
     if (Pad.Screen==FWeirlinePad::RouteScreen::Picking) return ChooseRoute(Which);
     if (!GetPawn()) return;
+    if (Inspecting()) return HandleInspection(Intent);
     if (Intent==Command::Fire)
     {
         if (Pad.Ready()) Pad.bFire=true;

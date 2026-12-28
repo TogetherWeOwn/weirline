@@ -40,19 +40,22 @@ void AWeirlineHUD::DrawRoutes(const AWeirlineController& PC)
         Stencil(*Yard,TEXT("DEPOT   /   LOCAL PLAY"),Margin,92*S,10*S,Mint);
     }
     else Label(TEXT("Weirline"),Margin,38*S,239*S,44,Paper);
-    const float Top=(Foot-270*S)*.5f+44*S;
-    for (int32 I=0; I<UE_ARRAY_COUNT(Routes); ++I)
+    constexpr int32 Count = UE_ARRAY_COUNT(Routes);
+    const float Top=126*S;
+    const float Pitch=(Foot-184*S)/Count;
+    for (int32 Row=0; Row<Count; ++Row)
     {
-        const float Y=Top+I*54*S;
+        const int32 I=(FirstRoute+Row)%Count;
+        const float Y=Top+Row*Pitch;
         const bool bActive=P.RouteIndex==I;
         if (bActive) DrawRect(Brass,Margin-8*S,Y,Split-2*Margin+16*S,46*S);
-        Label(FString::Printf(TEXT("%02d"),I+1),Margin,Y+13*S,28*S,19,bActive ? Ink : Mint);
+        Label(FString::Printf(TEXT("%02d"),Row+1),Margin,Y+13*S,28*S,19,bActive ? Ink : Mint);
         Label(Routes[I].Name,Margin+46*S,Y+8*S,186*S,28,bActive ? Ink : Paper);
         if (bActive && !bLoading)
             for (int32 Stripe=0; Stripe<3; ++Stripe)
                 DrawLine(Split-(46-6*Stripe)*S,Y+32*S,Split-(38-6*Stripe)*S,Y+14*S,Ink,2*S);
     }
-    Label(TEXT("Route and notes saved locally"),Margin,Foot-44*S,250*S,18,Mint);
+    Label(TEXT("Separate local lockers"),Margin,Foot-44*S,250*S,18,Mint);
     const float Start=Split+Margin;
     DrawRect(Plate,Split+12*S,Foot-93*S,W-Split-12*S,93*S);
     Label(bLoading ? TEXT("Opening route...") : Trip.Title,Start,Foot-83*S,W-Start-Margin,32,Paper);

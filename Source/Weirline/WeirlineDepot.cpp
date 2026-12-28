@@ -21,7 +21,7 @@ public:
         if (Db.IsValid() && !Db.Close()) UE_LOG(LogTemp,Error,TEXT("WL locker close failed"));
     }
 
-    bool Open(bool bPersistent, Weirline::Store::Locker& Inventory)
+    bool Open(bool bPersistent, bool bSalvage, Weirline::Store::Locker& Inventory)
     {
         if (!bPersistent)
         {
@@ -30,7 +30,7 @@ public:
         }
         const FString Directory = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Depot"));
         if (!IFileManager::Get().MakeDirectory(*Directory,true)) return false;
-        FString Name = TEXT("home.sqlite");
+        FString Name = bSalvage ? TEXT("salvage.sqlite") : TEXT("home.sqlite");
 #if !UE_BUILD_SHIPPING
         FString Id, Probe;
         if (FParse::Value(FCommandLine::Get(),TEXT("WLProbe="),Probe))
@@ -46,7 +46,8 @@ public:
             !Db.Execute(TEXT("CREATE TABLE IF NOT EXISTS transfers (seq INTEGER PRIMARY KEY CHECK(seq>0), "
                              "trip INTEGER NOT NULL, kind INTEGER NOT NULL, actor INTEGER NOT NULL, "
                              "item INTEGER NOT NULL, link INTEGER NOT NULL)")) ||
-            !Db.Execute(TEXT("CREATE UNIQUE INDEX IF NOT EXISTS one_delivery ON transfers(trip) WHERE kind=1")))
+            !Db.Execute(TEXT("CREATE UNIQUE INDEX IF NOT EXISTS one_delivery ON transfers(trip) WHERE kind=1")) ||
+            (bSalvage && !Db.Execute(TEXT("CREATE UNIQUE INDEX IF NOT EXISTS one_case ON transfers(trip) WHERE kind IN (1,8)"))))
             return false;
         FSQLitePreparedStatement Rows(Db,TEXT("SELECT seq, trip, kind, actor, item, link FROM transfers ORDER BY seq"));
         if (!Rows.IsValid()) return false;
@@ -63,7 +64,8 @@ public:
                 if (!Rows.GetColumnTypeByIndex(Index,Type) || Type != ESQLiteColumnType::Integer ||
                     !Rows.GetColumnValueByIndex(Index,Values[Index])) return false;
             }
-            if (Values[2] < 0 || Values[2] > int64(Weirline::Store::Kind::Recall) ||
+            const auto Last = bSalvage ? Weirline::Store::Kind::BankPlate : Weirline::Store::Kind::Recall;
+            if (Values[2] < 0 || Values[2] > int64(Last) ||
                 Values[3] < -1 || Values[3] > MAX_int32) return false;
             if (!Inventory.Post({Values[0],Values[1],Weirline::Store::Kind(Values[2]),
                                  {int32(Values[3])},Values[4],Values[5]})) return false;
@@ -105,9 +107,10 @@ bool FDepotView::NetSerialize(FArchive& Ar, UPackageMap*, bool& bSuccess)
 {
     uint8 Slot = uint8(Place);
     Ar << Revision << Sequence << Slot << Carrier << Site.X << Site.Y << Raw << Clean << Masks
-       << Strike << Vent << bFault;
+       << Strike << Vent << bFault << Bent << Plates << Armored << bPlate;
     Place = ECorePlace(Slot);
-    bSuccess = !Ar.IsError() && Slot <= uint8(ECorePlace::Banked) && Raw >= 0 && Clean >= 0 &&
+    bSuccess = !Ar.IsError() && Slot <= uint8(ECorePlace::Cache) && Raw >= 0 && Clean >= 0 &&
+        Bent >= 0 && Plates >= 0 && Armored >= INDEX_NONE &&
         Vent <= uint8(Weirline::Store::Effect::Fault) && FMath::IsFinite(Strike);
     return bSuccess;
 }
@@ -124,7 +127,8 @@ void AWeirlineGameMode::StartJourney()
         FParse::Param(FCommandLine::Get(),TEXT("WLInvite"))) return;
     auto Candidate = MakeShared<FDepotJournal>();
     Weirline::Store::Locker Previous;
-    if (!Candidate->Open(GetNetMode() == NM_Standalone,Previous) || !Home.Begin(MoveTemp(Previous),*Candidate))
+    if (!Candidate->Open(GetNetMode() == NM_Standalone,Weirline::Local::Salvage(*GetWorld()),Previous) ||
+        !Home.Begin(MoveTemp(Previous),*Candidate))
     {
         GetGameState<AWeirlineState>()->DepotView.bFault = true;
         UE_LOG(LogTemp,Error,TEXT("WL locker unavailable. Check for an open game or a damaged record."));
@@ -141,16 +145,27 @@ void AWeirlineGameMode::PublishDepot()
     FDepotView D;
     D.Revision = Home.Revision();
     D.Sequence = Home.Shelf().Revision();
-    D.Raw = Home.Shelf().Count(State::Raw);
-    D.Clean = Home.Shelf().Count(State::Clean);
+    D.Raw = Home.Shelf().Count(State::Raw,Gear::Filter);
+    D.Clean = Home.Shelf().Count(State::Clean,Gear::Filter);
+    D.Bent = Home.Shelf().Count(State::Raw,Gear::Plate);
+    D.Plates = Home.Shelf().Count(State::Clean,Gear::Plate);
+    D.bPlate = Home.Contents()==Gear::Plate;
     D.bFault = Book->Failed();
     D.Strike = Home.Strike();
     D.Vent = uint8(Home.LastEffect());
     for (const auto& Member : View->PlayerArray)
     {
-        if (Member && Home.Shelf().First(State::Worn,{Member->GetPlayerId()})) D.Masks.Add(Member->GetPlayerId());
+        if (!Member) continue;
+        const Weirline::Player Who{Member->GetPlayerId()};
+        if (Home.Shelf().First(State::Worn,Gear::Filter,Who)) D.Masks.Add(Who.Id);
+        if (Home.Shelf().First(State::Worn,Gear::Plate,Who)) D.Armored = Who.Id;
     }
-    if (const auto* Item = std::get_if<Weirline::AtRest>(&Home.Cargo()))
+    if (Home.Choosing())
+    {
+        D.Place = ECorePlace::Cache;
+        D.Site = FIntPoint(Weirline::Pump.X,Weirline::Pump.Y);
+    }
+    else if (const auto* Item = std::get_if<Weirline::AtRest>(&Home.Cargo()))
     {
         D.Place = ECorePlace::Ground;
         D.Site = FIntPoint(Item->Where.X,Item->Where.Y);
@@ -169,6 +184,8 @@ Weirline::Store::Response AWeirlineGameMode::DepotOrder(Weirline::Player Who, We
                                                         uint8 Intent, int64 Seen)
 {
     if (Book->Failed()) return Weirline::Store::Response::Failed;
+    if (Intent > uint8(Weirline::Store::Intent::Remove) && !Weirline::Local::Salvage(*GetWorld()))
+        return Weirline::Store::Response::Unavailable;
     const auto Result = Home.Act(Who,Here,{Weirline::Store::Intent(Intent),Seen},
                                  GetWorld()->GetTimeSeconds(),*Book);
     UE_LOG(LogTemp,Display,TEXT("WL core actor=%d intent=%d seen=%lld x=%d y=%d result=%d rev=%lld"),
@@ -187,6 +204,15 @@ void AWeirlineGameMode::AdvanceDepot(Weirline::Player Who, Weirline::Point Here,
     PublishDepot();
 }
 
+bool AWeirlineGameMode::AbsorbHit(Weirline::Player Who)
+{
+    if (!Book || !Weirline::Local::Salvage(*GetWorld())) return false;
+    const auto Result = Home.BlockHit(Who,*Book);
+    if (Result==Weirline::Store::Response::Unavailable) return false;
+    PublishDepot();
+    return Result==Weirline::Store::Response::Applied;
+}
+
 void AWeirlineGameMode::Recall(Weirline::Player Who, Weirline::Point Here)
 {
     if (Home.Leave(Who,Here,*Book) || Book->Failed()) PublishDepot();
@@ -200,12 +226,14 @@ void AWeirlineController::NextTrip()
     const auto Here = GetPawn()->GetActorLocation();
     if (!Weirline::InReach({FMath::RoundToInt32(Here.X),FMath::RoundToInt32(Here.Y)},Weirline::Depot)) return;
     UE_LOG(LogTemp,Display,TEXT("WL next trip serial=%lld"),State->Locker().Sequence);
-    OpenRoute(TEXT("Sluice=1?WLRun=home?WLNext"));
+    OpenRoute(Weirline::Local::Salvage(*GetWorld()) ? TEXT("Sluice=1?WLRun=salvage?WLNext") :
+              TEXT("Sluice=1?WLRun=home?WLNext"));
 }
 
 void AWeirlineController::Refit()
 {
-    if (!Room.bInside) RequestCore(uint8(Weirline::Store::Intent::Rebuild));
+    if (!Room.bInside && !Weirline::Local::Salvage(*GetWorld()))
+        RequestCore(uint8(Weirline::Store::Intent::Rebuild));
 }
 
 void AWeirlineController::RequestCore(uint8 Intent)

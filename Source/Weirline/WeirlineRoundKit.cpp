@@ -6,6 +6,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "WeirlineAcoustics.h"
+#include "WeirlineRoutes.h"
 
 void AWeirlineYard::LoadRound()
 {
@@ -81,6 +82,20 @@ void AWeirlineYard::LoadRound()
     Ambience->PrimeRoom(MoveTemp(Clips));
     UE_LOG(LogTemp, Display, TEXT("WL round images=%d pages=%d sounds=%d"),
         RoomArt.Num() - int32(RoomArt.Contains(FName(TEXT("filter")))), Pages.Num(), int32(EWardCue::Pressure));
+    if (!Weirline::Local::Salvage(*GetWorld())) return;
+    for (const TCHAR* Name : {TEXT("plate"),TEXT("filter"),TEXT("crate")})
+    {
+        const FString File = FPaths::ProjectDir() / TEXT("Local/Salvage") / (FString(Name)+TEXT(".png"));
+        const int64 Size = IFileManager::Get().FileSize(*File);
+        if (Size < 32 || Size > 500000) continue;
+        auto* Icon = FImageUtils::ImportFileAsTexture2D(File);
+        if (Icon && Icon->GetSizeX()==192 && Icon->GetSizeY()==192)
+        {
+            Icon->Filter = TF_Nearest;
+            RoomArt.Add(FName(Name),Icon);
+            UE_LOG(LogTemp,Display,TEXT("WL salvage icon=%s"),Name);
+        }
+    }
 }
 
 void AWeirlineYard::Sound(EWardCue Cue) const

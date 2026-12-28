@@ -6,6 +6,7 @@
 #include "InputCoreTypes.h"
 #include "Rules/FieldKit.h"
 #include "Rules/Crossing.h"
+#include "Rules/Depot.h"
 #include "WeirlineRound.h"
 #include "WeirlineControls.h"
 #include "WeirlinePlayer.generated.h"
@@ -93,6 +94,8 @@ public:
     int32 Rounds() const { return Ammo; }
     double LoadingUntil() const { return Changing; }
     double SafeAfter() const { return Staggered; }
+    bool Inspecting() const { return InspectGear.IsSet(); }
+    bool PlateFocused() const { return InspectGear == Weirline::Store::Gear::Plate; }
 
 private:
     friend class AWeirlineGameMode;
@@ -168,6 +171,11 @@ private:
     void Refit();
     void NextTrip();
     void RequestCore(uint8 Intent);
+    TOptional<Weirline::Store::Gear> InspectGear;
+    void Inspect(bool bPlate);
+    void HandleInspection(Weirline::Input::Command Key);
+    void InspectKey(const FKey& Key);
+    void SalvagePack(const struct FDepotView& Box, bool bAtItem);
     UFUNCTION(Server, Reliable)
     void ServerCore(uint8 Intent, int64 Seen);
     UFUNCTION(Client, Reliable)

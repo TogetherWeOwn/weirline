@@ -23,9 +23,15 @@ bool Selector(const UWorld& World)
 #endif
 }
 
+bool Salvage(const UWorld& World)
+{
+    return Selector(World) && WithLookout(World) &&
+        FCString::Strcmp(World.URL.GetOption(TEXT("WLRun="),TEXT("")),TEXT("salvage"))==0;
+}
+
 bool Returning(const UWorld& World)
 {
-    return FParse::Param(FCommandLine::Get(),TEXT("WLHome")) ||
+    return Salvage(World) || FParse::Param(FCommandLine::Get(),TEXT("WLHome")) ||
         (Selector(World) && FCString::Strcmp(World.URL.GetOption(TEXT("WLRun="),TEXT("")),TEXT("home"))==0);
 }
 
@@ -80,8 +86,8 @@ void AWeirlineController::ExerciseMenu()
         }
     };
     if (StartStep==0) Tap(EKeys::Gamepad_DPad_Up);
-    else if (StartStep<=Index+1) Tap(EKeys::Gamepad_DPad_Down);
-    else if (StartStep==Index+2) FScreenshotRequest::RequestScreenshot(ProofFolder/TEXT("routes.png"),false,false);
+    else if (StartStep<=Index+2) Tap(EKeys::Gamepad_DPad_Down);
+    else if (StartStep==Index+3) FScreenshotRequest::RequestScreenshot(ProofFolder/TEXT("routes.png"),false,false);
     else Tap(EKeys::Gamepad_FaceButton_Bottom);
     ++StartStep;
 }

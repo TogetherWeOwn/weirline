@@ -103,9 +103,9 @@ void AWeirlineYard::Tick(float DeltaSeconds)
             else if (Signal == Pulse::Missed) Sound(EWardCue::Shelter);
         }
         else if (LastTransfer && LastTransfer != Locker.Sequence)
-            Sound(LastRaw > Locker.Raw ? EWardCue::Bench :
-                  LastRaw < Locker.Raw ? EWardCue::Latch : EWardCue::Strap);
-        LastRaw = Locker.Raw;
+            Sound(LastRaw > Locker.Raw + Locker.Bent ? EWardCue::Bench :
+                  LastRaw < Locker.Raw + Locker.Bent ? EWardCue::Latch : EWardCue::Strap);
+        LastRaw = Locker.Raw + Locker.Bent;
         LastVent = Locker.Vent;
         LastTransfer = Locker.Sequence;
     }

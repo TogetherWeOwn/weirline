@@ -1,5 +1,6 @@
 #include "WeirlineMatch.h"
 #include "WeirlineStudy.h"
+#include "WeirlineRoutes.h"
 
 #include "Engine/World.h"
 #include "GameFramework/PlayerStart.h"
@@ -163,6 +164,7 @@ void AWeirlineGameMode::Publish(const TCHAR* Reason)
     {
         Lookout.Withdraw();
         PublishWatch();
+        if (Book && Weirline::Local::Salvage(*GetWorld()) && Home.OpenCache(Match.Read())) PublishDepot();
     }
     View->Publish(Match.Read(), CarryMode);
     const auto& V = View->Read();
@@ -241,7 +243,7 @@ void AWeirlineGameMode::Visit(AWeirlineController& Sender, uint8 Seen, uint8 Int
     using namespace Weirline::Ward;
     const auto* Identity = Sender.GetPlayerState<APlayerState>();
     const APawn* Body = Sender.GetPawn();
-    if (!bCrossing || !StationMode.IsEmpty() || !IsValid(Identity) || !IsValid(Body) ||
+    if (!bCrossing || Weirline::Local::Salvage(*GetWorld()) || !StationMode.IsEmpty() || !IsValid(Identity) || !IsValid(Body) ||
         Body->GetController() != &Sender) return;
     const auto ReplyCode = Shift.Apply(Match.Read(), {Identity->GetPlayerId()}, PositionOf(Body),
                                         Phase(Seen), Action(Intent));
@@ -401,6 +403,15 @@ void AWeirlineGameMode::HandleReturn(const Weirline::Crossing::Retort& Shot)
         {
             auto* PC = Cast<AWeirlineController>(It->Get());
             if (!PC || !PC->PlayerState || PC->PlayerState->GetPlayerId() != Shot.Who.Id) continue;
+            if (AbsorbHit(Shot.Who))
+            {
+                Event.Surface = uint8(Contact::Steel);
+                Event.bBlocked = true;
+                PC->Message = TEXT("PLATE SPENT   /   HIT STOPPED");
+                PC->MessageUntil = GetWorld()->GetTimeSeconds() + 1.65;
+                UE_LOG(LogTemp,Display,TEXT("WL plate stopped hit actor=%d"),Shot.Who.Id);
+                break;
+            }
             Event.StruckId = Shot.Who.Id;
             PC->Rifle.Stagger(GetWorld()->GetTimeSeconds());
             PC->Snapshot();

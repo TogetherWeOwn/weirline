@@ -124,6 +124,7 @@ public:
 
 private:
     void DrawReturn(const AWeirlineState& State, const AWeirlineController& PC, const AWeirlineYard& Yard, float Scale);
+    void DrawSalvage(const FDepotView& Box, const AWeirlineController& PC, const AWeirlineYard& Yard);
     void DrawRound(const FWardView& Round, const AWeirlineController& PC, const AWeirlineYard& Yard);
     void Stencil(const AWeirlineYard& Yard, const FString& Text, float X, float Y, float Advance,
                  FLinearColor Color, bool bCenter = false);
