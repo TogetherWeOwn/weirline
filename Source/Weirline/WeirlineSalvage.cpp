@@ -224,8 +224,9 @@ void AWeirlineHUD::DrawSalvage(const FDepotView& Box, const AWeirlineController&
         Label(Count,X+12,Y+243,344,22,bWorn ? Mint : Tone,true);
     }
     const auto Task=BenchTask(Box,Id,PC.PlateFocused());
-    const FString Info=bCache ? TEXT("One slot. The part is only saved when you bank it at the depot.") :
-        bBanked ? TEXT("Repair here. On the next trip, open the locker before lifting the motor.") :
+    const FString Info=bCache ? TEXT("One slot. Bank the part at the depot and repair it for the next trip.") :
+        bBanked ? (Box.Bent || Box.Raw ? TEXT("Repair a part now or keep it in the locker for later.") :
+                  TEXT("Close the bench. On your next trip, open the locker before lifting the motor.")) :
         TEXT("Wear one item. Unused gear returns to the locker after the trip.");
     Label(Box.bFault ? FString(TEXT("Save failed. Leave the route and retry.")) : Info,28,407,756,24,Box.bFault ? Brass : Mint);
     Bar(28,462,158,52,Field);

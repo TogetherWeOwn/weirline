@@ -72,3 +72,7 @@ Aim at chest level. Click to fire, press R to change loads and Q to put the moto
 The optional exercise uses the private pair `Local/Station/Station.wlr` and `Local/Station/Station.json` alongside the existing yard. The host needs neither image sheet. Use `python -B Tools/check.py --station-kit Local/Station/Station.wlr` to check the file and play all the clips through the portable mixer. The launcher checks the candidate status, layout and digest. A live run must also report the imported bank and actual sounds heard in its recording.
 
 WLR1 has a 16-byte header with the magic, little-endian layout, sample rate and clip count. Two BGRA sheets carry twelve frames of eight actions and four objects at 128 pixels per cell. The six sounds each have three takes of 57,600 signed 16-bit mono samples at 48 kHz. Keep both files and all output under ignored paths.
+
+## Salvage bench
+
+The local salvage route uses the yard, lookout and carry kits. Keep the three original square RGBA icons under `Local/Salvage/` as `crate.png`, `filter.png` and `plate.png`, each 192 pixels on a side. Keep the editable sources and export receipts in the private workshop. The [two-trip drive](../.agents/skills/verify-weirline/features/salvage.md) checks all three imports on both trips. Inspect the cache, dropped case and bench at play size.
