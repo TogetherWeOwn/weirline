@@ -311,6 +311,45 @@ void Salvage()
     Check(Interrupted.Trip.Advance(Courier,{0,0},2.7,Store) == Effect::Released);
     Interrupted.Ask(Courier,{0,0},Intent::Lift,Response::Hot,3.24);
     Interrupted.Ask(Courier,{0,0},Intent::Lift,Response::Applied,3.25);
+    Interrupted.Ask(Courier,Depot,Intent::Deposit,Response::Applied);
+    Check(Store.Replay().Credits() == 0 && Store.Replay().Wanted() == Gear::Filter);
+    Interrupted.Ask(Courier,Depot,Intent::ServicePlate,Response::Unavailable);
+
+    Run Abandoned(Store);
+    Check(Abandoned.Trip.OpenCache(Installed));
+    Abandoned.Ask(Courier,Pump,Intent::TakeCore,Response::Applied);
+    Check(Store.Replay().Credits() == 0);
+
+    Run Delivery(Store);
+    Check(Delivery.Trip.OpenCache(Installed));
+    Delivery.Ask(Courier,Pump,Intent::TakeCore,Response::Applied);
+    Store.Offline = true;
+    Delivery.Ask(Courier,Depot,Intent::Deposit,Response::Failed);
+    Check(Delivery.Trip.Shelf().Credits() == 0);
+    Store.Offline = false;
+    Delivery.Ask(Courier,Depot,Intent::Deposit,Response::Applied);
+    Delivery.Ask(Courier,Depot,Intent::Deposit,Response::Unavailable);
+    Check(Store.Replay().Credits() == 1 && Store.Replay().Wanted() == Gear::Plate);
+
+    Run Trade(Store);
+    Trade.Ask(Courier,Pump,Intent::ServicePlate,Response::TooFar);
+    Store.Offline = true;
+    Trade.Ask(Courier,Depot,Intent::ServicePlate,Response::Failed);
+    Check(Trade.Trip.Shelf().Credits() == 1);
+    Store.Offline = false;
+    Trade.Ask(Courier,Depot,Intent::ServicePlate,Response::Applied);
+    Check(Store.Replay().Credits() == 0);
+    Trade.Ask(Courier,Depot,Intent::ServiceFilter,Response::Unavailable);
+    Trade.Ask(Courier,Depot,Intent::WearPlate,Response::Applied);
+    Check(Trade.Trip.BlockHit(Courier,Store) == Response::Applied);
+    Check(Trade.Trip.OpenCache(Installed));
+    Trade.Ask(Courier,Pump,Intent::TakePlate,Response::Applied);
+    Trade.Ask(Courier,Depot,Intent::Deposit,Response::Applied);
+    Check(Store.Replay().Credits() == 1 && Store.Replay().Wanted() == Gear::Filter);
+    Trade.Ask(Courier,Depot,Intent::ServiceFilter,Response::Applied);
+    Check(Store.Replay().Credits() == 0);
+    Run Equipped(Store);
+    Equipped.Ask(Courier,Depot,Intent::Equip,Response::Applied);
 }
 }
 
