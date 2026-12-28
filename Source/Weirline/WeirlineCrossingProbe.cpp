@@ -304,7 +304,7 @@ void AWeirlineController::ExerciseCrossing()
         break;
     case EDrive::Recover:
         Align(-430,-490);
-        if (Age > .99 && ServerNow>=Staggered) Click(-430,-490,EDrive::Blocked);
+        if (ServerNow>=Staggered) Click(-430,-490,EDrive::Blocked);
         break;
     case EDrive::Blocked:
         if (Ammo==4 && Age>.14 && RequestedFrame<1)
