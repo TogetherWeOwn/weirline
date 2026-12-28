@@ -37,6 +37,12 @@ FBenchTask BenchTask(const FDepotView& Box, int32 Id, bool bPlate)
     if (bBanked && Ready) return {TEXT("Ready for next trip"),{}};
     if (!bBanked && (bPlate ? Box.Armored == Id : Box.Masks.Contains(Id)))
         return {TEXT("Put away"),Order::Remove};
+    if (!Ready && (bPlate ? Box.bSpentPlate : Box.bSpentFilter))
+    {
+        if (!Box.Credits) return {TEXT("Needs 1 credit"),{}};
+        return bPlate ? FBenchTask{TEXT("Restore for 1 credit"),Order::ServicePlate} :
+                        FBenchTask{TEXT("Restore for 1 credit"),Order::ServiceFilter};
+    }
     if (!Ready) return {TEXT("None in stock"),{}};
     if (Box.Armored == Id || Box.Masks.Contains(Id)) return {TEXT("Put other gear away"),{}};
     return bPlate ? FBenchTask{TEXT("Wear plate"),Order::WearPlate} :
@@ -196,7 +202,8 @@ void AWeirlineHUD::DrawSalvage(const FDepotView& Box, const AWeirlineController&
     using Cooling = Weirline::Store::Cooling;
     const auto Stage = Box.PumpStage();
     const bool bOnline = Stage == Cooling::Online;
-    const TCHAR* Goal = bOnline ? TEXT("Pump online    /    Dropped cases cool faster") :
+    const FString Goal = bOnline ? FString::Printf(TEXT("Pump online    /    %lld %s"),Box.Credits,
+        Box.Credits == 1 ? TEXT("credit") : TEXT("credits")) :
         Stage == Cooling::NeedsFilter ? TEXT("Cooling pump    /    Build a filter to finish") :
         Stage == Cooling::NeedsPlate ? TEXT("Cooling pump    /    Repair a plate to finish") :
         TEXT("Cooling pump    /    Build a filter and repair a plate");
@@ -225,8 +232,12 @@ void AWeirlineHUD::DrawSalvage(const FDepotView& Box, const AWeirlineController&
         Icon(bPlate ? TEXT("plate") : TEXT("filter"),X+122,Y+46,124);
         Label(bPlate ? TEXT("Stops one lookout hit") : TEXT("Stops one steam surge"),
               X+12,Y+172,344,26,Paper,true);
-        Label(bPlate ? TEXT("Keep moving with the motor.") : TEXT("Cross straight back with the case."),
-              X+14,Y+203,340,20,Dim,true);
+        const bool bWanted = bOnline && bCache && Box.bPlateOrder == bPlate;
+        const bool bSpent = !bCache && !Parts && !Ready && !bWorn && (bPlate ? Box.bSpentPlate : Box.bSpentFilter);
+        const TCHAR* Detail = bWanted ? TEXT("Supply order    /    +1 credit at depot") :
+            bSpent ? TEXT("Spent    /    Restore for 1 credit") :
+            bPlate ? TEXT("Keep moving with the motor.") : TEXT("Cross straight back with the case.");
+        Label(Detail,X+14,Y+203,340,20,bWanted ? Brass : bSpent ? Mint : Dim,true);
         Bar(X+16,Y+235,336,1,Line);
         const auto Count=FString::Printf(TEXT("%s%d %s    /    %d ready%s"),
             bCache ? TEXT("At depot    ") : TEXT(""),Parts,Parts==1 ? TEXT("part") : TEXT("parts"),
@@ -234,7 +245,11 @@ void AWeirlineHUD::DrawSalvage(const FDepotView& Box, const AWeirlineController&
         Label(Count,X+12,Y+243,344,22,bWorn ? Mint : Tone,true);
     }
     const auto Task=BenchTask(Box,Id,PC.PlateFocused());
-    const FString Info=bCache ? TEXT("One slot. Bank the part at the depot and repair it for the next trip.") :
+    const FString Info=bOnline && bCache ? TEXT("Keep either part. Bank the requested part for a repair credit.") :
+        bOnline && bBanked ? TEXT("Cases cool faster. Restore used gear with credits or save them.") :
+        bOnline ? (Box.bPlateOrder ? TEXT("Supply order    /    Bring back a dented plate for 1 credit.") :
+                                     TEXT("Supply order    /    Bring back a used cartridge for 1 credit.")) :
+        bCache ? TEXT("One slot. Bank the part at the depot and repair it for the next trip.") :
         bBanked ? (Box.Bent || Box.Raw ? TEXT("Repair a part now or keep it in the locker for later.") :
                   TEXT("Close the bench. On your next trip, open the locker before lifting the motor.")) :
         TEXT("Wear one item. Unused gear returns to the locker after the trip.");

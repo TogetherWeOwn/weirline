@@ -225,6 +225,21 @@ void AWeirlineController::ExerciseSalvage()
         if (bSelectPlate ? Box.Bent : Box.Raw) return Tap(EKeys::E,Step::Save);
         if (!(bSelectPlate ? Box.Plates : Box.Clean) || Age<.35) return;
         Frame(TEXT("ready"));
+        Next(FParse::Param(Args,TEXT("WLServicePlate")) ? Step::Service : Step::Finish);
+        break;
+    case Step::Service:
+        if (!Inspecting() || Box.Credits != 1 || !Box.bPlateOrder || !Box.bSpentPlate || Box.Plates) return;
+        if (!PlateFocused()) return Tap(EKeys::N,Step::Service);
+        if (Age<.35) return;
+        Frame(TEXT("trade"));
+        Next(Step::Spend);
+        break;
+    case Step::Spend:
+        Tap(EKeys::E,Step::Restored);
+        break;
+    case Step::Restored:
+        if (!Inspecting() || Box.Credits || Box.Plates != 1 || !Box.bPlateOrder || Age<.35) return;
+        Frame(TEXT("restored"));
         Next(Step::Finish);
         break;
     case Step::Finish:

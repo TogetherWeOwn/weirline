@@ -244,7 +244,7 @@ private:
     enum class ESalvageDrive : uint8
     {
         Start, Rack, Wear, Outside, Cache, Cancel, Again, Select, Confirm, Note, Drop, Recover, Carry,
-        Skirt, Approach, Cross, Hot, Cool, Take, Walk, Rejoin, Bank, Refit, Save, Finish
+        Skirt, Approach, Cross, Hot, Cool, Take, Walk, Rejoin, Bank, Refit, Save, Service, Spend, Restored, Finish
     };
     ESalvageDrive SalvageDrive = ESalvageDrive::Start;
     bool bSawProtection = false;
