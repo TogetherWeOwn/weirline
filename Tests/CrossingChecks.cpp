@@ -136,6 +136,7 @@ void FieldCare()
     Kit.Hit();
     Require(Kit.Treat(Depot,false) == Treatment::Supplied && Kit.HasWrap(), "use depot stock first");
 }
+
 void Returns()
 {
     Sentry Watch;

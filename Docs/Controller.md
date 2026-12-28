@@ -19,7 +19,7 @@ Move with the left stick and aim with the right. Release the stick to keep the l
 | Take, bank or wear the indicated item | Y | B |
 | Clinic desk, taps, landing, cot | D-pad up, right, down, left | W, D, S, A |
 | First or second clinic choice | X or Y | 1 or 2 |
-| Refit core or start next trip | D-pad left or right | C or N |
+| Refit core or treat a Salvage injury, start next trip | D-pad left or right | C or N |
 | Treat or tow a partner | D-pad left or right during rescue | H or F |
 | Return to depot or clinic after loss | X or Y | 1 or 2 |
 | Mark a moment in an observed test | View | F8 |

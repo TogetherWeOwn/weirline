@@ -45,6 +45,7 @@ def check(rows, folder, size, book, build, controls, plate):
     required = ["routes", "sandbags", "stagger", "flow", "interrupt", "retreat", "next-locker", "next-worn"]
     for prefix in ("first-", "next-"):
         required.extend(prefix + s for s in ("choice", "setdown", "warning", "banked", "ready"))
+    required.extend(["wound", "treated", "next-wound", "next-treated"])
     required.extend(["first-spill", "next-spill" if plate else "next-protected"])
     if plate:
         required.append("stopped")
@@ -78,7 +79,7 @@ def launch(controls, book, *flags):
     command = dev.start_editor(ue, "solo", 17964, False, log, "direct", size, sluice=True)
     command[2] = dev.ENTRY
     command.remove("-WLSluice")
-    command.extend(["-WLRouteMenu", "-WLRouteTest=5", "-WLBook=" + book, *flags,
+    command.extend(["-WLRouteMenu", "-WLRouteTest=5", "-WLBook=" + book, "-WLFieldCare", *flags,
                     "-WLObserve", "-WLProofCase=1", "-WLMarkKit"])
     if controls == "mouse":
         require("-WLPadTest" not in command, "Unset WL_INPUT_PROOF for a mouse drive")
@@ -121,6 +122,7 @@ def verify_order(book, controls, receipts):
         if reuse:
             require(sum("WL kept motor after hit rev=1" in row for row in rows) == 1, "Plate did not protect")
         frames = ["next-worn.png", "stopped.png"] if reuse else ["first-trade.png", "first-restored.png"]
+        frames.extend(["wound.png", "treated.png"])
         walk.check_frames(folder, size, frames)
         evidence.append(dict(run=folder.name, recovered=recovered[0], receipts=observed,
                              frames={name: build_info.digest(folder / name) for name in frames}))

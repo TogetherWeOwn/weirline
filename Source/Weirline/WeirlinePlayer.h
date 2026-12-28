@@ -94,6 +94,7 @@ public:
     int32 Rounds() const { return Ammo; }
     double LoadingUntil() const { return Changing; }
     double SafeAfter() const { return Staggered; }
+    const Weirline::Crossing::FirstAid& Health() const { return Care; }
     bool Inspecting() const { return InspectGear.IsSet(); }
     bool PlateFocused() const { return InspectGear == Weirline::Store::Gear::Plate; }
 
@@ -160,6 +161,7 @@ private:
     double Staggered = 0;
 
     Weirline::Crossing::Carbine Rifle;
+    Weirline::Crossing::FirstAid Care;
     double NextTrigger = 0;
     double NextReload = 0;
 
@@ -216,7 +218,7 @@ private:
         Pad, Lift, Busy, Direct, InView, WaitForReturn, Recover,
         Blocked, First, Second, Shelf, Wide, Empty, Change, Fetch, Carry,
         Turn, Slip, Screened, Hidden, Flank, Rejoin, Still, Running, Arrival, Delivery,
-        WaitForLift, DrawFire, Cover, FollowUp, CatchUp, AtPump
+        WaitForLift, DrawFire, Cover, FollowUp, CatchUp, AtPump, TestLimp, ApplyWrap, TestSprint, ResumeCarry
     };
     enum class EHomeDrive : uint8
     {

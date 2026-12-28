@@ -3,6 +3,7 @@
 #if !UE_BUILD_SHIPPING
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -291,6 +292,7 @@ void AWeirlineController::ExerciseCrossing()
         if (bSalvage && !bSawProtection && V.HeldBy(LocalId) && State->Locker().Armored!=LocalId &&
             Response().StartsWith(TEXT("PLATE SPENT")))
         {
+            if (Care.Injured()) return;
             bSawProtection=true;
             Photo(TEXT("stopped"));
             UE_LOG(LogTemp,Display,TEXT("WL kept motor after hit rev=%lld"),V.Revision);
@@ -366,9 +368,38 @@ void AWeirlineController::ExerciseCrossing()
         }
         if (Ammo==Capacity && Changing==0 && Age>ChangeSeconds)
         {
+            if (bSalvage && FParse::Param(FCommandLine::Get(),TEXT("WLFieldCare")))
+            {
+                ExerciseKey(EKeys::LeftShift,true);
+                Step(EDrive::TestLimp);
+                return;
+            }
             Tap(EKeys::E);
             Step(EDrive::Fetch);
         }
+        break;
+    case EDrive::TestLimp:
+        if (Age<.25 || !Care.Injured() || !Care.HasWrap() || !Runner->SprintHeld() ||
+            Runner->GetCharacterMovement()->MaxWalkSpeed != Weirline::WalkSpeed) return;
+        Photo(GetWorld()->URL.HasOption(TEXT("WLNext")) ? TEXT("next-wound") : TEXT("wound"));
+        Step(EDrive::ApplyWrap);
+        break;
+    case EDrive::ApplyWrap:
+        Tap(EKeys::C);
+        Step(EDrive::TestSprint);
+        break;
+    case EDrive::TestSprint:
+        if (Age<.3 || Care.Injured() || Care.HasWrap() || !Runner->SprintHeld() ||
+            Runner->GetCharacterMovement()->MaxWalkSpeed != Weirline::SprintSpeed) return;
+        Photo(GetWorld()->URL.HasOption(TEXT("WLNext")) ? TEXT("next-treated") : TEXT("treated"));
+        ExerciseKey(EKeys::LeftShift,false);
+        if (bPadTest && Pad.Map.ToggleSprint) Tap(EKeys::LeftShift);
+        Step(EDrive::ResumeCarry);
+        break;
+    case EDrive::ResumeCarry:
+        if (Runner->SprintHeld() || Age<.2) return;
+        Tap(EKeys::E);
+        Step(EDrive::Fetch);
         break;
     case EDrive::Fetch:
         if (V.HeldBy(LocalId) && Age>.44)

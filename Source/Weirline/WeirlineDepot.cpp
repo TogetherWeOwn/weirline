@@ -238,8 +238,25 @@ void AWeirlineController::NextTrip()
 
 void AWeirlineController::Refit()
 {
-    if (!Room.bInside && !Weirline::Local::Salvage(*GetWorld()))
-        RequestCore(uint8(Weirline::Store::Intent::Rebuild));
+    if (Room.bInside) return;
+    if (!Weirline::Local::Salvage(*GetWorld()))
+        return RequestCore(uint8(Weirline::Store::Intent::Rebuild));
+    if (!Care.Injured() || !GetPawn() || !PlayerState || Inspecting()) return;
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    if (!State || !Rifle.CanLift(GetWorld()->GetTimeSeconds())) return;
+    const auto Id = PlayerState->GetPlayerId();
+    const auto Here = GetPawn()->GetActorLocation();
+    const bool bLoaded = State->Read().HeldBy(Id) || State->Locker().Holding(Id);
+    using Treatment = Weirline::Crossing::Treatment;
+    switch (Care.Treat({FMath::RoundToInt32(Here.X),FMath::RoundToInt32(Here.Y)},bLoaded))
+    {
+    case Treatment::Healthy: return;
+    case Treatment::Hands: Message = TEXT("SET DOWN YOUR LOAD"); break;
+    case Treatment::Return: Message = TEXT("NO WRAP   /   RETURN TO DEPOT"); break;
+    case Treatment::Dressed: Message = TEXT("WRAPPED   /   SPRINT RESTORED"); break;
+    case Treatment::Supplied: Message = TEXT("TREATED   /   WRAP REFILLED"); break;
+    }
+    MessageUntil = GetWorld()->GetTimeSeconds() + 1.65;
 }
 
 void AWeirlineController::RequestCore(uint8 Intent)

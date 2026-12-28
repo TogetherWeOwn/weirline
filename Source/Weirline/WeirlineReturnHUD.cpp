@@ -49,6 +49,15 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
         Caption(TEXT("LOCKER UNAVAILABLE  /  EXIT AND RETRY"),Mid-204*S,Edge,408*S,Heat);
         return;
     }
+    if (bSalvage && PC.Health().Injured() && !bStored)
+    {
+        const double Now = State.GetServerWorldTimeSeconds();
+        const FString Help = State.Read().HeldBy(Id) || bCarrying ? BackKey + TEXT("  SET DOWN TO TREAT") :
+            PC.SafeAfter() > Now || PC.LoadingUntil() > Now ? FString(TEXT("WAIT TO TREAT")) :
+            bAtDepot ? RefitKey + TEXT("  DEPOT CARE") :
+            PC.Health().HasWrap() ? RefitKey + TEXT("  USE WRAP") : FString(TEXT("RETURN FOR CARE"));
+        Caption(FString(TEXT("LIMP   /   ")) + Help,Edge,Edge+156*S,320*S,Heat);
+    }
     if (bSalvage && Box.Place==ECorePlace::None)
     {
         if (bAtDepot && !State.Read().HeldBy(Id))
@@ -190,6 +199,7 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
     else Action = TEXT("FOLLOW YOUR CREW");
     Caption(Action,Mid-162*S,Base-46*S,324*S,White);
     Caption(bStored ? (State.GetNetMode() == NM_Standalone ? TEXT("SAVED HERE") : TEXT("CREW STOCK")) :
+            PC.Health().Injured() ? FString(TEXT("WALK ONLY")) :
             PC.Controls().bActive ? PC.Bind(Cmd::Sprint,TEXT("SHIFT"))+TEXT("  SPRINT") : FString(TEXT("WASD    SHIFT")),
             W-Edge-182*S,Base-46*S,182*S,Mint);
 }
