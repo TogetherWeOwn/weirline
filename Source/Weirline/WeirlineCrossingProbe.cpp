@@ -10,6 +10,7 @@
 #include "WeirlineAcoustics.h"
 #include "WeirlineMatch.h"
 #include "WeirlineYard.h"
+#include "WeirlineRoutes.h"
 
 void AWeirlineController::ExercisePorter()
 {
@@ -64,6 +65,8 @@ void AWeirlineController::ExerciseCrossing()
     auto* Runner = Cast<AWeirlineRunner>(GetPawn());
     if (bFinished || !State || !Runner) return;
     const auto& V = State->Read();
+    const bool bSalvage = Weirline::Local::Salvage(*GetWorld());
+    if (bSalvage && SalvageDrive != ESalvageDrive::Outside) return ExerciseSalvage();
     if (HaulTest && GetWorld()->URL.HasOption(TEXT("WLNext")))
     {
         ExerciseDeparture();
@@ -285,6 +288,14 @@ void AWeirlineController::ExerciseCrossing()
         }
         break;
     case EDrive::WaitForReturn:
+        if (bSalvage && !bSawProtection && V.HeldBy(LocalId) && State->Locker().Armored!=LocalId &&
+            Response().StartsWith(TEXT("PLATE SPENT")))
+        {
+            bSawProtection=true;
+            Photo(TEXT("stopped"));
+            UE_LOG(LogTemp,Display,TEXT("WL kept motor after hit rev=%lld"),V.Revision);
+            return;
+        }
         if (V.Revision==2 && V.Phase==EMotorPhase::Ground && Staggered > ServerNow)
         {
             Photo(TEXT("stagger"));
@@ -429,6 +440,12 @@ void AWeirlineController::ExerciseCrossing()
             auto* Sounds = Yard->FindComponentByClass<UWeirlineAcoustics>();
             if (!Sounds || !Sounds->SaveTake(ProofFolder))
                 UE_LOG(LogTemp, Error, TEXT("WL trial sound missing"));
+        }
+        if (bSalvage)
+        {
+            SalvageDrive = ESalvageDrive::Cache;
+            StepStart = Now;
+            return;
         }
         if (PageTest > 0)
         {

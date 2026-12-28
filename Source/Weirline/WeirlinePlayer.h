@@ -241,6 +241,15 @@ private:
     bool bCapturedPage = false;
     bool bWalkingPhoto = false;
     void ExerciseCrossing();
+    enum class ESalvageDrive : uint8
+    {
+        Start, Rack, Wear, Outside, Cache, Cancel, Again, Select, Confirm, Drop, Recover, Carry,
+        Skirt, Approach, Cross, Hot, Cool, Take, Walk, Rejoin, Bank, Refit, Save, Finish
+    };
+    ESalvageDrive SalvageDrive = ESalvageDrive::Start;
+    bool bSawProtection = false;
+    int32 SalvagePresses = 0;
+    void ExerciseSalvage();
     void ExerciseBarrier(double Age);
     void ExerciseBarrels();
     bool bSocketTest = false;
