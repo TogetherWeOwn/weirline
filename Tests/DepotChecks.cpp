@@ -55,6 +55,7 @@ struct Run
     {
         const auto Before = Trip.Revision();
         const auto LoadBefore = Trip.Cargo();
+        const auto KitBefore = Trip.Contents();
         Check(Trip.Act(Who,Here,{What,Before},Time,Log) == Expected);
         Check(Trip.Shelf() == Log.Replay());
         if (Expected == Response::Applied)
@@ -63,7 +64,7 @@ struct Run
             Check(Trip.Act(Who,Here,{What,Before},Time,Log) == Response::Stale);
             Check(Trip.Act(Partner,Here,{Intent::Lift,Before},Time,Log) == Response::Stale);
         }
-        else Check(Trip.Cargo() == LoadBefore && Trip.Revision() == Before);
+        else Check(Trip.Cargo() == LoadBefore && Trip.Contents() == KitBefore && Trip.Revision() == Before);
     }
 };
 
@@ -170,11 +171,141 @@ void Detour()
     Check(Restart.Trip.Shelf().Count(State::Raw)==0);
     Check(std::holds_alternative<Gone>(Restart.Trip.Cargo()));
 }
+
+void OldJournal()
+{
+    Disk Store;
+    Store.Entries = {
+        {1,1,Kind(0),{-1},0},
+        {2,1,Kind(1),Courier,2},
+        {3,1,Kind(2),Partner,2},
+        {4,1,Kind(3),Courier,2},
+        {5,1,Kind(4),Courier,2},
+        {6,1,Kind(3),Partner,2},
+        {7,1,Kind(5),Partner,2},
+        {8,1,Kind(6),{-1},2,7},
+        {9,1,Kind(3),Courier,2},
+        {10,1,Kind(7),Courier,2}
+    };
+    auto Restored = Store.Replay();
+    Check(Restored.First(State::Clean,Gear::Filter) == 2);
+    Check(Restored.Find(2)->BroughtBy == Courier && Restored.Find(2)->Maker == Partner);
+    Check(!Restored.Post({11,1,Kind::BankPlate,Partner,11}));
+    Check(Restored.Post({11,11,Kind::Start,{-1},0}));
+    Check(Restored.Post({12,11,Kind(8),Partner,12}));
+    Check(!Restored.Post({13,11,Kind::Bank,Courier,13}));
+    Check(!Restored.Post({13,11,Kind::BankPlate,Partner,13}));
+    Check(Restored.First(State::Raw,Gear::Plate) == 12 && Restored.Revision() == 12);
+}
+
+void Salvage()
+{
+    Disk Store;
+    Run First(Store);
+    Weirline::Run Yard;
+    Check(!First.Trip.OpenCache(Yard.Read()));
+    First.Ask(Courier,Pump,Intent::TakeCore,Response::Unavailable);
+    Check(Yard.Apply(Courier,Depot,{Weirline::Action::Take,{0}}) == Weirline::Result::Applied);
+    Check(!First.Trip.OpenCache(Yard.Read()));
+    Check(Yard.Apply(Courier,Pump,{Weirline::Action::Install,{1}}) == Weirline::Result::Applied);
+    const auto& Installed = Yard.Read();
+    Check(!Journey{}.OpenCache(Installed));
+    const auto Before = First.Trip.Revision();
+    Check(First.Trip.OpenCache(Installed) && First.Trip.Choosing());
+    Check(First.Trip.Revision() == Before + 1);
+    Check(!First.Trip.OpenCache(Installed) && !First.Trip.Issue(Finished));
+    First.Ask(Courier,Pump,Intent::Lift,Response::Occupied);
+    First.Ask(Courier,Depot,Intent::TakePlate,Response::TooFar);
+    First.Ask(Partner,{Pump.X-Weirline::ReachCm-1,0},Intent::TakeCore,Response::TooFar);
+    First.Ask({-1},Pump,Intent::TakeCore,Response::Unavailable);
+    const auto Seen = First.Trip.Revision();
+    First.Ask(Courier,{Pump.X-Weirline::ReachCm,0},Intent::TakePlate,Response::Applied);
+    Check(First.Trip.Act(Partner,Pump,{Intent::TakeCore,Seen},0.,Store) == Response::Stale);
+    Check(!First.Trip.Choosing() && First.Trip.Carrying(Courier) && First.Trip.Contents() == Gear::Plate);
+    First.Ask(Partner,Pump,Intent::TakeCore,Response::Unavailable);
+    First.Ask(Partner,Pump,Intent::Lower,Response::Unavailable);
+    First.Ask(Partner,Depot,Intent::Deposit,Response::Unavailable);
+    First.Ask(Courier,{650,0},Intent::Lower,Response::Applied);
+    Check(!First.Trip.OpenCache(Installed));
+    First.Ask(Partner,Pump,Intent::TakeCore,Response::Unavailable);
+    First.Ask(Partner,Pump,Intent::Lift,Response::TooFar);
+    First.Ask(Partner,{650,0},Intent::Lift,Response::Applied);
+    Check(First.Trip.Leave(Partner,{-9999,0},Store));
+    First.Ask(Courier,{650,0},Intent::Lift,Response::Applied);
+    Store.Offline = true;
+    First.Ask(Courier,Depot,Intent::Deposit,Response::Failed);
+    Check(First.Trip.Carrying(Courier) && !First.Trip.Shelf().Paid());
+    Store.Offline = false;
+    First.Ask(Courier,Depot,Intent::Deposit,Response::Applied);
+    Check(!First.Trip.OpenCache(Installed) && !First.Trip.Issue(Finished));
+    Check(Store.Entries.back() == Receipt{2,1,Kind::BankPlate,Courier,2});
+    First.Ask(Partner,Depot,Intent::Rebuild,Response::Unavailable);
+    First.Ask(Partner,Depot,Intent::WearPlate,Response::Unavailable);
+    First.Ask(Partner,Depot,Intent::RefitPlate,Response::Applied);
+    First.Ask(Courier,Depot,Intent::Equip,Response::Unavailable);
+    First.Ask(Courier,Depot,Intent::WearPlate,Response::Applied);
+    First.Ask(Partner,Depot,Intent::Remove,Response::Unavailable);
+    Check(First.Trip.Shelf().First(State::Worn,Gear::Plate,Courier) == 2);
+
+    Run Second(Store);
+    Check(Second.Trip.Shelf().Count(State::Clean,Gear::Plate) == 1);
+    Check(Second.Trip.Shelf().Count(State::Clean,Gear::Filter) == 0);
+    Second.Ask(Courier,Depot,Intent::WearPlate,Response::Applied);
+    Check(Second.Trip.OpenCache(Installed));
+    Second.Ask(Courier,Pump,Intent::TakeCore,Response::Applied);
+    Check(Second.Trip.Contents() == Gear::Filter && Second.Trip.Carrying(Courier));
+    Check(Second.Trip.Advance(Courier,{600,0},1.,Store) == Effect::Warning);
+    Check(Second.Trip.Advance(Courier,{0,0},3.,Store) == Effect::Released);
+    Check(Second.Trip.Shelf().First(State::Worn,Gear::Plate,Courier) == 2);
+    Second.Ask(Partner,{0,0},Intent::Lift,Response::Hot,3.);
+    Second.Ask(Partner,{0,0},Intent::Lift,Response::Applied,5.);
+    Second.Ask(Partner,Depot,Intent::Deposit,Response::Applied);
+    Check(Store.Entries.back().What == Kind::Bank && Store.Entries.back().Who == Partner);
+    Second.Ask(Partner,Depot,Intent::RefitPlate,Response::Unavailable);
+    Second.Ask(Partner,Depot,Intent::Rebuild,Response::Applied);
+    Second.Ask(Courier,Depot,Intent::Equip,Response::Occupied);
+    Second.Ask(Courier,Depot,Intent::Remove,Response::Applied);
+    Second.Ask(Partner,Depot,Intent::Equip,Response::Applied);
+    Second.Ask(Partner,Depot,Intent::WearPlate,Response::Occupied);
+    Second.Ask(Courier,Depot,Intent::WearPlate,Response::Applied);
+    Check(Second.Trip.Shelf().Count(State::Worn) == 2);
+    Check(Second.Trip.BlockHit(Partner,Store) == Response::Unavailable);
+    const auto Worn = Second.Trip.Revision();
+    Store.Offline = true;
+    Check(Second.Trip.BlockHit(Courier,Store) == Response::Failed);
+    Check(Second.Trip.Revision() == Worn && Second.Trip.Shelf() == Store.Replay());
+    Store.Offline = false;
+    Check(Second.Trip.BlockHit(Courier,Store) == Response::Applied);
+    Check(Second.Trip.BlockHit(Courier,Store) == Response::Unavailable);
+    Check(Second.Trip.Revision() == Worn + 1 && Second.Trip.Shelf() == Store.Replay());
+    const auto Spent = Store.Entries.back();
+    Check(Spent.What == Kind::Spend && Spent.Item == 2 && Spent.Who == Courier);
+    Check(Second.Trip.Shelf().First(State::Worn,Gear::Filter,Partner) != 0);
+
+    Run Third(Store);
+    const auto* Plate = Third.Trip.Shelf().Find(2);
+    Check(Plate && Plate->Kit == Gear::Plate && Plate->Status == State::Spent && Plate->UsedAt == Spent.Serial);
+    Check(Plate->BroughtBy == Courier && Plate->Maker == Partner);
+    Third.Ask(Courier,Depot,Intent::WearPlate,Response::Unavailable);
+    Third.Ask(Courier,Depot,Intent::Equip,Response::Applied);
+    Check(Third.Trip.OpenCache(Installed));
+    Third.Ask(Courier,Pump,Intent::TakePlate,Response::Applied);
+    Check(Third.Trip.Advance(Courier,{600,0},1.,Store) == Effect::Warning);
+    Check(Third.Trip.Advance(Courier,{0,0},3.,Store) == Effect::Protected);
+    Check(Third.Trip.Carrying(Courier) && Third.Trip.Contents() == Gear::Plate);
+    Run Interrupted(Store);
+    Check(std::holds_alternative<Gone>(Interrupted.Trip.Cargo()));
+    Check(Interrupted.Trip.Shelf().Count(State::Raw) == 0);
+    Check(Interrupted.Trip.Shelf().Count(State::Spent,Gear::Filter) == 1);
+    Check(Interrupted.Trip.Shelf().Count(State::Spent,Gear::Plate) == 1);
+}
 }
 
 int main()
 {
     ReturnTrip();
     Detour();
+    OldJournal();
+    Salvage();
     std::cout << "Depot checks passed\n";
 }
