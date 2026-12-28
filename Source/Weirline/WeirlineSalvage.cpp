@@ -193,6 +193,16 @@ void AWeirlineHUD::DrawSalvage(const FDepotView& Box, const AWeirlineController&
     Label(bCache ? TEXT("Which part will you carry?") : bBanked ? TEXT("Case saved at the depot") :
           TEXT("Choose your protection"),28,48,610,44,Paper);
     Icon(TEXT("crate"),697,13,88);
+    using Cooling = Weirline::Store::Cooling;
+    const auto Stage = Box.PumpStage();
+    const bool bOnline = Stage == Cooling::Online;
+    const TCHAR* Goal = bOnline ? TEXT("Pump online    /    Dropped cases cool faster") :
+        Stage == Cooling::NeedsFilter ? TEXT("Cooling pump    /    Build a filter to finish") :
+        Stage == Cooling::NeedsPlate ? TEXT("Cooling pump    /    Repair a plate to finish") :
+        TEXT("Cooling pump    /    Build a filter and repair a plate");
+    Bar(28,96,34,7,Stage == Cooling::Idle ? Line : Mint);
+    Bar(66,96,34,7,bOnline ? Mint : Line);
+    Label(Goal,114,89,554,21,bOnline ? Mint : Brass);
     if (PC.Study()) Label(PC.Study()->Prompt(),471,19,207,21,Dim,true);
     for (bool bPlate : {false,true})
     {

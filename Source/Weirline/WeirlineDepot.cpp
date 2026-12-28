@@ -107,10 +107,10 @@ bool FDepotView::NetSerialize(FArchive& Ar, UPackageMap*, bool& bSuccess)
 {
     uint8 Slot = uint8(Place);
     Ar << Revision << Sequence << Slot << Carrier << Site.X << Site.Y << Raw << Clean << Masks
-       << Strike << Vent << bFault << Bent << Plates << Armored << bPlate;
+       << Strike << Vent << bFault << Bent << Plates << Armored << bPlate << CoolingStage;
     Place = ECorePlace(Slot);
     bSuccess = !Ar.IsError() && Slot <= uint8(ECorePlace::Cache) && Raw >= 0 && Clean >= 0 &&
-        Bent >= 0 && Plates >= 0 && Armored >= INDEX_NONE &&
+        CoolingStage <= uint8(Weirline::Store::Cooling::Online) && Bent >= 0 && Plates >= 0 && Armored >= INDEX_NONE &&
         Vent <= uint8(Weirline::Store::Effect::Fault) && FMath::IsFinite(Strike);
     return bSuccess;
 }
@@ -152,6 +152,7 @@ void AWeirlineGameMode::PublishDepot()
     D.bPlate = Home.Contents()==Gear::Plate;
     D.bFault = Book->Failed();
     D.Strike = Home.Strike();
+    D.CoolingStage = uint8(Home.Shelf().Project());
     D.Vent = uint8(Home.LastEffect());
     for (const auto& Member : View->PlayerArray)
     {

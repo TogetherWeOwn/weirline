@@ -76,6 +76,7 @@ void AWeirlineController::ExerciseSalvage()
     {
     case Step::Start:
         if (!Box.Enabled() || Age<1. || ProofFolder.IsEmpty()) return;
+        UE_LOG(LogTemp,Display,TEXT("WL pump stage=%d cooldown=%.2f"),int32(Box.CoolingStage),Box.CooldownSeconds());
         if (!bSecond)
         {
             Next(Step::Outside);
@@ -182,11 +183,12 @@ void AWeirlineController::ExerciseSalvage()
         break;
     case Step::Cool:
         if (!bHotRefused || Box.Place!=ECorePlace::Ground ||
-            State->GetServerWorldTimeSeconds() < Box.Strike+Weirline::Store::VentSeconds+.22) return;
+            State->GetServerWorldTimeSeconds() < Box.Strike+Box.CooldownSeconds()+.22) return;
         Tap(EKeys::B,Step::Take);
         break;
     case Step::Take:
         if (!Box.Holding(Id)) return;
+        UE_LOG(LogTemp,Display,TEXT("WL case recovered after=%.3f"),State->GetServerWorldTimeSeconds()-Box.Strike);
         ExerciseKey(EKeys::S,true);
         Next(Step::Walk);
         break;
