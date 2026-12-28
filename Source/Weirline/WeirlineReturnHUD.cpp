@@ -58,6 +58,9 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
                     Edge,Edge+(bAtDepot && !State.Read().HeldBy(Id) ? 118 : 80)*S,263*S,Mint);
         return;
     }
+    if (bSalvage && !bStored && (bReady || Box.Armored==Id))
+        Caption(bReady ? TEXT("FILTER ON   /   1 SURGE") : TEXT("PLATE ON   /   1 HIT"),
+                Edge,Edge+80*S,263*S,Mint);
     if (!bSalvage && bAtDepot && !bCarrying && !State.Read().HeldBy(Id))
     {
         const FString Stock = FString::Printf(TEXT("SHELF   %d USED   %d READY"),Box.Raw,Box.Clean);

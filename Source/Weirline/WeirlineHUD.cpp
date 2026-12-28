@@ -328,8 +328,10 @@ void AWeirlineHUD::DrawHUD()
     Letter(Tag, Margin + 82*S, Feet - 50*S, 1.47f, Paper);
     if (bReturn)
     {
-        const auto Status = Box.Armored==Id ? TEXT("PLATE ON") : Box.Masks.Contains(Id) ? TEXT("FILTER ON") :
-            Box.Place == ECorePlace::Banked ? TEXT("IN LOCKER") : bSalvage ? TEXT("NO GEAR") : TEXT("NO FILTER");
+        const auto Status = bSalvage ?
+            (Box.Place==ECorePlace::Banked ? TEXT("IN LOCKER") :
+             Box.Place==ECorePlace::Cache ? TEXT("ONE SLOT") : TEXT("NOT SAVED")) :
+            Box.Masks.Contains(Id) ? TEXT("FILTER ON") : Box.Place==ECorePlace::Banked ? TEXT("IN LOCKER") : TEXT("NO FILTER");
         Letter(Status, Margin + 82*S, Feet - 19*S, 1.35f, Accent);
     }
     else if (bLoaded || bDone)

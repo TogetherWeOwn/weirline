@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerState.h"
+#include "WeirlineStudy.h"
 #include "WeirlineYard.h"
 
 namespace
@@ -91,6 +92,7 @@ void AWeirlineController::SalvagePack(const FDepotView& Box, bool bAtItem)
 void AWeirlineController::HandleInspection(Weirline::Input::Command Key)
 {
     using Cmd = FSalvageKey;
+    if (Key == Cmd::Feedback && Playtest) return MarkPoint();
     if (Key == Cmd::Back || Key == Cmd::Pack)
     {
         InspectGear.Reset();
@@ -118,6 +120,7 @@ void AWeirlineController::HandleInspection(Weirline::Input::Command Key)
 void AWeirlineController::InspectKey(const FKey& Key)
 {
     using Cmd = FSalvageKey;
+    if (Key==EKeys::F8) return HandleInspection(Cmd::Feedback);
     if (Key==EKeys::Q || Key==EKeys::B || Key==EKeys::Escape) return HandleInspection(Cmd::Back);
     if (Key==EKeys::Left || Key==EKeys::C || Key==EKeys::MouseScrollUp) return HandleInspection(Cmd::Refit);
     if (Key==EKeys::Right || Key==EKeys::N || Key==EKeys::MouseScrollDown) return HandleInspection(Cmd::Depart);
@@ -126,7 +129,16 @@ void AWeirlineController::InspectKey(const FKey& Key)
     int32 W=0, H=0;
     float X=0, Y=0;
     GetViewportSize(W,H);
-    if (W<=0 || H<=0 || !GetMousePosition(X,Y)) return;
+    bool bHasMouse=GetMousePosition(X,Y);
+#if !UE_BUILD_SHIPPING
+    if (bTrialCheck)
+    {
+        X=float(ProbeCursor.X);
+        Y=float(ProbeCursor.Y);
+        bHasMouse=true;
+    }
+#endif
+    if (W<=0 || H<=0 || !bHasMouse) return;
     const FBenchLayout L(W,H);
     X=(X-L.Left)/L.Scale;
     Y=(Y-L.Top)/L.Scale;
@@ -181,6 +193,7 @@ void AWeirlineHUD::DrawSalvage(const FDepotView& Box, const AWeirlineController&
     Label(bCache ? TEXT("Which part will you carry?") : bBanked ? TEXT("Case saved at the depot") :
           TEXT("Choose your protection"),28,48,610,44,Paper);
     Icon(TEXT("crate"),697,13,88);
+    if (PC.Study()) Label(PC.Study()->Prompt(),471,19,207,21,Dim,true);
     for (bool bPlate : {false,true})
     {
         const float X=L.CardX(bPlate), Y=L.CardY;
@@ -205,13 +218,14 @@ void AWeirlineHUD::DrawSalvage(const FDepotView& Box, const AWeirlineController&
         Label(bPlate ? TEXT("Keep moving with the motor.") : TEXT("Cross straight back with the case."),
               X+14,Y+203,340,20,Dim,true);
         Bar(X+16,Y+235,336,1,Line);
-        const auto Count=FString::Printf(TEXT("%s%d parts    /    %d ready%s"),
-            bCache ? TEXT("At depot    ") : TEXT(""),Parts,Ready,bWorn ? TEXT("    /    Worn") : TEXT(""));
+        const auto Count=FString::Printf(TEXT("%s%d %s    /    %d ready%s"),
+            bCache ? TEXT("At depot    ") : TEXT(""),Parts,Parts==1 ? TEXT("part") : TEXT("parts"),
+            Ready,bWorn ? TEXT("    /    Worn") : TEXT(""));
         Label(Count,X+12,Y+243,344,22,bWorn ? Mint : Tone,true);
     }
     const auto Task=BenchTask(Box,Id,PC.PlateFocused());
-    const FString Info=bCache ? TEXT("One slot. Bank the part at the depot to make it usable.") :
-        bBanked ? TEXT("Repair here. Close the locker and start a trip to wear your gear.") :
+    const FString Info=bCache ? TEXT("One slot. The part is only saved when you bank it at the depot.") :
+        bBanked ? TEXT("Repair here. On the next trip, open the locker before lifting the motor.") :
         TEXT("Wear one item. Unused gear returns to the locker after the trip.");
     Label(Box.bFault ? FString(TEXT("Save failed. Leave the route and retry.")) : Info,28,407,756,24,Box.bFault ? Brass : Mint);
     Bar(28,462,158,52,Field);

@@ -243,7 +243,7 @@ private:
     void ExerciseCrossing();
     enum class ESalvageDrive : uint8
     {
-        Start, Rack, Wear, Outside, Cache, Cancel, Again, Select, Confirm, Drop, Recover, Carry,
+        Start, Rack, Wear, Outside, Cache, Cancel, Again, Select, Confirm, Note, Drop, Recover, Carry,
         Skirt, Approach, Cross, Hot, Cool, Take, Walk, Rejoin, Bank, Refit, Save, Finish
     };
     ESalvageDrive SalvageDrive = ESalvageDrive::Start;

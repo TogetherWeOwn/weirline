@@ -73,7 +73,7 @@ void AWeirlineController::StopPadSprint()
 
 void AWeirlineController::FlushPressedKeys()
 {
-    InspectGear.Reset();
+    if (!Playtest || Playtest->Playing()) InspectGear.Reset();
     StopPadSprint();
     Pad.bFire=false;
     Pad.Held=0;

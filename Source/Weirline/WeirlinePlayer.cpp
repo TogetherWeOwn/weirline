@@ -107,7 +107,7 @@ void AWeirlineController::PlayerTick(float DeltaSeconds)
     if (Pad.Screen != FWeirlinePad::RouteScreen::InGame)
     {
 #if !UE_BUILD_SHIPPING
-        if (bPadTest && Pad.Screen == FWeirlinePad::RouteScreen::Picking) ExerciseMenu();
+        if (bProbe && Pad.Screen == FWeirlinePad::RouteScreen::Picking) ExerciseMenu();
 #endif
         return;
     }
@@ -126,6 +126,12 @@ void AWeirlineController::PlayerTick(float DeltaSeconds)
 #endif
     if (Inspecting())
     {
+        if (Playtest)
+        {
+            const bool bMark = bMarkPoint;
+            bMarkPoint = false;
+            Playtest->Frame(DeltaSeconds,bMark);
+        }
 #if !UE_BUILD_SHIPPING
         if (bWalkingTest) ExerciseProbe();
 #endif

@@ -7,6 +7,8 @@
 #include "Misc/CommandLine.h"
 #include "UnrealClient.h"
 #include "WeirlineMatch.h"
+#include "WeirlineAcoustics.h"
+#include "WeirlineYard.h"
 
 void AWeirlineController::ExerciseSalvage()
 {
@@ -19,6 +21,7 @@ void AWeirlineController::ExerciseSalvage()
     const bool bFirstPlate = FParse::Param(Args,TEXT("WLPlate"));
     const bool bSelectPlate = bSecond != bFirstPlate;
     const bool bWide = FParse::Param(Args,TEXT("WLWideReturn"));
+    const bool bClick = !bPadTest && FParse::Param(Args,TEXT("WLClickKit"));
     const double Now = GetWorld()->GetTimeSeconds();
     if (StepStart < 0.) StepStart=Now;
     const double Age = Now-StepStart;
@@ -60,6 +63,14 @@ void AWeirlineController::ExerciseSalvage()
         UE_LOG(LogTemp,Display,TEXT("WL salvage frame=%s case=%d plate=%d serial=%lld vent=%d x=%d y=%d gamepad=%d"),
                *Label,int32(Box.Place),int32(Box.bPlate),Box.Sequence,int32(Box.Vent),X,Y,int32(Pad.bActive));
         FScreenshotRequest::RequestScreenshot(ProofFolder/(Label+TEXT(".png")),false,false);
+    };
+    const auto Click=[&](double X, double Y, Step TargetStep)
+    {
+        int32 W=0, H=0;
+        GetViewportSize(W,H);
+        ProbeCursor=FVector2D(W*X,H*Y);
+        UE_LOG(LogTemp,Display,TEXT("WL click kit x=%d y=%d"),int32(ProbeCursor.X),int32(ProbeCursor.Y));
+        Tap(EKeys::LeftMouseButton,TargetStep);
     };
     switch (SalvageDrive)
     {
@@ -103,15 +114,29 @@ void AWeirlineController::ExerciseSalvage()
         break;
     case Step::Select:
         if (!Inspecting()) return;
+        if (bClick) return Click(bSelectPlate ? .68 : .32,.47,Step::Confirm);
         Tap(bSelectPlate ? EKeys::N : EKeys::C,Step::Confirm);
         break;
     case Step::Confirm:
         if (!Inspecting() || PlateFocused()!=bSelectPlate || Age<.3) return;
         Frame(TEXT("choice"));
+        Next(Step::Note);
+        break;
+    case Step::Note:
+        if (Playtest && FParse::Param(Args,TEXT("WLMarkKit")))
+        {
+            ExerciseKey(EKeys::F8,true);
+            ExerciseKey(EKeys::F8,false);
+        }
         Next(Step::Drop);
         break;
     case Step::Drop:
-        if (Inspecting()) return Tap(EKeys::E,Step::Drop);
+        if (Inspecting())
+        {
+            if (PlateFocused()!=bSelectPlate || Box.Place!=ECorePlace::Cache) return;
+            if (bClick) return Click(.72,.82,Step::Drop);
+            return Tap(EKeys::E,Step::Drop);
+        }
         if (!Box.Holding(Id) || Box.bPlate!=bSelectPlate) return;
         Tap(EKeys::Q,Step::Recover);
         break;
@@ -204,6 +229,12 @@ void AWeirlineController::ExerciseSalvage()
         if (Inspecting()) return Tap(EKeys::Q,Step::Finish);
         if (Age<.5) return;
         if (bSecond && bFirstPlate && !bSawProtection && !bWest) return;
+        if (FParse::Param(Args,TEXT("WLCheckMix")))
+        {
+            auto* Sounds = State->GetYard()->FindComponentByClass<UWeirlineAcoustics>();
+            if (!Sounds || !Sounds->SaveTake(ProofFolder / (bSecond ? TEXT("return2") : TEXT("return1"))))
+                UE_LOG(LogTemp,Error,TEXT("WL salvage sound missing"));
+        }
         UE_LOG(LogTemp,Display,TEXT("WL salvage complete trip=%d plate=%d serial=%lld vent=%d pad=%d"),
             bSecond ? 2 : 1,int32(bSelectPlate),Box.Sequence,int32(Box.Vent),int32(bPadTest));
         if (bSecond || !FParse::Param(Args,TEXT("WLRepeat"))) return Quit();
