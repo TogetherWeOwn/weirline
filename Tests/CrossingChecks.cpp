@@ -114,6 +114,28 @@ void Cycle()
     Require(Rifle.Trigger(7.32,false,false)==Answer::Shot && Rifle.Count()==4, "first new round");
 }
 
+void FieldCare()
+{
+    FirstAid Kit;
+    Require(!Kit.Injured() && Kit.HasWrap(), "start with a field dressing");
+    Require(Kit.Treat({0,0},false) == Treatment::Healthy, "do not waste a dressing");
+    Kit.Hit();
+    Require(Kit.Injured() && Kit.HasWrap(), "unprotected hit blocks sprint");
+    Require(Kit.Treat({0,0},true) == Treatment::Hands, "set down cargo first");
+    Require(Kit.Injured() && Kit.HasWrap(), "refused use preserves dressing");
+    Require(Kit.Treat({0,0},false) == Treatment::Dressed, "apply wrap in field");
+    Require(!Kit.Injured() && !Kit.HasWrap(), "sprint again after dressing");
+    Require(Kit.Treat({0,0},false) == Treatment::Healthy, "repeat input is harmless");
+    Kit.Hit();
+    Kit.Hit();
+    Require(Kit.Treat({Depot.X+ReachCm+1,0},false) == Treatment::Return, "stay hurt outside depot");
+    Require(Kit.Injured() && !Kit.HasWrap(), "a second injury needs depot care");
+    Require(Kit.Treat(Depot,true) == Treatment::Hands, "no treatment while carrying at depot");
+    Require(Kit.Treat({Depot.X+ReachCm,0},false) == Treatment::Supplied, "depot treats at edge");
+    Require(!Kit.Injured() && Kit.HasWrap(), "depot replenishes field dressing");
+    Kit.Hit();
+    Require(Kit.Treat(Depot,false) == Treatment::Supplied && Kit.HasWrap(), "use depot stock first");
+}
 void Returns()
 {
     Sentry Watch;
@@ -152,6 +174,7 @@ int main()
 {
     Angles();
     Cycle();
+    FieldCare();
     Returns();
     std::cout << "Crossing checks passed\n";
 }

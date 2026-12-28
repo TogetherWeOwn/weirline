@@ -174,6 +174,20 @@ void Sentry::Withdraw()
     Resolve = 0;
 }
 
+Treatment FirstAid::Treat(Point Here, bool Carrying)
+{
+    if (!Injured()) return Treatment::Healthy;
+    if (Carrying) return Treatment::Hands;
+    if (InReach(Here, Depot))
+    {
+        Status = Condition::Ready;
+        return Treatment::Supplied;
+    }
+    if (!HasWrap()) return Treatment::Return;
+    Status = Condition::Dressed;
+    return Treatment::Dressed;
+}
+
 void Carbine::Advance(double Now)
 {
     if (ReloadAt > 0 && Now >= ReloadAt)

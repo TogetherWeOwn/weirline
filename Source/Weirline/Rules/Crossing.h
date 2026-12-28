@@ -72,6 +72,21 @@ private:
     std::optional<Warning> Tell;
 };
 
+enum class Treatment : std::uint8_t { Healthy, Hands, Return, Dressed, Supplied };
+
+class FirstAid
+{
+public:
+    bool Injured() const { return Status == Condition::Wounded || Status == Condition::NeedsDepot; }
+    bool HasWrap() const { return Status == Condition::Ready || Status == Condition::Wounded; }
+    void Hit() { Status = HasWrap() ? Condition::Wounded : Condition::NeedsDepot; }
+    Treatment Treat(Point Here, bool Carrying);
+
+private:
+    enum class Condition : std::uint8_t { Ready, Wounded, Dressed, NeedsDepot };
+    Condition Status = Condition::Ready;
+};
+
 class Carbine
 {
 public:
