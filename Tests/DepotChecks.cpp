@@ -258,11 +258,18 @@ void Salvage()
     Check(Second.Trip.Advance(Courier,{0,0},3.,Store) == Effect::Released);
     Check(Second.Trip.Shelf().First(State::Worn,Gear::Plate,Courier) == 2);
     Second.Ask(Partner,{0,0},Intent::Lift,Response::Hot,3.);
+    Second.Ask(Partner,{0,0},Intent::Lift,Response::Hot,4.09);
     Second.Ask(Partner,{0,0},Intent::Lift,Response::Applied,5.);
     Second.Ask(Partner,Depot,Intent::Deposit,Response::Applied);
     Check(Store.Entries.back().What == Kind::Bank && Store.Entries.back().Who == Partner);
     Second.Ask(Partner,Depot,Intent::RefitPlate,Response::Unavailable);
+    Check(Store.Replay().Project() == Cooling::NeedsFilter);
+    Store.Offline = true;
+    Second.Ask(Partner,Depot,Intent::Rebuild,Response::Failed);
+    Check(Second.Trip.Shelf().Project() == Cooling::NeedsFilter);
+    Store.Offline = false;
     Second.Ask(Partner,Depot,Intent::Rebuild,Response::Applied);
+    Check(Store.Replay().Project() == Cooling::Online);
     Second.Ask(Courier,Depot,Intent::Equip,Response::Occupied);
     Second.Ask(Courier,Depot,Intent::Remove,Response::Applied);
     Second.Ask(Partner,Depot,Intent::Equip,Response::Applied);
@@ -298,6 +305,12 @@ void Salvage()
     Check(Interrupted.Trip.Shelf().Count(State::Raw) == 0);
     Check(Interrupted.Trip.Shelf().Count(State::Spent,Gear::Filter) == 1);
     Check(Interrupted.Trip.Shelf().Count(State::Spent,Gear::Plate) == 1);
+    Check(Interrupted.Trip.OpenCache(Installed));
+    Interrupted.Ask(Courier,Pump,Intent::TakePlate,Response::Applied);
+    Check(Interrupted.Trip.Advance(Courier,{600,0},1.,Store) == Effect::Warning);
+    Check(Interrupted.Trip.Advance(Courier,{0,0},2.7,Store) == Effect::Released);
+    Interrupted.Ask(Courier,{0,0},Intent::Lift,Response::Hot,3.24);
+    Interrupted.Ask(Courier,{0,0},Intent::Lift,Response::Applied,3.25);
 }
 }
 

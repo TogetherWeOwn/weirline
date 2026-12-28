@@ -39,6 +39,21 @@ int Locker::Count(State What, Gear Kit) const
         [What, Kit](const Unit& Piece) { return Piece.Status == What && Piece.Kit == Kit; }));
 }
 
+Cooling Locker::Project() const
+{
+    bool Filter = false;
+    bool Plate = false;
+    for (const auto& Piece : Stock)
+    {
+        if (Piece.Status == State::Raw) continue;
+        if (Piece.Kit == Gear::Plate) Plate = true;
+        else Filter = true;
+        if (Plate && Filter) return Cooling::Online;
+    }
+    if (Plate) return Cooling::NeedsFilter;
+    return Filter ? Cooling::NeedsPlate : Cooling::Idle;
+}
+
 bool Locker::Post(Receipt Entry)
 {
     if (Last >= std::numeric_limits<Number>::max()-1 || Entry.Serial != Last + 1 ||
@@ -182,7 +197,7 @@ Response Journey::Act(Player Who, Point Here, Order Request, double Now, Journal
         const auto* Ground = std::get_if<AtRest>(&Core);
         if (!Ground) return Response::Occupied;
         if (!InReach(Here, Ground->Where)) return Response::TooFar;
-        if (Signal == Effect::Released && Now < Burst + VentSeconds) return Response::Hot;
+        if (Signal == Effect::Released && Now < Burst + Cooldown(Inventory.Project())) return Response::Hot;
         const auto Origin = Ground->Where;
         Core = InTransit{Who, Origin};
         ++Version;

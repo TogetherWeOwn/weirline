@@ -10,6 +10,8 @@ enum class Kind : std::uint8_t { Start, Bank, Refit, Wear, Return, Spend, Restor
 enum class State : std::uint8_t { Raw, Clean, Worn, Spent };
 enum class Gear : std::uint8_t { Filter, Plate };
 
+enum class Cooling : std::uint8_t { Idle, NeedsPlate, NeedsFilter, Online };
+
 struct Receipt
 {
     Number Serial;
@@ -38,6 +40,7 @@ class Locker
 public:
     bool Post(Receipt Entry);
     Number Revision() const { return Last; }
+    Cooling Project() const;
     Number Journey() const { return Trip; }
     bool Paid() const { return Banked; }
     const Unit* Find(Number Id) const;
@@ -79,6 +82,11 @@ struct Journal
 
 inline constexpr double Whistle = 1.65;
 inline constexpr double VentSeconds = 1.45;
+constexpr double Cooldown(Cooling Stage)
+{
+    return Stage == Cooling::Online ? .60 : VentSeconds;
+}
+
 inline constexpr int NorthLimit = 255;
 inline constexpr int EastLimit = 164;
 inline constexpr int Sensor = 615;
