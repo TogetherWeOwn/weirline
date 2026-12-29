@@ -256,6 +256,30 @@ struct FReachDrive
             Capture(PC,TEXT("home"));
             return;
         }
+        if(Trial==TEXT("cargo"))
+        {
+            switch(Phase)
+            {
+            case 1:Walk(PC,{48,91},.45f);break;
+            case 2:Capture(PC,TEXT("closed"));break;
+            case 3:Walk(PC,{52.8f,91},.36f);break;
+            case 4:Use();break;
+            case 5:if(Page==R::Page::Loot && P.contents[R::Cable]==2) Capture(PC,TEXT("inside"));break;
+            case 6:Press(PC,EKeys::R,EKeys::Gamepad_FaceButton_Left);Step();break;
+            case 7:if(P.bag.count[R::Cable]==1 && P.contents[R::Cable]==1) Back();break;
+            case 8:Walk(PC,{48,91},.45f);break;
+            case 9:if(Page==R::Page::Field && C.partial.size()==1) Capture(PC,TEXT("partial"));break;
+            case 10:Walk(PC,{52.8f,91},.36f);break;
+            case 11:Use();break;
+            case 12:if(Page==R::Page::Loot && P.contents[R::Cable]==1) Capture(PC,TEXT("reopened"));break;
+            case 13:Accept();break;
+            case 14:if(Page==R::Page::Field && C.partial.empty()) Walk(PC,{48,91},.45f);break;
+            case 15:Capture(PC,TEXT("clear"));break;
+            case 16:Exit(PC,P.bag.count[R::Cable]==2 && P.bag.count[R::Scrap]==3 && C.partial.empty());break;
+            default:Exit(PC,false);break;
+            }
+            return;
+        }
         if(Trial==TEXT("armory")) {Armory(PC);return;}
         if(Trial==TEXT("boot")) {Exit(PC,true);return;}
         if(Trial==TEXT("resume"))
@@ -302,7 +326,7 @@ void AReachController::BeginDrive()
        !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Profile) || !Profile.Contains(TEXT("ReachCheck-"))) return;
     const int32 Count=Trial==TEXT("quartet")?4:
         (Trial==TEXT("pair") || Trial==TEXT("rescue") || Trial==TEXT("retrieve"))?2:0;
-    if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("coast") && Trial!=TEXT("field") && Trial!=TEXT("winter") && Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("armory") && Trial!=TEXT("resume")) return;
+    if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("coast") && Trial!=TEXT("field") && Trial!=TEXT("winter") && Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("armory") && Trial!=TEXT("cargo") && Trial!=TEXT("resume")) return;
     Drive=MakeShared<FReachDrive>();
     Drive->Trial=Trial;
     Drive->CrewCount=Count;

@@ -5,6 +5,30 @@
 
 namespace Weirline::Reach
 {
+struct CargoView
+{
+    int tile;
+    std::array<int,3> samples{-1,-1,-1};
+    int count=0;
+};
+inline CargoView cargoView(const Land& land,const State& state,int owner,int site)
+{
+    const int group=land.sites[site].group;
+    const auto& c=state.camp;
+    if(c.visited.test(site)) return {40+group};
+    if(actionAt(land,state,owner,site).blocked)
+        return {group==10?60:group==13?61:62};
+    const auto& p=state.crew[owner];
+    const auto partial=c.partial.find(site);
+    const bool searching=p.panel==Page::Loot && p.site==site;
+    if(!searching && partial==c.partial.end()) return {group};
+    CargoView view{20+group};
+    const Pile& stock=searching?p.contents:partial->second;
+    for(int i=0;i<Goods && view.count<int(view.samples.size());++i)
+        if(stock[i]) view.samples[view.count++]=i;
+    return view;
+}
+
 inline int weaponModel(const Camp& camp,const Runner& runner,int gun)
 {
     const int mask=runner.visibleParts>=0 && runner.gun==gun?runner.visibleParts:fittingMask(camp,runner,gun);

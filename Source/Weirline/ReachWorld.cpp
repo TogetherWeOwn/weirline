@@ -1,6 +1,7 @@
 #include "ReachHUD.h"
 
 #include "ReachStage.h"
+#include "Rules/ReachAppearance.h"
 #include "ReachMode.h"
 #include "ReachPalette.h"
 
@@ -155,6 +156,32 @@ void AReachHUD::FieldArt(int32 Id,R::Vec V,float Size,float Alpha)
         Glow(X+(Id==32?.12f*Span:0),Top+Span*.27f,Span*.45f,Ink(Id==32?0xFFBD63:0xFE5B25,F*Alpha));
     }
 }
+void AReachHUD::Container(int32 SiteId,float X,float Y,float Size)
+{
+    const R::CargoView View=R::cargoView(*Land,*Snapshot,MySeat,SiteId);
+    const bool bEmpty=Snapshot->camp.visited.test(SiteId);
+    const float Span=Size*PPM;
+    const float Lift=Span*.887f;
+    const float Alpha=FMath::Abs(AnchorX-X)<Span*.38f && Y>AnchorY && Y-AnchorY<Span*.69f?.39f:1.f;
+    Glow(X+Span*.092f,Y-Span*.081f,Span*.52f,Ink(0x0C1618,.74f*Alpha),1,.47f);
+    Glow(X,Y-Span*.041f,Span*.453f,Ink(0x090D0F,.9f*Alpha),1,.32f);
+    const float V=bEmpty?.68f:1.f;
+    Tile(EReachInk::Cargo,View.tile,X-Span*.5f,Y-Lift,Span,Span,FLinearColor(V,V,V,Alpha));
+    if(View.tile>=60)
+    {
+        Glow(X,Y-Span*.39f,Span*.13f,Ink(0xFF5029,.63f*Alpha),2);
+        return;
+    }
+    const float Part=Span*.204f;
+    for(int32 I=0;I<View.count;++I)
+    {
+        const float U=X+Part*.72f*(I-(View.count-1)*.5f);
+        const float T=Y-Span*(.348f+(I%2)*.041f);
+        Glow(U,T+Part*.23f,Part*.75f,Ink(0x091318,.96f*Alpha),1,.6f);
+        Tile(EReachInk::Items,View.samples[I],U-Part*.5f,T-Part*.5f,Part,Part,
+             FLinearColor(1,1,1,Alpha),I==1?-12.f:11.f);
+    }
+}
 void AReachHUD::Avatar(R::Vec V,R::Vec Facing,int32 Type,float Size,float Pace,bool bWalk,bool bStrike,float Hit,bool bDown,EReachInk Sheet)
 {
     float X,Y;Place(V,X,Y);
@@ -249,7 +276,7 @@ void AReachHUD::Sprites()
             bool bCache=Site.kind==R::Site::Cache;
             bool bTaken=(bCache || Site.kind==R::Site::Survey) && Snapshot->camp.visited.test(I);
             const bool bLift=Site.kind==R::Site::Ladder;
-            float Size=bLift?4.6f:ObjectWidth(Site.art);
+            const float Size=bCache?2.54f:bLift?4.6f:ObjectWidth(Site.art);
             auto Location=Site.display;
             if(Site.art==40)
             {
@@ -264,7 +291,7 @@ void AReachHUD::Sprites()
             const bool bEngaged=(Site.kind==R::Site::Source && (Snapshot->heat.pressure || bLinked)) ||
                 (Site.kind==R::Site::MastHead && bLinked) ||
                 (Site.kind==R::Site::Engine && Site.group==2 && (Snapshot->camp.signal&R::bit(13)));
-            int32 Sprite=bLift?120:Site.art+int32(bSwitch || (bCoastal && bCache && bTaken) || bHot || bEngaged);
+            int32 Sprite=bLift?120:Site.art+int32(bSwitch || bHot || bEngaged);
             if(bCoastal && Site.kind==R::Site::Orders) Sprite=36;
             if(bCoastal && Site.kind==R::Site::Trader) Sprite=38;
             if(bCoastal && Site.kind==R::Site::Clinic) Sprite=25;
@@ -274,7 +301,12 @@ void AReachHUD::Sprites()
                 Glow(X,Y,PPM*5.f,Ink(0xFF993C,.46f),0,.72f);
                 Ring(X,Y,PPM*5.f,.72f,float(Snapshot->heat.fires[Site.group])/R::Heat::burn,Ink(0xFFDC94,.63f),1.6f,60);
             }
-            if(Site.kind!=R::Site::Source)
+            if(bCache)
+            {
+                Place(Location,X,Y);
+                Container(I,X,Y,Size);
+            }
+            else if(Site.kind!=R::Site::Source)
                 FieldArt(Sprite,Location,Size,bTaken?.63f:1.f);
             else if(bEngaged)
             {
@@ -282,7 +314,7 @@ void AReachHUD::Sprites()
                 Glow(X,Y-PPM,PPM*1.56f,Ink(0xF4A256,.16f+.065f*FMath::Sin(Now*6.f)));
             }
             Place(Site.at,X,Y);
-            const float P=Y-PPM*Size*.68f;
+            const float P=Y-PPM*Size*(bCache && Snapshot->camp.partial.contains(I)?.852f:.68f);
             if(!bTaken)
             {
                 auto MarkColor=bCache?Gold:Aqua;
@@ -399,8 +431,13 @@ void AReachHUD::Sprites()
         case 6:
         {
             const auto& P=Snapshot->drops[I];
-            FieldArt(31,P.at,1.55f);
             Place(P.at,X,Y);
+            if(P.sealed) FieldArt(31,P.at,1.55f);
+            else
+            {
+                Glow(X+PPM*.07f,Y-PPM*.1f,PPM*.77f,Ink(0x0B1217,.93f),1,.49f);
+                Tile(EReachInk::Cargo,63,X-PPM*.81f,Y-PPM*1.35f,PPM*1.62f,PPM*1.62f);
+            }
             if(P.sealed || R::near(*Land,Walker->at,P.at))
                 Ring(X,Y,PPM*.62f,.43f,1,P.sealed?Aqua:Gold,1.5f,30);
             else

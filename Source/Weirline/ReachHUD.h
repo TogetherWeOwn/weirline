@@ -21,7 +21,7 @@ struct FReachDraw
     float Y;
     int32 Group,Index;
 };
-enum class EReachInk : uint8 { Surface, Hall, Vault, Span, Banks, Buildings, Cast, Items, Type, Light, Headland, Rangers, Littoral, Soundings, Glacier, Foundry, Frostkin, Faces, Plates, Count };
+enum class EReachInk : uint8 { Surface, Hall, Vault, Span, Banks, Buildings, Cast, Items, Type, Light, Headland, Rangers, Littoral, Soundings, Glacier, Foundry, Frostkin, Faces, Plates, Cargo, Count };
 
 UCLASS()
 class AReachHUD : public AHUD
@@ -80,6 +80,7 @@ private:
     void Details(const Weirline::Reach::Row& Item,float X,float Y,float Width,float Height);
     void Avatar(Weirline::Reach::Vec V,Weirline::Reach::Vec Facing,int32 Type,float Size,
                 float Stride,bool bWalk,bool bStrike,float Hit,bool bDown,EReachInk Sheet=EReachInk::Cast);
+    void Container(int32 SiteId,float X,float Y,float Size);
     void FieldArt(int32 Id,Weirline::Reach::Vec V,float Size,float Alpha=1);
     void Glow(float X,float Y,float Radius,FLinearColor Tint,int32 Shape=0,float Squish=1);
     void Tile(EReachInk Which,int32 Id,float X,float Y,float Width,float Height,
