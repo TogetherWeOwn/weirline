@@ -9,6 +9,15 @@ namespace Weirline::Reach
 {
 const char* district(Vec p)
 {
+    if(zone(p)==Zone::Tollwater)
+    {
+        const auto t=p-MarketOrigin;
+        if(t.y>49 && t.y<61) return "Last Tram";
+        if(t.x<40) return t.y<33?"The Lodgings":t.y<65?"Shunt House":"South Quay";
+        if(t.x<48) return "Flood Cut";
+        if(t.x<89) return t.y<49?"Glass Market":"The Dispensary";
+        return t.y<49?"Weighbridge":"East Dispatch";
+    }
     if(zone(p)==Zone::Glacier)
     {
         const float y=p.y-GlacierY;
@@ -42,6 +51,7 @@ const char* district(Vec p)
 
 bool sheltered(Vec p)
 {
+    if(zone(p)==Zone::Tollwater) return distance(p,SouthQuay)<9 || distance(p,Dispatch)<7;
     if(zone(p)==Zone::Glacier) return distance(p,Alpine)<9 || distance(p,Summit)<7;
     if(zone(p)==Zone::Headland) return distance(p,Harbour)<8 || distance(p,Refuge)<8;
     return (p.x>=17 && p.x<=43 && p.y>=82 && p.y<=102) ||
@@ -297,10 +307,12 @@ Land::Land()
     site("Tram wind meter",{406,68},Site::Survey,Tripod);
     site("Cape wind meter",{405,10},Site::Survey,Tripod);
     glacier();
+    tollwater();
 }
 
 Vec Land::entry(Vec p) const
 {
+    if(zone(p)==Zone::Tollwater) return SouthQuay;
     if(zone(p)==Zone::Glacier) return Alpine;
     if(zone(p)==Zone::Headland) return Harbour;
     if(zone(p)==Zone::PressureVault) return Deep;

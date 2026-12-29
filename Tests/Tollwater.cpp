@@ -1,0 +1,223 @@
+#include "ReachMenu.h"
+#include "ReachNetwork.h"
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+
+using namespace Weirline::Reach;
+
+struct Ledger final: Register
+{
+    bool online=true;
+    std::string last;
+    bool write(const Camp& next) override
+    {
+        if(!online) return false;
+        last=pack(next);
+        assert(unpack(last)==next);
+        return true;
+    }
+};
+
+static void advance(Game& g,int frames=99)
+{
+    while(frames-->0) g.tick();
+}
+static int indexOf(const Land& land,Site type,int group=0,Zone area=Zone::Tollwater)
+{
+    for(int i=0;i<int(land.sites.size());++i)
+    {
+        const auto& s=land.sites[i];
+        if(s.kind==type && s.group==group && zone(s.at)==area) return i;
+    }
+    std::abort();
+}
+static void still(Game& g)
+{
+    for(auto& f:g.state.threats) f=Foe{};
+}
+static void rail()
+{
+    Ledger disk;
+    Game g(disk,{});
+    still(g);
+    auto& p=g.state.crew[g.join()];
+    auto& q=g.state.crew[g.join()];
+    const int safe=indexOf(g.land,Site::Cache,24);
+    for(int i=0;i<3;++i)
+    {
+        const auto& rail=Rails[i];
+        assert(g.land.open(rail.at) && !sheltered(rail.at));
+        p.at=q.at=rail.at;
+        p.invulnerable=q.invulnerable=0;
+        q.bag.count[Boots]=1;
+        p.hp=q.hp=100;
+        g.state.time=149-rail.lead;
+        g.tick();
+        assert(p.hp==76 && q.hp==94);
+        const int panel=g.land.isolators[i];
+        p.at=q.at=g.land.sites[panel].at;
+        p.bag.count[Fuse]=1;
+        assert(liveCount(g.land,g.state.camp)==3-i);
+        assert(g.act(0,Button::Use));
+        assert(p.remaining==1);
+        assert(g.act(0,Button::Close));
+        advance(g,36);
+        assert(liveRail(g.land,g.state.camp,i));
+        disk.online=false;
+        assert(g.act(0,Button::Use));
+        advance(g,36);
+        assert(liveRail(g.land,g.state.camp,i) && p.bag.count[Fuse]==1);
+        disk.online=true;
+        assert(g.act(0,Button::Use) && g.act(1,Button::Use));
+        assert(p.remaining<q.remaining);
+        advance(g);
+        assert(g.state.camp.revision==i+1 && !liveRail(g.land,g.state.camp,i));
+        assert(actionAt(g.land,g.state,0,safe).blocked);
+        q.at=rail.at;
+        advance(g,150);
+        assert(q.hp==94);
+        Frame other;
+        assert(decode(encode(g.state,1),g.land,other));
+        assert(!liveRail(g.land,other.state.camp,i) && other.state.crew[0].bag.empty());
+    }
+    auto saved=unpack(disk.last);
+    assert(saved && !liveCount(g.land,*saved));
+    Game resumed(disk,*saved);
+    assert(!liveCount(resumed.land,resumed.state.camp));
+    assert(weigherAlive(resumed.land,resumed.state.camp));
+    assert(actionAt(resumed.land,resumed.state,0,safe).blocked);
+    for(int n=0;n<int(resumed.land.spawns.size());++n)
+        if(resumed.land.spawns[n].type==Hostile::Weighmaster) resumed.state.camp.cleared.mark(n);
+    assert(!actionAt(resumed.land,resumed.state,0,safe).blocked);
+}
+static void cargo()
+{
+    Ledger disk;
+    Game initial(disk,{});
+    auto& m=initial.state.crew[initial.join()];
+    m.at=initial.land.sites[indexOf(initial.land,Site::Ferry,0,Zone::Lowlands)].at;
+    assert(initial.act(0,Button::Use) && !initial.act(0,Button::Travel,8));
+    initial.state.camp.finished=bit(18);
+    assert(!initial.act(0,Button::Travel,9) && initial.act(0,Button::Travel,8));
+    advance(initial,65);
+    assert(m.at==SouthQuay && sheltered(m.at));
+    assert(initial.land.sites.at(objective(initial.land,initial.state,0)).kind==Site::Survey);
+
+    Camp clear=initial.state.camp;
+    for(int n:initial.land.isolators) clear.visited.mark(n);
+    for(int n=0;n<int(initial.land.spawns.size());++n) clear.cleared.mark(n);
+    Game g(disk,clear);
+    auto& p=g.state.crew[g.join()];
+    auto& q=g.state.crew[g.join()];
+    const int safe=indexOf(g.land,Site::Cache,24);
+    p.at=q.at=g.land.sites[safe].at;
+    assert(objective(g.land,g.state,0)==safe);
+    assert(g.act(0,Button::Use) && g.act(1,Button::Use));
+    advance(g,33);
+    assert(p.contents[FreightSeal]==1 && q.contents[FreightSeal]==1);
+    disk.online=false;
+    assert(!g.act(0,Button::Take,FreightSeal) && p.bag.empty());
+    disk.online=true;
+    assert(g.act(1,Button::Take,FreightSeal) && !g.act(0,Button::Take,FreightSeal));
+    assert(p.contents[FreightSeal]==0 && q.bag.count[FreightSeal]==1);
+    assert(g.act(0,Button::Close) && g.act(1,Button::Close));
+    assert(g.land.sites.at(objective(g.land,g.state,1)).kind==Site::Mooring);
+    assert(g.land.sites.at(objective(g.land,g.state,0)).kind==Site::Mooring);
+    assert(!g.state.camp.partial.at(safe)[FreightSeal]);
+    auto snapshot=unpack(disk.last);
+    assert(snapshot->partial.at(safe)[Spool]==2);
+    Game copy(disk,*snapshot);
+    auto& prior=copy.state.crew[copy.join()];
+    prior.at=g.land.sites[safe].at;
+    assert(copy.act(0,Button::Use));
+    advance(copy,32);
+    assert(!prior.contents[FreightSeal] && prior.contents[Spool]==2);
+    q.at=g.land.sites[indexOf(g.land,Site::Mooring)].at;
+    disk.online=false;
+    assert(g.act(1,Button::Use));
+    advance(g);
+    assert(q.bag.count[FreightSeal] && !g.state.camp.stock[FreightSeal]);
+    disk.online=true;
+    assert(g.act(1,Button::Use));
+    advance(g);
+    assert(q.at==Home && q.bag.empty() && g.state.camp.stock[FreightSeal]==1);
+    q.at=g.land.sites[indexOf(g.land,Site::Orders,0,Zone::Lowlands)].at;
+    auto& c=g.state.camp;
+    assert(g.act(1,Button::Use) && g.act(1,Button::Accept,22,c.revision));
+    assert(g.act(1,Button::Submit,22,c.revision));
+    assert(!g.act(1,Button::Submit,22,c.revision));
+    assert(c.done(22) && !c.stock[FreightSeal] && unlocked(c,9));
+    const auto latest=unpack(disk.last);
+    assert(latest && unlocked(*latest,9));
+    Bag bag;
+    assert(transact(c,bag,disk,{c.revision,Deal::Rest,0,1})==Result::Good);
+    assert(unlocked(c,9) && weigherAlive(g.land,c) && liveCount(g.land,c)==3 && !c.partial.contains(safe));
+    assert(actionAt(g.land,g.state,1,safe).blocked);
+}
+
+static void consumables()
+{
+    Ledger disk;
+    Game g(disk,{});
+    still(g);
+    auto& p=g.state.crew[g.join()];
+    p.at=SouthQuay;
+    p.bag.count[Ration]=1;
+    p.bag.count[Rattle]=2;
+    p.water=7;p.hp=52;p.stamina=44;
+    assert(g.act(0,Button::Bag) && g.act(0,Button::Consume,Ration));
+    assert(!p.bag.count[Ration] && p.hp==74 && p.stamina==100 && !p.water);
+    p.at=MarketOrigin+Vec{13,77.2f};
+    p.aim={0,-1};
+    assert(!g.act(0,Button::Consume,Rattle) && p.bag.count[Rattle]==2);
+    p.at=SouthQuay;
+    p.aim={1,0};
+    auto& f=g.state.threats.back();
+    f.at=f.destination=p.at+Vec{14,0};
+    f.hp=100;f.stance=Stance::Roam;f.wait=3;
+    assert(g.act(0,Button::Consume,Rattle) && p.bag.count[Rattle]==1 && p.panel==Page::Field);
+    const auto toss=g.state.effects.back();
+    assert(toss.kind==Cue::Clatter && toss.to.x>p.at.x+11 && g.land.open(toss.to));
+    advance(g,8);
+    assert(f.stance==Stance::Roam);
+    advance(g,1);
+    assert(f.stance==Stance::Listen && f.destination==toss.to);
+    Frame view;
+    auto wire=encode(g.state,0);
+    assert(decode(wire,g.land,view) && view.state.crew[0].bag.count[Rattle]==1);
+    wire[0]=8;
+    assert(!decode(wire,g.land,view));
+    f.aim={1,0};f.marked=p.at;
+    const auto fork=blast(Hostile::Weighmaster,f);
+    assert(fork.count==3 && fork.hits(p.at) && fork.hits(p.at+Vec{2,4}) && !fork.hits(p.at-Vec{3,0}));
+}
+static void records()
+{
+    Camp c;
+    c.stock[Heater]=1;
+    c.finished=bit(18);
+    c.partial[140][Battery]=1;
+    auto old=pack(c);
+    assert(old.starts_with("WL5/") && unpack(old)==c);
+    c.partial[172][Ration]=2;
+    const auto next=pack(c);
+    assert(next.starts_with("WL6/") && unpack(next)==c);
+    for(std::size_t n=0;n<next.size();++n) assert(!unpack(next.substr(0,n)));
+    auto malformed=next;
+    malformed[2]='5';
+    assert(!unpack(malformed));
+    c.partial.erase(172);
+    assert(pack(c)==old);
+    c.stock[Boots]=1;
+    c.stock[FreightSeal]=1;
+    assert(unpack(pack(c))==c);
+}
+int main()
+{
+    records();
+    rail();
+    cargo();
+    consumables();
+    std::puts("Tollwater: safe access, power failure and retry, shared claim, banking, new shift, sound lure and old records.");
+}

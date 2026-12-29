@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -30,18 +31,21 @@ inline constexpr int LittoralArt=300, AlpineArt=400;
 inline constexpr float GlacierY=160;
 inline constexpr Vec Alpine{13,GlacierY+96}, Summit{135,GlacierY+16};
 inline constexpr Vec Well{74,GlacierY+61}, Mast{72,GlacierY+22};
+inline constexpr Vec MarketOrigin{180,160},SouthQuay{193,242},Dispatch{292,238};
+inline constexpr int MarketArt=800;
 inline constexpr float Radius=.34f;
 inline constexpr int Bank=200, Drawbridge=201, Bulkhead=202;
 
-enum class Zone : std::uint8_t { Lowlands, Condenser, PressureVault, Headland, Glacier };
+enum class Zone : std::uint8_t { Lowlands, Condenser, PressureVault, Headland, Glacier, Tollwater };
 enum class Site : std::uint8_t
 {
     Store, Workbench, Orders, Trader, Clinic, Mooring, Ladder, Cache, Beacon, Ferry, Engine, Survey, Stove, Source, MastHead
 };
-enum class Hostile : std::uint8_t { Forager, Rifle, Brute, Skitter, Warden, Smelter, Matron, Hound, Spear, Rockback, Lamplighter, Lynx, Hunter, Ox, Auger };
+enum class Hostile : std::uint8_t { Forager, Rifle, Brute, Skitter, Warden, Smelter, Matron, Hound, Spear, Rockback, Lamplighter, Lynx, Hunter, Ox, Auger,
+                                    FloodDog, YardScout, Breaker, Weighmaster };
 constexpr bool boss(Hostile kind)
 {
-    return kind==Hostile::Matron || kind==Hostile::Lamplighter || kind==Hostile::Auger;
+    return kind==Hostile::Matron || kind==Hostile::Lamplighter || kind==Hostile::Auger || kind==Hostile::Weighmaster;
 }
 struct Station
 {
@@ -64,16 +68,22 @@ struct Obstacle
 constexpr float chargeRadius(Hostile kind)
 {
     if(kind==Hostile::Ox) return 1.05f;
+    if(kind==Hostile::FloodDog) return .79f;
     if(kind==Hostile::Lynx || kind==Hostile::Hound) return .74f;
     return 0;
 }
 struct Nest { Vec at; Hostile type; int level; };
 struct Sign { Vec at; const char* label; };
 struct Fence { Vec low, high; };
-constexpr Zone zone(Vec p) { return p.y>=140?Zone::Glacier:p.x<170?Zone::Lowlands:p.x<250?Zone::Condenser:p.x<332?Zone::PressureVault:Zone::Headland; }
+constexpr Zone zone(Vec p)
+{
+    if(p.y>=140) return p.x<170?Zone::Glacier:Zone::Tollwater;
+    return p.x<170?Zone::Lowlands:p.x<250?Zone::Condenser:p.x<332?Zone::PressureVault:Zone::Headland;
+}
 constexpr Fence extent(Zone z)
 {
     if(z==Zone::Glacier) return {{0,GlacierY},{144,GlacierY+112}};
+    if(z==Zone::Tollwater) return {MarketOrigin,{308,256}};
     if(z==Zone::Headland) return {{340,0},{468,96}};
     if(z==Zone::Condenser) return {{180,0},{244,64}};
     if(z==Zone::PressureVault) return {{260,0},{324,64}};
@@ -90,6 +100,7 @@ public:
     std::vector<Obstacle> walls;
     std::vector<Nest> spawns;
     std::vector<Sign> signs;
+    std::array<int,3> isolators{};
     Vec entry(Vec at) const;
     bool open(Vec at, bool bridge=false) const;
     float ray(Vec from, Vec to, bool feet, bool bridge) const;
@@ -100,5 +111,6 @@ public:
 private:
     void headland();
     void glacier();
+    void tollwater();
 };
 }

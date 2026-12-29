@@ -9,8 +9,9 @@ namespace Weirline::Reach
 namespace
 {
 constexpr int SaveLimit=1000000000;
-constexpr Vec Landings[]={WestLock,{10,47},{93,32},{136,79},Harbour,Refuge,Alpine,Summit};
-constexpr const char* Destinations[]={"Ropewalk","Rushbank","Switchback","Saltglass","Keel Yard","Cove Nine","Stone Tram","Summit Line"};
+constexpr Vec Landings[]={WestLock,{10,47},{93,32},{136,79},Harbour,Refuge,Alpine,Summit,SouthQuay,Dispatch};
+constexpr const char* Destinations[]={"Ropewalk","Rushbank","Switchback","Saltglass","Keel Yard","Cove Nine","Stone Tram","Summit Line","South Quay","East Dispatch"};
+static_assert(std::size(Landings)==std::size(Destinations));
 constexpr Weapon Arms[]={
     {RifleAmmo,9,36,1,34,21,.035f,.34f,1.42f},
     {RifleAmmo,18,54,1,20,17,.078f,.108f,1.74f},
@@ -32,8 +33,13 @@ constexpr Species Fauna[]={
     {"Lynx",60,5.25f,4.2f,17,.6f,1.18f,12,false},
     {"Icicle",102,2.4f,20,30,1.42f,2.12f,22,true},
     {"Hearth ox",230,2.7f,6.8f,33,1.25f,1.6f,15,false},
-    {"The Auger",900,1.9f,22,44,1.42f,1.58f,24,true}
+    {"The Auger",900,1.9f,22,44,1.42f,1.58f,24,true},
+    {"Flood dog",68,5.1f,4.6f,19,.75f,1.21f,13,false},
+    {"Yard scout",111,2.6f,17,28,1.22f,1.86f,19,true},
+    {"Gate breaker",194,2.3f,3.4f,33,1.15f,1.85f,14,false},
+    {"The Weighmaster",940,1.78f,21,42,1.55f,1.73f,23,true}
 };
+static_assert(std::size(Fauna)==int(Hostile::Weighmaster)+1);
 constexpr Part Supply[][3]={
     {{Cable,2},{Scrap,3},{Cloth,1}},
     {{Copper,2},{Cell,1},{Scrap,2}},
@@ -54,7 +60,12 @@ constexpr Part Supply[][3]={
     {{Quartz,2},{Coal,2},{RifleAmmo,24}},
     {{IceAxe,1},{HeavyAmmo,8},{Trauma,1}},
     {{Quartz,3},{Lining,1},{Tonic,1}},
-    {{Battery,1},{Heater,1},{Bearing,2}}
+    {{Battery,1},{Heater,1},{Bearing,2}},
+    {{Spool,2},{Fuse,1},{Pitch,1}},
+    {{Salt,2},{Fish,2},{Ration,1}},
+    {{Pitch,2},{Rattle,1},{RifleAmmo,24}},
+    {{Fuse,2},{Tonic,1},{HeavyAmmo,8}},
+    {{FreightSeal,1},{Spool,2},{Tonic,2}}
 };
 bool inRange(int id,std::size_t n) { return id>=0 && std::size_t(id)<n; }
 bool ready(const Runner& p) { return p.here && p.hp>0; }
@@ -87,7 +98,7 @@ const char* activity(Task task)
     case Task::Stoke:return "Lighting stove";
     case Task::Prime:return "Pumping steam";
     case Task::Link:return "Charging High Signal";
-    case Task::Survey:return "Recording a reading";
+    case Task::Survey:return "Working at station";
     case Task::Rescue:return "Calling the rescue skiff";
     default:return "";
     }
@@ -106,6 +117,8 @@ float sunlight(int frame,int day)
 }
 bool unlocked(const Camp& camp,int destination)
 {
+    if(destination==8) return camp.done(18);
+    if(destination==9) return camp.done(18) && camp.done(22);
     if(destination==6) return camp.done(13);
     if(destination==7) return camp.done(13) && (camp.signal&bit(12));
     if(destination==4) return (camp.signal&bit(7))!=0;
@@ -193,6 +206,8 @@ void Game::populate()
     populateRegion(Zone::Headland);
     dice=std::uint32_t(c.day)*0x851273u;
     populateRegion(Zone::Glacier);
+    dice=std::uint32_t(c.day)*0x168D31u;
+    populateRegion(Zone::Tollwater);
     dice=checkpoint;
 }
 void Game::populateRegion(Zone territory)
@@ -371,6 +386,11 @@ SiteAction actionAt(const Land& land,const State& state,int who,int site)
         return {"Ride lift"};
     case Site::Cache:
         if(c.visited.test(site)) return {"Empty","Empty this shift"};
+        if(s.group==24)
+        {
+            if(liveCount(land,c)) return {"Locked","Disconnect the three rail breakers this shift"};
+            if(weigherAlive(land,c)) return {"Locked","The Weighmaster guards the bonded safe"};
+        }
         if(s.group==19 && (!(c.signal&bit(13)) || augerAlive(land,state)))
             return {"Locked","Release the cell at the drill spindle"};
         if(s.group==13 && (!(c.signal&bit(11)) || lamplighterAlive(land,state)))
@@ -418,6 +438,11 @@ SiteAction actionAt(const Land& land,const State& state,int who,int site)
         if(!state.heat.pressure) return {"No pressure","Start the pump at the glacial well"};
         return {"Charge"};
     case Site::Survey:
+        if(zone(s.at)==Zone::Tollwater)
+        {
+            if(c.visited.test(site)) return {"Isolated","Power stays off until the next shift"};
+            return {"Disconnect"};
+        }
         if(c.visited.test(site)) return {"Recorded","Recorded this shift"};
         return {"Record"};
     }
@@ -451,6 +476,7 @@ bool Game::use(int id)
     case Site::MastHead:return begin(p,Task::Link,site,1.5f);
     case Site::Survey:
         noise(p.at,16.f);
+        if(zone(s.at)==Zone::Tollwater && p.bag.count[Fuse]) return begin(p,Task::Survey,site,1.f);
         return begin(p,Task::Survey,site,c.trained(Skill::Locksmith)?2.f:3.f);
     case Site::Cache:
         if(caches[site]==Pile{})
@@ -530,7 +556,15 @@ void Game::finish(int id)
         next.visited.mark(site);
         if(!store(std::move(next))) {p.message(report(Result::Offline));break;}
         effect(Cue::Collect,p.at,p.at,id);
-        p.message(std::string("Reading saved  /  ")+s.name);
+        if(zone(s.at)==Zone::Tollwater)
+        {
+            const auto remaining=liveCount(land,state.camp);
+            for(auto& mate:state.crew)
+                if(mate.here && zone(mate.at)==Zone::Tollwater)
+                    mate.message(remaining?std::string(s.name)+" off  /  "+std::to_string(remaining)+" live":
+                                 "All lines safe. Check the weighbridge",4);
+        }
+        else p.message(std::string("Reading saved  /  ")+s.name);
         break;
     }
     case Task::Open:
@@ -613,7 +647,7 @@ bool Game::claim(int id,int item)
 bool Game::consume(int id,int item)
 {
     auto& p=state.crew[id];
-    if(item!=Wrap && item!=Trauma && item!=Stew && item!=Flask && item!=Tonic && item!=Broth) return false;
+    if(item!=Wrap && item!=Trauma && item!=Stew && item!=Flask && item!=Tonic && item!=Broth && item!=Ration) return false;
     bool supply=item==Wrap && p.dressings>0;
     if(!supply && !p.bag.count[item]) return false;
     if(item==Wrap || item==Trauma)
@@ -625,13 +659,14 @@ bool Game::consume(int id,int item)
     else
     {
         p.stamina=100;
-        p.water=std::min(100.f,p.water+(item==Stew?30:70));
+        p.water=std::clamp(p.water+(item==Ration?-10:item==Stew?30:70),0.f,100.f);
+        if(item==Ration) p.hp=std::min(100.f,p.hp+22);
         if(item==Broth) {p.warmth=std::min(100.f,p.warmth+60);p.hp=std::min(100.f,p.hp+15);}
         if(item==Stew) p.hp=std::min(100.f,p.hp+28);
         if(item==Tonic) {p.hp=std::min(100.f,p.hp+35);p.bleeding=0;}
     }
     if(supply) --p.dressings; else --p.bag.count[item];
-    p.message(item==Flask?"Refreshed":item==Stew?"Recovered strength":item==Broth?"Warmed up":"Wound treated");
+    p.message(item==Flask?"Refreshed":item==Stew || item==Ration?"Recovered strength":item==Broth?"Warmed up":"Wound treated");
     effect(Cue::Aid,p.at,p.at,id);
     return true;
 }
@@ -689,7 +724,23 @@ bool Game::act(int id,Button key,int arg,int revision)
             noise(p.at,30);
             return begin(p,Task::Rescue,Flare,state.camp.trained(Skill::BoatDrill)?4.f:5.f);
         }
-        if(chosen==Stew || chosen==Flask || chosen==Tonic || chosen==Broth) return consume(id,chosen);
+        if(chosen==Rattle && p.bag.count[Rattle])
+        {
+            const auto dir=p.aim.unit();
+            const auto reach=dir*12.f;
+            const float length=12.f*land.ray(p.at,p.at+reach,true,state.camp.has(Winch))-.15f;
+            const auto ends=p.at+dir*length;
+            if(length<2.f || distance(p.at,ends)<2.f || !land.open(ends,state.camp.has(Winch)) || zone(p.at)!=zone(ends))
+            {
+                p.message("Face an open lane first");
+                return false;
+            }
+            --p.bag.count[Rattle];
+            close(p);
+            effect(Cue::Clatter,p.at,ends,id);
+            return true;
+        }
+        if(chosen==Stew || chosen==Flask || chosen==Tonic || chosen==Broth || chosen==Ration) return consume(id,chosen);
         if(chosen!=Wrap && chosen!=Trauma) return false;
         if(p.hp>=100 && !p.bleeding) {p.message("In good health");return false;}
         if(!p.bag.count[chosen] && !(chosen==Wrap && p.dressings))

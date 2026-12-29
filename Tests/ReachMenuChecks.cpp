@@ -22,14 +22,19 @@ int main()
         assert(!a.empty() && !b.empty());
         if(spot.kind==Site::Cache)
         {
-            bool guarded=spot.group==10 || spot.group==13 || spot.group==19;
+            bool guarded=spot.group==10 || spot.group==13 || spot.group==19 || spot.group==24;
             assert(guarded?(start.blocked && a=="Locked"):(!start.blocked && a=="Search"));
             assert(b=="Empty" && done.blocked);
             late.camp.visited={};
+            for(int panel:l.isolators) late.camp.visited.mark(panel);
             auto access=actionAt(l,late,0,i);
             assert(std::string_view(access.label)=="Search" && !access.blocked);
         }
-        if(spot.kind==Site::Survey) assert(a=="Record" && !start.blocked && b=="Recorded" && done.blocked);
+        if(spot.kind==Site::Survey)
+        {
+            if(zone(spot.at)==Zone::Tollwater) assert(a=="Disconnect" && !start.blocked && b=="Isolated" && done.blocked);
+            else assert(a=="Record" && !start.blocked && b=="Recorded" && done.blocked);
+        }
         if(spot.kind==Site::Beacon && spot.group) assert(a=="Activate" && !start.blocked && b=="Active" && done.blocked);
         if(spot.kind==Site::Engine)
         {
@@ -54,7 +59,7 @@ int main()
     assert(blue.rows.front().primary.arg==Winch && blue.rows.front().status=="READY");
     s.camp.built|=bit(Winch);
     assert(menu(l,s,0,0,{}).rows[0].primary.kind==Local::None);
-    std::uint64_t recipes=0;
+    std::array<bool,Goods> recipes{};
     Locations sites{};
     assert(l.sites.size()<=Locations::limit && l.spawns.size()<=Locations::limit);
     for(int k=1;k<=int(Page::Guide);++k)
@@ -69,14 +74,14 @@ int main()
             for(auto& row:m.rows)
             {
                 assert(!row.title.empty() && row.icon>=0 && row.icon<Goods);
-                if(row.recipe>=0) recipes|=bit(row.recipe);
+                if(row.recipe>=0) recipes.at(row.recipe)=true;
                 if(row.primary.kind==Local::Pin) sites.mark(row.primary.arg);
             }
         }
     }
-    for(const auto& r:plans()) assert(recipes&bit(r.product));
+    for(const auto& r:plans()) assert(recipes.at(r.product));
     p.panel=Page::Chart;
-    for(Vec at:{Sump,Deep,Harbour,Alpine})
+    for(Vec at:{Sump,Deep,Harbour,Alpine,SouthQuay})
     {
         p.at=at;
         for(int tab=0;tab<3;++tab)

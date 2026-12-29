@@ -16,7 +16,7 @@ enum class Button : std::uint8_t
     Rally, SetDown, Attach, Detach, LoadKit, Lift
 };
 enum class Task : std::uint8_t { Free, Open, Extract, Descend, Revive, Return, Dress, Signal, Restart, Rescue, Survey, Stoke, Prime, Link };
-enum class Cue : std::uint8_t { Shot, Burst, Blast, Enemy, Hit, Fall, Alert, Lift, Trade, Collect, Reload, Aid, Step, Swing, Fracture, Steam, Ignite };
+enum class Cue : std::uint8_t { Shot, Burst, Blast, Enemy, Hit, Fall, Alert, Lift, Trade, Collect, Reload, Aid, Step, Swing, Fracture, Steam, Ignite, Clatter, Arc };
 struct Input
 {
     Vec move{}, aim{};
@@ -156,6 +156,19 @@ bool near(const Land& land,Vec from,Vec to);
 bool lamplighterAlive(const Land& land,const State& state);
 bool matronAlive(const Land& land,const State& state);
 bool augerAlive(const Land& land,const State& state);
+bool weigherAlive(const Land& land,const Camp& camp);
+struct Rail
+{
+    Vec at,half;
+    int lead;
+    bool contains(Vec p) const;
+    int untilPulse(int time) const;
+};
+inline constexpr Rail Rails[]={
+    {{224,215},{4,3.8f},0},{{251,226},{6,2},63},{{272,189},{3.5f,6},93}
+};
+bool liveRail(const Land& land,const Camp& camp,int rail);
+int liveCount(const Land& land,const Camp& camp);
 bool unlocked(const Camp& camp,int destination);
 Vec landing(int destination);
 const char* landingName(int destination);

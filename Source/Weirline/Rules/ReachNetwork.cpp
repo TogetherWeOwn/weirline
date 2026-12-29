@@ -122,7 +122,7 @@ struct InputStream
         pile(p.contents);p.noteTime=fine();p.note=text(256);
     }
 };
-constexpr int WireVersion=8;
+constexpr int WireVersion=9;
 }
 Bytes encode(const State& state,int owner)
 {
@@ -230,7 +230,7 @@ bool decode(std::span<const std::uint8_t> data,const Land& land,Frame& out)
     {
         int kind=in.byte();
         if(kind==255) break;
-        if(kind>int(Cue::Ignite)) return false;
+        if(kind>int(Cue::Arc)) return false;
         Effect e;
         e.kind=Cue(kind);e.born=s.frame-in.byte(12);
         e.from=in.point();e.to=in.point();e.source=in.byte(CrewSize)-1;

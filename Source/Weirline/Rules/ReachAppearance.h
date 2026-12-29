@@ -15,14 +15,16 @@ inline CargoView cargoView(const Land& land,const State& state,int owner,int sit
 {
     const int group=land.sites[site].group;
     const auto& c=state.camp;
-    if(c.visited.test(site)) return {40+group};
+    const int base=group<20?group:64+(group-20)*3;
+    const int step=group<20?20:1;
+    if(c.visited.test(site)) return {base+2*step};
     if(actionAt(land,state,owner,site).blocked)
-        return {group==10?60:group==13?61:62};
+        return {group==10?60:group==13?61:group==19?62:79};
     const auto& p=state.crew[owner];
     const auto partial=c.partial.find(site);
     const bool searching=p.panel==Page::Loot && p.site==site;
-    if(!searching && partial==c.partial.end()) return {group};
-    CargoView view{20+group};
+    if(!searching && partial==c.partial.end()) return {base};
+    CargoView view{base+step};
     const Pile& stock=searching?p.contents:partial->second;
     for(int i=0;i<Goods && view.count<int(view.samples.size());++i)
         if(stock[i]) view.samples[view.count++]=i;

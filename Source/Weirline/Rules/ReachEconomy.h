@@ -18,7 +18,8 @@ enum Item : int
     Winch, Radio, Still, Bench, Cot, Locker, Furnace, Dynamo,
     Ticket, Token, Compass, Lantern, Stew, Fish, Flask, Key,
     Helm, TideBook, Gauge, Helix, Kelp, Tonic, Gimbal, Flare,
-    Coat, Broth, IceAxe, Battery, Quartz, Insulator, Lining, Heater, Goods
+    Coat, Broth, IceAxe, Battery, Quartz, Insulator, Lining, Heater,
+    FreightSeal, Fuse, Spool, Salt, Pitch, Boots, Rattle, Ration, Goods
 };
 struct Good
 {
@@ -74,7 +75,7 @@ struct Locations
 };
 
 enum class Skill : std::uint8_t { Wayfinding, Triage, Portage, Locksmith, BoatDrill, SteadyHands, Count };
-inline constexpr int FieldCount=18;
+inline constexpr int FieldCount=22;
 inline constexpr int RecordLimit=16384;
 struct Camp
 {

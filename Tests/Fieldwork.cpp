@@ -46,7 +46,7 @@ static void allJobs()
         assert(c.coins==24+j.reward && c.renown==j.reward && c.paid==bit(job));
         Camp after=c;
         assert(claimField(l,c,job)==Result::Known && c==after);
-        assert(pack(c).starts_with(job<14?"WL4/":"WL5/") && unpack(pack(c))==c);
+        assert(pack(c).starts_with(job<14?"WL4/":job<18?"WL5/":"WL6/") && unpack(pack(c))==c);
     }
     assert(total==FieldCount);
     Camp c;

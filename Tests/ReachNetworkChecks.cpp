@@ -53,7 +53,7 @@ int main()
     auto& friendRunner=g.state.crew[other];
     friendRunner.bag.count[Key]=2;
     friendRunner.message("crew-only message");
-    for(auto cue:{Cue::Ignite,Cue::Fracture,Cue::Steam})
+    for(auto cue:{Cue::Ignite,Cue::Fracture,Cue::Steam,Cue::Arc,Cue::Clatter})
     {
         g.state.effects.clear();
         g.state.effects.push_back({g.state.frame,cue,g.state.crew[id].at,g.state.crew[id].at,id});

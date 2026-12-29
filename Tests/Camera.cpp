@@ -5,7 +5,7 @@
 using namespace Weirline::Reach;
 int main()
 {
-    for(auto scene:{Zone::Lowlands,Zone::Condenser,Zone::PressureVault,Zone::Headland,Zone::Glacier})
+    for(auto scene:{Zone::Lowlands,Zone::Condenser,Zone::PressureVault,Zone::Headland,Zone::Glacier,Zone::Tollwater})
         for(float width:{27.f,40.f,60.f,82.f})
             for(float ratio:{1.3333f,1.7778f,2.4f})
             {

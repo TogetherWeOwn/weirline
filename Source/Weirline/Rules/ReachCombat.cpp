@@ -29,6 +29,13 @@ bool Blast::hits(Vec p) const
 }
 Blast blast(Hostile kind,const Foe& f)
 {
+    if(kind==Hostile::Weighmaster)
+    {
+        const auto axis=f.aim.unit();
+        const Vec side=Vec{-axis.y,axis.x}*3.4f;
+        const auto fork=f.marked+axis*2.35f;
+        return {{f.marked,fork-side,fork+side},3,2.25f};
+    }
     if(kind==Hostile::Auger)
     {
         const auto axis=f.aim.unit()*3.75f;
@@ -85,6 +92,22 @@ void Game::advance(int id)
     const bool safe=sheltered(p.at);
     if(!safe)
     {
+        if(zone(p.at)==Zone::Tollwater)
+        {
+            for(int i=0;i<int(std::size(Rails));++i)
+            {
+                const auto& rail=Rails[i];
+                if(!rail.contains(p.at) || !liveRail(land,c,i)) continue;
+                const int ticks=rail.untilPulse(state.time);
+                if(ticks==48) effect(Cue::Alert,p.at,p.at,id);
+                if(ticks==0)
+                {
+                    effect(Cue::Arc,rail.at,p.at,-1);
+                    harm(id,p.bag.count[Boots]?6.f:24.f,false);
+                    if(p.hp<=0) return;
+                }
+            }
+        }
         if(zone(p.at)==Zone::Headland)
         {
             const auto storm=squall(state.time);
@@ -209,7 +232,7 @@ void Game::strike(int id,bool melee)
             if(f.stance==Stance::Dead || zone(f.at)!=zone(p.at)) continue;
             const auto type=land.spawns[k].type;
             const float radius=boss(type)?1.22f:
-                (type==Hostile::Brute || type==Hostile::Rockback || type==Hostile::Ox)?.74f:.57f;
+                (type==Hostile::Brute || type==Hostile::Rockback || type==Hostile::Ox || type==Hostile::Breaker)?.74f:.57f;
             float contact=bodyDistance(p.at,aim,f.at,radius+(melee?.5f:0.f));
             if(contact<range && land.visible(p.at,f.at)) {hit=k;range=contact;}
         }
@@ -220,7 +243,8 @@ void Game::strike(int id,bool melee)
         p.confirmed=.22f;
         f.hurt=.15f;
         effect(Cue::Hit,f.at,f.at,id);
-        const bool shell=land.spawns[hit].type==Hostile::Rockback && f.stance!=Stance::Recover &&
+        const auto type=land.spawns[hit].type;
+        const bool shell=(type==Hostile::Rockback || type==Hostile::Breaker) && f.stance!=Stance::Recover &&
                          f.aim.dot(aim)<-.35f;
         const float damage=melee?(p.bag.count[IceAxe]?54.f:27.f):w.damage*(c.has(Tools)?1.12f:1.f)*(shotgun?1.f-.45f*range/reach:1.f);
         f.hp-=damage*(shell?.42f:1.f);
@@ -265,6 +289,14 @@ void Game::defeat(int index,int by)
     case Hostile::Lynx:prize.count[Cloth]=2;prize.count[Broth]=1;break;
     case Hostile::Hunter:prize.count[RifleAmmo]=21;prize.count[Coal]=2;break;
     case Hostile::Ox:prize.count[Quartz]=1;prize.count[Cloth]=3;break;
+    case Hostile::FloodDog:prize.count[Cloth]=1;prize.count[Pitch]=1;break;
+    case Hostile::YardScout:prize.count[Fuse]=1;prize.count[RifleAmmo]=25;break;
+    case Hostile::Breaker:prize.count[Spool]=1;prize.count[Wrap]=2;break;
+    case Hostile::Weighmaster:
+        prize.count[Spool]=2;prize.count[HeavyAmmo]=12;prize.count[Trauma]=1;
+        for(auto& p:state.crew) if(p.here && zone(p.at)==Zone::Tollwater)
+            p.message(liveCount(land,state.camp)?"Weighmaster down. Disconnect the remaining rails":"Weighmaster down. Search the bonded safe",5);
+        break;
     case Hostile::Auger:
         prize.count[Insulator]=2;prize.count[Trauma]=2;prize.count[Heater]=1;
         for(auto& p:state.crew) if(p.here) p.message("Auger down. Release the cell at the spindle",5);
@@ -452,6 +484,8 @@ void Game::tick()
     state.time=(state.time+1)%32400;
     state.heat.tick();
     std::erase_if(state.effects,[this](const Effect& e){return state.frame-e.born>12;});
+    for(const auto& e:state.effects)
+        if(e.kind==Cue::Clatter && state.frame-e.born==9) noise(e.to,19.f);
     for(int k=0;k<CrewSize;++k) if(valid(k)) advance(k);
     for(int k=0;k<int(state.threats.size());++k) pursue(k);
     for(auto& p:state.crew) if(p.rescuer>=0) p.at=state.crew[p.rescuer].at;

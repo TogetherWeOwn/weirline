@@ -72,7 +72,15 @@ constexpr Good Catalog[]={
     {"Quartz blossom",180,38,"Glacial quartz. Craft a wind-up heater or sell it at a stall."},
     {"Glass insulator",310,29,"Protects fine wiring. Use one in a heater."},
     {"Lining roll",420,60,"Carry in the pack for 30% less heat loss. Works with a coat.",1},
-    {"Wind-up heater",650,144,"In your pack the valve holds pressure for 26 seconds instead of 17.",1}
+    {"Wind-up heater",650,144,"In your pack the valve holds pressure for 26 seconds instead of 17.",1},
+    {"Freight seal",740,0,"Freight proof from the bonded safe. Extract and deliver it to open East Dispatch.",1},
+    {"Porcelain fuse",140,34,"A spare from a tram cabinet. Carry one to disconnect a live rail in one second.",4},
+    {"Magnet wire",410,39,"A heavy copper reel. Fit one to a clacker or take it to market.",4},
+    {"Salt cake",250,22,"From market cold stores. Preserve a fish for the road.",5},
+    {"Pitch block",360,31,"Binder for rubber overboots. Salvage at the quay or a rail depot.",4},
+    {"Rubber overboots",880,119,"Carry in the pack to cut the damage from live rails by three quarters.",1},
+    {"Tin clacker",210,29,"Toss in the direction you face. The noise draws nearby idle patrols.",3},
+    {"Cured fish",180,38,"Recover 22 health and all stamina. Costs 10 water.",4}
 };
 static_assert(std::size(Catalog)==Goods);
 constexpr Recipe Blueprints[]={
@@ -113,7 +121,11 @@ constexpr Recipe Blueprints[]={
     {IceAxe,{Scrap,3},{Bearing,1},Bench},
     {Insulator,{Lens,1},{Ceramic,1},Furnace},
     {Lining,{Cloth,2},{Resin,1},Bench},
-    {Heater,{Quartz,2},{Insulator,1},Bench}
+    {Heater,{Quartz,2},{Insulator,1},Bench},
+    {Boots,{Pitch,2},{Lining,1},Bench},
+    {Rattle,{Spool,1},{Scrap,1},-1,2},
+    {Ration,{Salt,1},{Fish,1},-1,2},
+    {Fuse,{Ceramic,1},{Copper,1},Bench,2}
 };
 constexpr Job Board[]={
     {"Splice the line","Recover line at the Low Moor trunk east of home.",{Cable,1},22,{Cable,1}},
@@ -137,7 +149,11 @@ constexpr Job Board[]={
     {"Break the ice","Use the well to heat High Signal, then defeat the Auger and lift its cell.",{Battery,1},760,{Heater,1}},
     {"Cut glass","Find quartz in the mineral spring and the high basin.",{Quartz,4},170,{Broth,4}},
     {"Outfit the line","Stitch coats at your bench for the tram crew.",{Coat,2},165,{IceAxe,1}},
-    {"Hot work","Take two wind-up heaters to the board.",{Heater,2},310,{Flare,4}}
+    {"Hot work","Take two wind-up heaters to the board.",{Heater,2},310,{Flare,4}},
+    {"Freight release","Trip all three breakers in Tollwater. Stop the Weighmaster and bring the seal home.",{FreightSeal,1},725,{Spool,3}},
+    {"Late service","Recover magnet wire from tram stores and the market.",{Spool,4},250,{Fuse,4}},
+    {"Night rations","Cure fish with salt from the cold stores.",{Ration,4},226,{Rattle,3}},
+    {"Dry crossing","Make overboots from pitch and insulated lining.",{Boots,2},385,{Tonic,5}}
 };
 constexpr int JobCount=int(std::size(Board));
 constexpr int Limit=1000000000;
@@ -184,11 +200,12 @@ std::string pack(const Camp& c)
         return contains(c.stock) ||
             std::any_of(c.partial.begin(),c.partial.end(),[&](const auto& pair){return contains(pair.second);});
     };
-    const bool winter=c.signal>=bit(12) || c.paid>=bit(14) || (c.accepted|c.finished)>=bit(18) || suppliesFrom(Coat);
+    const bool market=c.paid>=bit(18) || (c.accepted|c.finished)>=bit(22) || suppliesFrom(FreightSeal);
+    const bool winter=market || c.signal>=bit(12) || c.paid>=bit(14) || (c.accepted|c.finished)>=bit(18) || suppliesFrom(Coat);
     const bool training=winter || c.paid || c.skills;
     const bool coastal=training || suppliesFrom(Helm);
-    const int count=winter?Goods:coastal?Coat:Helm;
-    std::string out=winter?"WL5/":training?"WL4/":coastal?"WL3/":extended?"WL2/":"WL1/";
+    const int count=market?Goods:winter?FreightSeal:coastal?Coat:Helm;
+    std::string out=market?"WL6/":winter?"WL5/":training?"WL4/":coastal?"WL3/":extended?"WL2/":"WL1/";
     auto emit=[&](auto v){out+=std::to_string(v); out+='/';};
     emit(c.revision); emit(c.coins); emit(c.day); emit(c.renown);
     emit(c.deliveries); emit(c.downs); emit(c.built); emit(c.accepted);
@@ -215,7 +232,8 @@ std::string pack(const Camp& c)
 
 std::optional<Camp> unpack(const std::string& data)
 {
-    const bool winter=data.starts_with("WL5/");
+    const bool market=data.starts_with("WL6/");
+    const bool winter=market || data.starts_with("WL5/");
     const bool training=winter || data.starts_with("WL4/");
     const bool coastal=training || data.starts_with("WL3/");
     const bool extended=coastal || data.starts_with("WL2/");
@@ -235,7 +253,7 @@ std::optional<Camp> unpack(const std::string& data)
     for(auto* mask:{&c.built,&c.accepted,&c.finished,&c.visited.segments[0],&c.cleared.segments[0],&c.signal})
         if(!read(*mask)) return {};
     if(!c.has(Carbine) || c.day==0 || c.built>=bit(Dynamo+1) || (c.built&(bit(Armor)-1)) ||
-       (c.accepted|c.finished)>=bit(winter?JobCount:18) || (c.accepted&c.finished) ||
+       (c.accepted|c.finished)>=bit(market?JobCount:winter?22:18) || (c.accepted&c.finished) ||
        c.signal>=bit(winter?14:extended?12:7)) return {};
     auto supplies=[&](int begin,int endItem)
     {
@@ -244,7 +262,7 @@ std::optional<Camp> unpack(const std::string& data)
     };
     if(!supplies(0,Helm)) return {};
     for(int& n:c.makers) if(!read(n) || n<0 || n>Limit) return {};
-    const int endOfPile=winter?Goods:coastal?Coat:Helm;
+    const int endOfPile=market?Goods:winter?FreightSeal:coastal?Coat:Helm;
     if(!supplies(Helm,endOfPile)) return {};
     if(extended)
         for(auto* index:{&c.visited,&c.cleared})
@@ -275,7 +293,7 @@ std::optional<Camp> unpack(const std::string& data)
             if(!groups) return {};
         }
     }
-    if(training && (!read(c.paid) || !read(c.skills) || c.paid>=bit(winter?FieldCount:14) ||
+    if(training && (!read(c.paid) || !read(c.skills) || c.paid>=bit(market?FieldCount:winter?18:14) ||
        c.skills>=bit(int(Skill::Count)) || !(winter || c.paid || c.skills))) return {};
     if(p!=end) return {};
     return c;

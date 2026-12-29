@@ -22,7 +22,11 @@ constexpr FieldJob Work[]={
     {"Snow line","Read the bore, well and Blue Dome gauges before the next shift.",Zone::Glacier,Subject::Survey,3,226,Insulator},
     {"Last freight","Clear five research cases in the high basin.",Zone::Glacier,Subject::Caches,5,205,Lining},
     {"Loose teams","Hunt three hearth oxen. Sidestep the charge, then close in.",Zone::Glacier,Subject::Hunt,3,240,Coat,Hostile::Ox},
-    {"Break the drill","Disable the Auger. Move sideways across the path of its blasts.",Zone::Glacier,Subject::Hunt,1,325,IceAxe,Hostile::Auger}
+    {"Break the drill","Disable the Auger. Move sideways across the path of its blasts.",Zone::Glacier,Subject::Hunt,1,325,IceAxe,Hostile::Auger},
+    {"Cut the current","Disconnect all three rail breakers in Tollwater this shift.",Zone::Tollwater,Subject::Survey,3,242,Fuse},
+    {"Last orders","Empty six market cases before the next shift.",Zone::Tollwater,Subject::Caches,6,238,Ration},
+    {"Open the aisle","Stop three gate breakers. Hit them from the side or after a swing.",Zone::Tollwater,Subject::Hunt,3,313,Boots,Hostile::Breaker},
+    {"Unbalanced","Disable the Weighmaster in the northeast. Back out of the fork of three impacts.",Zone::Tollwater,Subject::Hunt,1,395,FreightSeal,Hostile::Weighmaster}
 };
 static_assert(std::size(Work)==FieldCount);
 constexpr Lesson Courses[]={

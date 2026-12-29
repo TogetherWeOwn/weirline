@@ -41,6 +41,13 @@ namespace
 float travel(Vec a,Vec b,bool span)
 {
     if(zone(a)==Zone::Glacier) return distance(a,b);
+    if(zone(a)==Zone::Tollwater)
+    {
+        const float cut=MarketOrigin.x+44;
+        if((a.x-cut)*(b.x-cut)>=0) return distance(a,b);
+        auto cross=[&](float y){const Vec at{cut,MarketOrigin.y+y};return distance(a,at)+distance(b,at);};
+        return std::min({cross(24),cross(55),cross(82)});
+    }
     const bool shore=zone(a)==Zone::Headland;
     const float cut=shore?CoastX+58:80;
     if((a.x-cut)*(b.x-cut)>=0) return distance(a,b);
@@ -66,6 +73,7 @@ struct Directions
             const auto& t=land.sites[i];
             if(t.kind!=kind || zone(t.at)!=area || (group>=0 && t.group!=group)) continue;
             if(kind==Site::Survey && camp.visited.test(i)) continue;
+            if(kind==Site::Cache && t.group==24 && group!=24 && (liveCount(land,camp) || weigherAlive(land,camp))) continue;
             if(kind==Site::Cache && (camp.visited.test(i) ||
                (material>=0 && !cacheSupply(t.group,material)) ||
                (t.group==10 && !(camp.signal&bit(6))) || (t.group==13 && !(camp.signal&bit(11))) || (t.group==19 && !(camp.signal&bit(13))))) continue;
@@ -93,6 +101,19 @@ struct Directions
         int chest=nearest(Site::Cache,19,Battery);
         return chest>=0?chest:hoist();
     }
+    int freight() const
+    {
+        if(area!=Zone::Tollwater)
+        {
+            if(area!=Zone::Lowlands) return hoist();
+            if(!camp.done(18)) return camp.stock[Battery]?nearest(Site::Orders):summit();
+            return nearest(Site::Ferry);
+        }
+        if(p.bag.count[FreightSeal]) return hoist();
+        if(liveCount(land,camp)) return nearest(Site::Survey);
+        int safe=nearest(Site::Cache,24,FreightSeal);
+        return safe>=0?safe:hoist();
+    }
     int field(int id) const
     {
         const auto& job=fieldJobs()[id];
@@ -103,6 +124,8 @@ struct Directions
         }
         if(job.area!=area)
         {
+            if(job.area==Zone::Tollwater) return freight();
+            if(area==Zone::Tollwater) return hoist();
             if(job.area==Zone::Glacier) return summit();
             if(area==Zone::Glacier) return hoist();
             if(job.area==Zone::Headland) return headland();
@@ -153,7 +176,7 @@ struct Directions
     }
     int deeper() const
     {
-        if(area==Zone::Headland || area==Zone::Glacier) return hoist();
+        if(area==Zone::Headland || area==Zone::Glacier || area==Zone::Tollwater) return hoist();
         if(area==Zone::Lowlands) return nearest(Site::Ladder);
         if(area==Zone::Condenser)
         {
@@ -167,18 +190,20 @@ struct Directions
     int supplies(int id) const
     {
         if(p.bag.count[id]) return hoist();
+        if(id==FreightSeal) return freight();
         if(id==Battery) return summit();
         if(id==Core) return deeper();
         if(id==Helix) return headland();
         const int inArea=nearest(Site::Cache,-1,id);
         if(inArea>=0) return inArea;
         if(area!=Zone::Lowlands) return hoist();
+        if(id>=FreightSeal) return freight();
         if(id>=Coat) return summit();
         if(id==Kelp || id==Flare || id==Tonic) return headland();
         for(int i=0;i<int(land.sites.size());++i)
         {
             const auto& t=land.sites[i];
-            if(t.kind==Site::Cache && zone(t.at)!=area && zone(t.at)!=Zone::Headland && zone(t.at)!=Zone::Glacier && t.group!=10 &&
+            if(t.kind==Site::Cache && (zone(t.at)==Zone::Condenser || zone(t.at)==Zone::PressureVault) && t.group!=10 &&
                !camp.visited.test(i) && cacheSupply(t.group,id)) return deeper();
         }
         return nearest(onShelf(id)?Site::Trader:Site::Store);
@@ -199,7 +224,9 @@ struct Directions
         auto need=jobs()[j].delivery;
         if(camp.stock[need.kind]>=need.amount) return area==Zone::Lowlands?nearest(Site::Orders):hoist();
         if(need.kind==Core && !p.bag.count[Core] && !camp.has(Dynamo)) return assembly(Dynamo);
-        if(need.kind==Coat || need.kind==Heater || need.kind==Gauge || need.kind==Flare) return assembly(need.kind);
+        if(p.bag.count[need.kind]) return hoist();
+        if(need.kind==Coat || need.kind==Heater || need.kind==Gauge || need.kind==Flare || need.kind==Boots || need.kind==Ration)
+            return assembly(need.kind);
         return supplies(need.kind);
     }
 };
@@ -221,8 +248,9 @@ int objective(const Land& land,const State& s,int who,Focus focus)
         if(focus.method==Local::TrackRecipe) return d.assembly(focus.id);
     }
     if(carriedBy(s,who)>=0 || wounded(s,who)>=0) return d.hoist();
-    if(p.bag.count[Battery] || p.bag.count[Core] || p.bag.count[Helix] || p.bag.slots()>=p.bag.pockets(c) ||
+    if(p.bag.count[Battery] || p.bag.count[Core] || p.bag.count[Helix] || p.bag.count[FreightSeal] || p.bag.slots()>=p.bag.pockets(c) ||
        5*p.bag.weight()>=4*p.bag.capacity(c)) return d.hoist();
+    if(area==Zone::Tollwater) return c.done(22)?d.hoist():d.freight();
     if(area==Zone::Glacier) return c.done(18)?d.hoist():d.summit();
     if(area==Zone::Headland) return c.done(13)?d.hoist():d.headland();
     if(area==Zone::PressureVault) return c.has(Dynamo)?d.deeper():d.hoist();
@@ -243,6 +271,7 @@ int objective(const Land& land,const State& s,int who,Focus focus)
     if(!c.done(12)) return d.nearest(Site::Orders);
     if(!c.done(13)) return c.stock[Helix]?d.nearest(Site::Orders):d.headland();
     if(!c.done(18)) return c.stock[Battery]?d.nearest(Site::Orders):d.summit();
+    if(!c.done(22)) return c.stock[FreightSeal]?d.nearest(Site::Orders):d.freight();
     for(int k=1;k<=3;++k) if(!unlocked(c,k)) return d.nearest(Site::Beacon,k);
     return -1;
 }
@@ -344,8 +373,9 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             for(int i=0;i<Goods;++i)
             {
                 if(!p.bag.count[i]) continue;
-                const bool use=i==Wrap || i==Trauma || i==Stew || i==Flask || i==Tonic || i==Broth;
+                const bool use=i==Wrap || i==Trauma || i==Stew || i==Flask || i==Tonic || i==Broth || i==Ration;
                 add({i,good(i).name,quantity(p.bag.count[i]),good(i).use,
+                    i==Rattle?action("Toss ahead",Button::Consume,i):
                     i==Flare?action("Call skiff",Button::Consume,i,true):use?action("Use one",Button::Consume,i):Option{},action("Drop stack",Button::Drop,i,true)});
             }
             if(wounded(s,who)>=0)
@@ -437,6 +467,12 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
         add({Battery,landingName(7),unlocked(c,7)?"OPEN":"LOCKED",
             "Restart the glacial well and charge High Signal while the pressure holds to reach the summit directly.",
             unlocked(c,7)?action("Ride",Button::Travel,7):Option{}});
+        add({Fuse,landingName(8),unlocked(c,8)?"OPEN":"LOCKED",
+            "Deliver the cold cell to open Tollwater. Carry spare fuses. Disconnect the three live rail sections to reach the bonded safe.",
+            unlocked(c,8)?action("Ride",Button::Travel,8):Option{}});
+        add({FreightSeal,landingName(9),unlocked(c,9)?"OPEN":"LOCKED",
+            "Deliver the bonded seal under Freight release to ride straight to the eastern district.",
+            unlocked(c,9)?action("Ride",Button::Travel,9):Option{}});
         break;
     case Page::Chart:
         m.title="Field chart";
@@ -475,7 +511,10 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             add({Coal,"Keep the crew warm","HEAT","Feed a stove with charcoal from your pack. Stay nearby to get warm. A coat and thermal lining work together. Drink broth to warm up on the move."});
             add({Heater,"Charge High Signal","10","Clear the route north first. Pump at the glacial well and reach the array in 17 seconds. Carry a heater for 9 more seconds. A crewmate can work the array."});
             add({Battery,"Break the ice","11","Step sideways out of the Auger's strike. At the drill spindle take its battery to the tram and deliver it to the board. Lost a cell? Open the refrigerated case."});
-            add({Cot,"Begin another shift","12","Bank cargo first. Next shift in the locker replenishes cases and patrols. Upgrades and unlocked routes persist."});
+            add({Fuse,"Ride to Tollwater","12","Deliver the cold cell. At South Quay, mark the three breakers from Passages on your chart. Each one makes a flooded rail crossing safe for the rest of the shift."});
+            add({Rattle,"Divert a patrol","FIELD","Face an open lane. In the pack, toss a tin clacker. Idle patrols investigate the sound when it lands. Enemies already chasing you stay on target."});
+            add({FreightSeal,"Stop the Weighmaster","13","Step back from the fork of three impacts. With all breakers off and the Weighmaster down, open the bonded safe. Extract and deliver the seal."});
+            add({Cot,"Begin another shift","14","Bank cargo first. Next shift in the locker replenishes cases, patrols and live rails. Upgrades and unlocked routes persist."});
             add({Wrap,"Rescue a partner","CREW","Revive a partner or use X or R to carry them home. Bring a sealed pack to its owner or a hoist. You cannot sprint while hauling it. Set it down in your pack."});
         }
         else if(tab==1)
