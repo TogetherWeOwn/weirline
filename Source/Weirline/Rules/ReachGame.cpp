@@ -70,6 +70,10 @@ constexpr Part Supply[][3]={
 bool inRange(int id,std::size_t n) { return id>=0 && std::size_t(id)<n; }
 bool ready(const Runner& p) { return p.here && p.hp>0; }
 }
+bool readyForShift(const Runner& runner)
+{
+    return ready(runner) && distance(runner.at,Home)<=11 && runner.bag.empty() && runner.task==Task::Free;
+}
 const Weapon& weapon(int id) { return Arms[id-Carbine]; }
 const Species& species(Hostile id) { return Fauna[int(id)]; }
 int magazine(const Camp& camp,int id)
@@ -821,7 +825,7 @@ bool Game::act(int id,Button key,int arg,int revision)
         if(key==Button::Rest)
         {
             for(const auto& mate:state.crew)
-                if(mate.here && (!ready(mate) || distance(mate.at,Home)>11 || !mate.bag.empty() || mate.task!=Task::Free))
+                if(mate.here && !readyForShift(mate))
                 {
                     p.message("Bring everyone home and bank all bags");return false;
                 }

@@ -269,6 +269,17 @@ struct Directions
             if(contains(i,item)) return false;
         return true;
     }
+    Route emptySource() const
+    {
+        if(!p.bag.empty() || carriedBy(state,who)>=0 || wounded(state,who)>=0) return hoist();
+        if(auto pack=recovery()) return *pack;
+        const bool cargo=std::any_of(state.drops.begin(),state.drops.end(),[](const Pickup& d){return d.active();});
+        const bool crew=std::any_of(state.crew.begin(),state.crew.end(),[&](const Runner& mate){
+            return &mate!=&p && mate.here && !readyForShift(mate);
+        });
+        const bool check=cargo || crew || !state.allCargoVisible;
+        return {nearest(Site::Store),check?RouteHint::CheckCrew:RouteHint::NextShift};
+    }
     Route contract(int j) const
     {
         auto need=jobs()[j].delivery;
@@ -284,16 +295,7 @@ struct Directions
             item=Key;
         }
         if(auto pack=recovery(item)) return *pack;
-        if(area==Zone::Lowlands && exhausted(item))
-        {
-            const int locker=nearest(Site::Store);
-            if(!state.allCargoVisible) return {locker,RouteHint::CheckCrew};
-            for(const auto& mate:state.crew)
-                if(mate.here && mate.bag.count[item]) return {locker,RouteHint::CheckCrew};
-            for(const auto& drop:state.drops)
-                if(drop.load.count[item]) return {locker,RouteHint::CheckCrew};
-            return {locker,RouteHint::NextShift};
-        }
+        if(area==Zone::Lowlands && exhausted(item)) return emptySource();
         return supplies(need.kind);
     }
 };

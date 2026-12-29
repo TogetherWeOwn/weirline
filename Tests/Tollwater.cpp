@@ -184,6 +184,12 @@ static void otherGoods(const Camp& emptySafe)
     mate.at=SouthQuay;
     assert(route().hint==RouteHint::CheckCrew);
     mate.at=Home;
+    mate.task=Task::Open;
+    assert(route().hint==RouteHint::CheckCrew);
+    mate.task=Task::Free;
+    mate.hp=0;
+    assert(route().hint==RouteHint::CheckCrew);
+    mate.hp=28;
     assert(route().hint==RouteHint::NextShift);
 }
 static void cargo()
