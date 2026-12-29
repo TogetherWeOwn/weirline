@@ -15,14 +15,14 @@ struct Record final : Register
     }
 };
 
-void drive(int skip)
+void drive(int skip,bool coast=false)
 {
     Record out;
     Game g(out,{});
     const int me=g.join();
     const auto& p=g.state.crew[me];
     const auto& c=g.state.camp;
-    checks::Voyage pilot;
+    checks::Voyage pilot(coast);
     int rises=0, shots=0, menuActions=0;
     for(int i=0;i<32000;++i)
     {
@@ -60,7 +60,15 @@ void drive(int skip)
         assert(g.land.open(p.at,c.has(Winch)));
     }
     assert(c.done(12) && c.has(Winch) && c.has(Dynamo) && (c.signal&112)==112);
-    assert(c.stock[Key]==1 && !p.bag.count[Core] && !matronAlive(g.land,g.state));
+    assert(c.stock[Key]==(coast?0:1) && !p.bag.count[Core] && !matronAlive(g.land,g.state));
+    if(coast)
+    {
+        assert(c.done(13) && !lamplighterAlive(g.land,g.state) && !p.bag.count[Helix]);
+        assert(!c.stock[Helix] && c.stock[Flare]>=2 && c.deliveries>=14 && (c.signal&0xf80)==0xf80);
+        Game again(out,*unpack(out.last));
+        assert(again.state.camp==c && unlocked(again.state.camp,5));
+        assert(!lamplighterAlive(again.land,again.state));
+    }
     assert(c.deliveries>=13 && shots>200 && rises>=10 && menuActions>=25);
     std::printf("Voyage complete after %d frames. %d exchanges from real menus, %d captured milestones, %d kills. Skip %d.\n",
                 g.state.frame,menuActions,rises,p.kills,skip);
@@ -69,4 +77,6 @@ int main()
 {
     drive(0);
     drive(29);
+    drive(0,true);
+    drive(29,true);
 }

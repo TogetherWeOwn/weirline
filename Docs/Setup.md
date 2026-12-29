@@ -13,7 +13,7 @@ On an empty engine checkout, run `python -B Tools/dev.py sync` for dependencies 
 
 ## Start a session
 
-Put the matching private workshop exports in `Local/Reach`. Source art, rendered media and local profiles stay out of version control. The local kit has ten PNG sheets, a 576-byte spacing table and 24 mono PCM clips at 24 kHz. Keep editable originals and their provenance with each private kit. Use a fresh restore and check its manifest before starting. Never substitute assets that have no record of origin.
+Put the matching private workshop exports in `Local/Reach`. Source art, rendered media and local profiles stay out of version control. The local kit has fourteen PNG sheets, a 576-byte spacing table and 24 mono PCM clips at 24 kHz. Keep editable originals and their provenance with each private kit. Use a fresh restore and check its manifest before starting. Never substitute assets that have no record of origin.
 
 ```powershell
 python -B Tools/dev.py solo

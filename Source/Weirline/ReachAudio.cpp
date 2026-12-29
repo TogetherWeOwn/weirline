@@ -148,10 +148,14 @@ void UReachAudio::Listen(const R::State& Current,int32 Seat,bool bMuted)
     const auto& P=Current.crew[Seat];
     Feed->Mute.store(bMuted);
     const auto Area=R::zone(P.at);
-    Feed->Bed.store(Area==R::Zone::Lowlands?(Current.camp.day%5==2?1:0):Area==R::Zone::Condenser?2:3);
+    const bool bCoast=Area==R::Zone::Headland;
+    const bool bSquall=bCoast && R::squall(Current.time).pulse>=0;
+    Feed->Bed.store((Area==R::Zone::Lowlands || bCoast)?(Current.camp.day%5==2 || bSquall?1:0):Area==R::Zone::Condenser?2:3);
     if(Current.frame==Last) return;
     auto Push=[&](int32 Clip,float Level,float Pan=0,float Pitch=1)
     { Feed->Play.Enqueue({Clip,Level,Pan,Pitch}); };
+    if(bCoast && Current.frame/223>Last/223) Push(23,bSquall?.76f:.54f,-.21f,bSquall?1.13f:.82f);
+    if(P.task!=LastTask && P.task==R::Task::Rescue) Push(22,.74f,0,.62f);
     if(P.panel!=LastPage) Push(P.panel==R::Page::Chart?22:21,.55f);
     if(P.task!=LastTask && P.task==R::Task::Restart) Push(18,.82f);
     LastTask=P.task;

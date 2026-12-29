@@ -11,6 +11,10 @@ int main()
     TestSave journal;
     Game g(journal,{});
     int id=g.join(), other=g.join();
+    assert(g.state.crew[id].outfit!=g.state.crew[other].outfit);
+    assert(g.act(id,Button::Outfit,3));
+    assert(!g.act(id,Button::Outfit,4));
+    assert(!g.act(other,Button::Outfit,-1));
     for(int i=0;i<600;++i)
     {
         g.input(id,{{.3f,.4f},{1,0},false,i%4==0,false});
@@ -22,7 +26,7 @@ int main()
         const auto& p=f.state.crew[id];
         const auto& authority=g.state.crew[id];
         assert(p.here && distance(p.at,authority.at)<.025f && p.clip==authority.clip);
-        assert(f.state.crew[other].here);
+        assert(f.state.crew[other].here && p.outfit==3 && f.state.crew[other].outfit==1);
         assert(f.state.threats.size()==g.state.threats.size());
         for(int k=0;k<int(g.state.threats.size());++k)
         {
@@ -34,6 +38,8 @@ int main()
         assert(!decode(bytes,g.land,f));
         assert(f.owner==id && f.state.frame==g.state.frame);
     }
+    g.state.crew[id].at={61,82};
+    assert(!g.act(id,Button::Outfit,0));
     const auto packet=encode(g.state,id);
     for(std::size_t n=0;n<packet.size();++n)
     {

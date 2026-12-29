@@ -73,7 +73,10 @@ void AReachController::ReloadSettings()
     FString Text;
     if(!FFileHelper::LoadFileToString(Text,*ReachOptions())) return;
     TArray<FString> Fields;
-    if(Text.ParseIntoArray(Fields,TEXT(","),false)!=7 || Fields[0]!=TEXT("W1")) return;
+    const int32 Count=Text.ParseIntoArray(Fields,TEXT(","),false);
+    if(Count==8 && Fields[0]==TEXT("W2"))
+        WardrobeChoice=FMath::Clamp(FCString::Atoi(*Fields[7]),-1,R::Wardrobe-1);
+    else if(Count!=7 || Fields[0]!=TEXT("W1")) return;
     bMirror=Fields[1]==TEXT("1");
     bToggleSprint=Fields[2]==TEXT("1");
     bAutoAim=Fields[3]==TEXT("1");
@@ -85,8 +88,8 @@ void AReachController::SaveSettings() const
 {
     const auto Set=Settings();
     FString File=ReachOptions();
-    const FString Text=FString::Printf(TEXT("W1,%d,%d,%d,%d,%d,%d"),int(Set.mirror),int(Set.sprint),
-        int(Set.assist),int(Set.silence),Set.dead,Set.zoom);
+    const FString Text=FString::Printf(TEXT("W2,%d,%d,%d,%d,%d,%d,%d"),int(Set.mirror),int(Set.sprint),
+        int(Set.assist),int(Set.silence),Set.dead,Set.zoom,WardrobeChoice);
     auto& Files=IFileManager::Get();
     const FString Temp=File+TEXT(".tmp");
     if(!Files.MakeDirectory(*FPaths::GetPath(File),true) ||
@@ -125,16 +128,24 @@ void AReachController::Choose(int32 Side)
     const R::Option& Op=Side?Row.secondary:Row.primary;
     if(Op.kind==R::Local::None) return;
     const int32 Key=Side+2*Choice;
-    if(Op.confirm && (Confirm!=Key || ConfirmTime<=0))
+    if(Op.confirm && (Confirm!=Key || ConfirmTime<=0 || ConfirmedOption!=Op))
     {
         Confirm=Key;
+        ConfirmedOption=Op;
         ConfirmTime=3;
         return;
     }
     Confirm=-1;
     switch(Op.kind)
     {
-    case R::Local::Action: Send(Op.button,Op.arg); return;
+    case R::Local::Action:
+        Send(Op.button,Op.arg);
+        if(Op.button==R::Button::Outfit)
+        {
+            WardrobeChoice=Op.arg;
+            SaveSettings();
+        }
+        return;
     case R::Local::Pin:case R::Local::TrackContract:case R::Local::TrackRecipe:
         RouteFocus=RouteFocus.matches(Op)?R::Focus{}:R::Focus{Op.kind,Op.arg};
         Send(R::Button::Close);
@@ -284,6 +295,11 @@ void AReachController::PlayerTick(float DeltaSeconds)
 {
     Super::PlayerTick(DeltaSeconds);
     if(!IsLocalController() || !Self()) return;
+    if(!bClothed)
+    {
+        bClothed=true;
+        if(WardrobeChoice>=0 && WardrobeChoice!=Self()->outfit) Send(R::Button::Outfit,WardrobeChoice);
+    }
     const auto Page=Self()->panel;
     if(RouteFocus.method!=R::Local::None && !RouteFocus.active(*Snapshot())) RouteFocus={};
     if(Page!=LastPage)

@@ -25,7 +25,7 @@ struct FReachDraw
     float Y;
     int32 Group,Index;
 };
-enum class EReachInk : uint8 { Surface, Hall, Vault, Span, Banks, Buildings, Cast, Items, Type, Light, Count };
+enum class EReachInk : uint8 { Surface, Hall, Vault, Span, Banks, Buildings, Cast, Items, Type, Light, Headland, Rangers, Littoral, Soundings, Count };
 
 UCLASS()
 class AReachHUD : public AHUD
@@ -65,7 +65,10 @@ private:
     void Landscape();
     void Place(Weirline::Reach::Vec V,float& X,float& Y) const;
     void World();
+    EReachInk Terrain() const;
     void Ground();
+    void Tides();
+    void Squalls();
     void Sprites();
     void Weather();
     void Interface();
@@ -75,7 +78,7 @@ private:
     void Chart(const Weirline::Reach::Menu& Sheet,int32 Selected,float X,float Y,float Width,float Height);
     void Details(const Weirline::Reach::Row& Item,float X,float Y,float Width,float Height);
     void Avatar(Weirline::Reach::Vec V,Weirline::Reach::Vec Facing,int32 Type,float Size,
-                float Stride,bool bWalk,bool bStrike,float Hit,bool bDown);
+                float Stride,bool bWalk,bool bStrike,float Hit,bool bDown,EReachInk Sheet=EReachInk::Cast);
     void FieldArt(int32 Id,Weirline::Reach::Vec V,float Size,float Alpha=1);
     void Glow(float X,float Y,float Radius,FLinearColor Tint,int32 Shape=0,float Squish=1);
     void Tile(EReachInk Which,int32 Id,float X,float Y,float Width,float Height,

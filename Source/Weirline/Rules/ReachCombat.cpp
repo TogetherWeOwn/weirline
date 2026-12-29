@@ -22,6 +22,35 @@ float bodyDistance(Vec at,Vec direction,Vec center,float radius)
     return std::max(0.f,along-std::sqrt(std::max(0.f,radius*radius-cross*cross)));
 }
 }
+bool Blast::hits(Vec p) const
+{
+    for(int i=0;i<count;++i) if(distance(centers[i],p)<radius) return true;
+    return false;
+}
+Blast blast(Hostile kind,const Foe& f)
+{
+    if(kind==Hostile::Lamplighter)
+    {
+        const Vec side=Vec{-f.aim.y,f.aim.x}.unit()*4.25f;
+        return {{f.marked,f.marked-side,f.marked+side},3,1.8f};
+    }
+    if(kind==Hostile::Matron || kind==Hostile::Smelter)
+        return {{f.marked},1,kind==Hostile::Matron?2.45f:1.75f};
+    return {};
+}
+Squall squall(int time)
+{
+    constexpr int period=3240,duration=540,spacing=135;
+    const int stage=time%period-(period-duration);
+    if(stage<0) return {-stage,-1,0};
+    const int pass=stage/spacing;
+    return {0,spacing-1-stage%spacing,CoastX+2.f+4.f*pass};
+}
+bool Squall::exposed(Vec p) const
+{
+    if(pulse<0 || zone(p)!=Zone::Headland || sheltered(p)) return false;
+    return std::abs(std::remainder(p.x-first,interval))<=width*.5f;
+}
 void Game::advance(int id)
 {
     auto& p=state.crew[id];
@@ -58,6 +87,17 @@ void Game::advance(int id)
     const bool safe=sheltered(p.at);
     if(!safe)
     {
+        if(zone(p.at)==Zone::Headland)
+        {
+            const auto storm=squall(state.time);
+            if(storm.pulse==45 && storm.exposed(p.at)) effect(Cue::Alert,p.at,p.at,id);
+            if(storm.pulse==0 && storm.exposed(p.at))
+            {
+                effect(Cue::Enemy,p.at+Vec{.65f,-7.f},p.at,-1);
+                harm(id,p.bag.count[Helm]?8.f:16.f,false);
+                if(p.hp<=0) return;
+            }
+        }
         p.water=std::max(0.f,p.water-Tick*(c.has(Still)?.085f:.185f));
         if(p.bleeding>0)
         {
@@ -169,7 +209,8 @@ void Game::strike(int id,bool melee)
             auto& f=state.threats[k];
             if(f.stance==Stance::Dead || zone(f.at)!=zone(p.at)) continue;
             const auto type=land.spawns[k].type;
-            float radius=type==Hostile::Matron?1.22f:type==Hostile::Brute?.74f:.57f;
+            const float radius=(type==Hostile::Matron || type==Hostile::Lamplighter)?1.22f:
+                (type==Hostile::Brute || type==Hostile::Rockback)?.74f:.57f;
             float contact=bodyDistance(p.at,aim,f.at,radius+(melee?.5f:0.f));
             if(contact<range && land.visible(p.at,f.at)) {hit=k;range=contact;}
         }
@@ -180,7 +221,10 @@ void Game::strike(int id,bool melee)
         p.confirmed=.22f;
         f.hurt=.15f;
         effect(Cue::Hit,f.at,f.at,id);
-        f.hp-=melee?27.f:w.damage*(c.has(Tools)?1.12f:1.f)*(shotgun?1.f-.45f*range/reach:1.f);
+        const bool shell=land.spawns[hit].type==Hostile::Rockback && f.stance!=Stance::Recover &&
+                         f.aim.dot(aim)<-.35f;
+        const float damage=melee?27.f:w.damage*(c.has(Tools)?1.12f:1.f)*(shotgun?1.f-.45f*range/reach:1.f);
+        f.hp-=damage*(shell?.42f:1.f);
         if(f.hp<=0) defeat(hit,id);
         else if(f.stance==Stance::Roam || f.stance==Stance::Listen)
         {
@@ -216,6 +260,13 @@ void Game::defeat(int index,int by)
     case Hostile::Brute:prize.count[Cog]=1;prize.count[Scrap]=2;break;
     case Hostile::Warden:prize.count[Chip]=1;prize.count[HeavyAmmo]=8;break;
     case Hostile::Smelter:prize.count[Coal]=3;prize.count[Shells]=6;break;
+    case Hostile::Hound:prize.count[Fish]=2;prize.count[Resin]=1;break;
+    case Hostile::Rockback:prize.count[Ceramic]=2;prize.count[Kelp]=2;break;
+    case Hostile::Spear:prize.count[RifleAmmo]=20;prize.count[Flare]=1;break;
+    case Hostile::Lamplighter:
+        prize.count[Gimbal]=1;prize.count[Bearing]=2;prize.count[Trauma]=1;
+        for(auto& p:state.crew) if(p.here) p.message("Lamplighter down. Align the three receivers and lens",6);
+        break;
     case Hostile::Matron:
         prize.count[Key]=1;prize.count[Bearing]=2;prize.count[Chip]=2;
         for(auto& p:state.crew) if(p.here) p.message("The Matron has fallen. Reach the main turbine",6);
@@ -288,20 +339,41 @@ void Game::pursue(int index)
         if(f.wait>0) return;
         f.stance=Stance::Recover;
         f.wait=role.interval;
-        const bool heavy=nest.type==Hostile::Matron;
-        const bool spray=nest.type==Hostile::Smelter;
-        const Vec to=(heavy || spray)?f.marked:f.at+f.aim*role.reach;
+        const auto pattern=blast(nest.type,f);
+        const Vec to=pattern.count?f.marked:f.at+f.aim*role.reach;
         const Vec end=f.at+(to-f.at)*land.ray(f.at,to,false,false);
-        effect(role.ranged?Cue::Enemy:Cue::Swing,f.at,end,-1);
+        if(pattern.count)
+            for(int i=0;i<pattern.count;++i) effect(Cue::Enemy,f.at,pattern.centers[i],-1);
+        else effect(role.ranged?Cue::Enemy:Cue::Swing,f.at,end,-1);
         for(int id=0;id<CrewSize;++id)
         {
-            const auto& p=state.crew[id];
-            if(!p.here || p.hp<=0 || zone(p.at)!=zone(f.at) || !land.visible(f.at,p.at)) continue;
+            auto& p=state.crew[id];
+            if(!p.here || p.hp<=0 || p.invulnerable>0 || sheltered(p.at) ||
+               zone(p.at)!=zone(f.at) || !land.visible(f.at,p.at)) continue;
             const Vec offset=p.at-f.at;
             bool hit=offset.size()<=role.reach && (offset.unit().dot(f.aim)>.25f || offset.size()<.5f);
-            if(heavy || spray) hit=distance(p.at,end)<(heavy?2.45f:1.75f);
-            else if(role.ranged) hit=bodyDistance(f.at,f.aim,p.at,.48f)<=distance(f.at,end);
-            if(hit) harm(id,role.damage*(1.f+.10f*(nest.level-1)),random()<.21f);
+            if(pattern.count) hit=pattern.hits(p.at);
+            else if(role.ranged || nest.type==Hostile::Hound)
+                hit=bodyDistance(f.at,f.aim,p.at,nest.type==Hostile::Hound?.74f:.48f)<=distance(f.at,end);
+            if(!hit) continue;
+            const bool tether=nest.type==Hostile::Spear;
+            const bool helmet=tether && p.bag.count[Helm];
+            harm(id,role.damage*(1.f+.10f*(nest.level-1))*(helmet?.5f:1.f),random()<.21f);
+            if(tether && !helmet && p.hp>0)
+            {
+                const Vec pull=offset.unit()*std::min(3.2f,std::max(0.f,offset.size()-1.25f));
+                const Vec goal=p.at-pull;
+                if(land.sweep(p.at,goal,state.camp.has(Winch))) p.at=goal;
+            }
+        }
+        if(nest.type==Hostile::Hound)
+        {
+            const Vec goal=f.at+f.aim*std::min(role.reach,distance(f.at,f.marked));
+            if(!sheltered(goal) && land.sweep(f.at,goal,state.camp.has(Winch)))
+            {
+                f.stride+=distance(f.at,goal);
+                f.at=goal;
+            }
         }
         return;
     }

@@ -16,7 +16,8 @@ enum Item : int
     Wrap, Trauma, RifleAmmo, Shells, HeavyAmmo, Armor, Pack, Tools,
     Carbine, Automatic, Scattergun, Longshot, Silencer, Magazine, Scope, Stock,
     Winch, Radio, Still, Bench, Cot, Locker, Furnace, Dynamo,
-    Ticket, Token, Compass, Lantern, Stew, Fish, Flask, Key, Goods
+    Ticket, Token, Compass, Lantern, Stew, Fish, Flask, Key,
+    Helm, TideBook, Gauge, Helix, Kelp, Tonic, Gimbal, Flare, Goods
 };
 struct Good
 {
@@ -108,7 +109,7 @@ public:
     virtual bool write(const Camp& next)=0;
     virtual ~Register()=default;
 };
-enum class Deal : std::uint8_t { Bank, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Rest, Switch, Restart };
+enum class Deal : std::uint8_t { Bank, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Rest, Switch, Restart, SignalRescue };
 enum class Result : std::uint8_t { Good, Known, Short, Space, Money, Locked, Stale, Invalid, Offline };
 struct Request
 {

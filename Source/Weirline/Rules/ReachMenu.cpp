@@ -56,8 +56,11 @@ namespace
 {
 float travel(Vec a,Vec b,bool span)
 {
-    if((a.x-80)*(b.x-80)>=0) return distance(a,b);
-    auto through=[&](float y){return distance(a,{80,y})+distance(b,{80,y});};
+    const bool shore=zone(a)==Zone::Headland;
+    const float cut=shore?CoastX+58:80;
+    if((a.x-cut)*(b.x-cut)>=0) return distance(a,b);
+    auto through=[&](float y){return distance(a,{cut,y})+distance(b,{cut,y});};
+    if(shore) return std::min({through(17),through(35.5f),through(71)});
     float around=std::min(through(20),through(107));
     return span?std::min(through(84),around):around;
 }
@@ -78,7 +81,7 @@ struct Directions
             if(t.kind!=kind || zone(t.at)!=area || (group>=0 && t.group!=group)) continue;
             if(kind==Site::Cache && (camp.visited.test(i) ||
                (material>=0 && !cacheSupply(t.group,material)) ||
-               (t.group==10 && !(camp.signal&bit(6))))) continue;
+               (t.group==10 && !(camp.signal&bit(6))) || (t.group==13 && !(camp.signal&bit(11))))) continue;
             if(material>=0)
             {
                 auto search=camp.partial.find(i);
@@ -90,8 +93,28 @@ struct Directions
         return choice;
     }
     int hoist() const { return nearest(Site::Mooring); }
+    int headland() const
+    {
+        if(area!=Zone::Headland)
+        {
+            if(area!=Zone::Lowlands) return hoist();
+            if(!camp.done(12)) return nearest(Site::Orders);
+            if(!(camp.signal&bit(7)) && !camp.stock[Key])
+            {
+                if(p.bag.count[Key]) return hoist();
+                return deeper();
+            }
+            return nearest(Site::Ferry);
+        }
+        if(p.bag.count[Helix]) return hoist();
+        for(int i:{8,9,10}) if(!(camp.signal&bit(i))) return nearest(Site::Beacon,i);
+        if(!(camp.signal&bit(11))) return nearest(Site::Engine);
+        int chest=nearest(Site::Cache,13);
+        return chest>=0?chest:hoist();
+    }
     int deeper() const
     {
+        if(area==Zone::Headland) return hoist();
         if(area==Zone::Lowlands) return nearest(Site::Ladder);
         if(area==Zone::Condenser)
         {
@@ -106,13 +129,15 @@ struct Directions
     {
         if(p.bag.count[id]) return hoist();
         if(id==Core) return deeper();
+        if(id==Helix) return headland();
         const int inArea=nearest(Site::Cache,-1,id);
         if(inArea>=0) return inArea;
         if(area!=Zone::Lowlands) return hoist();
+        if(id==Kelp || id==Flare || id==Tonic) return headland();
         for(int i=0;i<int(land.sites.size());++i)
         {
             const auto& t=land.sites[i];
-            if(t.kind==Site::Cache && zone(t.at)!=area && t.group!=10 &&
+            if(t.kind==Site::Cache && zone(t.at)!=area && zone(t.at)!=Zone::Headland && t.group!=10 &&
                !camp.visited.test(i) && cacheSupply(t.group,id)) return deeper();
         }
         return nearest(onShelf(id)?Site::Trader:Site::Store);
@@ -133,6 +158,7 @@ struct Directions
         auto need=jobs()[j].delivery;
         if(camp.stock[need.kind]>=need.amount) return area==Zone::Lowlands?nearest(Site::Orders):hoist();
         if(need.kind==Core && !p.bag.count[Core] && !camp.has(Dynamo)) return assembly(Dynamo);
+        if(need.kind==Gauge || need.kind==Flare) return assembly(need.kind);
         return supplies(need.kind);
     }
 };
@@ -151,8 +177,9 @@ int objective(const Land& land,const State& s,int who,Focus focus)
         if(focus.method==Local::TrackContract) return d.contract(focus.id);
         if(focus.method==Local::TrackRecipe) return d.assembly(focus.id);
     }
-    if(p.bag.count[Core] || p.bag.slots()>=p.bag.pockets(c) ||
+    if(p.bag.count[Core] || p.bag.count[Helix] || p.bag.slots()>=p.bag.pockets(c) ||
        5*p.bag.weight()>=4*p.bag.capacity(c)) return d.hoist();
+    if(area==Zone::Headland) return c.done(13)?d.hoist():d.headland();
     if(area==Zone::PressureVault) return c.has(Dynamo)?d.deeper():d.hoist();
     if(area==Zone::Condenser)
     {
@@ -169,6 +196,7 @@ int objective(const Land& land,const State& s,int who,Focus focus)
     for(int i=Cable;i<=Chip;++i) if(p.bag.count[i]) return d.hoist();
     if(!c.done(12) && c.has(Dynamo) && !(c.signal&bit(6))) return d.deeper();
     if(!c.done(12)) return d.nearest(Site::Orders);
+    if(!c.done(13)) return c.stock[Helix]?d.nearest(Site::Orders):d.headland();
     for(int k=1;k<=3;++k) if(!unlocked(c,k)) return d.nearest(Site::Beacon,k);
     return -1;
 }
@@ -189,6 +217,13 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
                 good(w.ammo).name+". Change weapons in a settlement.";
             add({i,good(i).name,i==p.gun?"EQUIPPED":"READY",data,
                 i!=p.gun && sheltered(p.at)?action("Equip",Button::Equip,i):Option{}});
+        }
+        for(int i=0;i<Wardrobe;++i)
+        {
+            auto change=action("Wear",Button::Outfit,i);
+            if(i==p.outfit || !sheltered(p.at)) change.kind=Local::None;
+            add({Armor,Outfits[i],i==p.outfit?"WORN":"OUTFIT",
+                 "Change clothes in a settlement. Your protection comes from the fitted vest. The crew can see your choice.",change});
         }
         for(int i=Armor;i<=Stock;++i)
             if(c.has(i) && (i<Carbine || i>Longshot)) add({i,good(i).name,"FITTED",good(i).use});
@@ -223,9 +258,9 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             for(int i=0;i<Goods;++i)
             {
                 if(!p.bag.count[i]) continue;
-                bool use=i==Wrap || i==Trauma || i==Stew || i==Flask;
+                const bool use=i==Wrap || i==Trauma || i==Stew || i==Flask || i==Tonic;
                 add({i,good(i).name,quantity(p.bag.count[i]),good(i).use,
-                    use?action("Use one",Button::Consume,i):Option{},action("Drop stack",Button::Drop,i,true)});
+                    i==Flare?action("Call skiff",Button::Consume,i,true):use?action("Use one",Button::Consume,i):Option{},action("Drop stack",Button::Drop,i,true)});
             }
             if(rows.empty()) add({Pack,"Empty pack","0 kg","Check a case in the field. Your cargo is at risk until you reach a hoist or bank it at home."});
         }
@@ -288,6 +323,14 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
         for(int i=1;i<=3;++i)
             add({Compass,landingName(i),unlocked(c,i)?"OPEN":"DARK","Activate the marked relay in the field to open this skiff route.",
                  unlocked(c,i)?action("Sail",Button::Travel,i):Option{},pin(findSite(land,Site::Beacon,i))});
+        if(unlocked(c,4))
+            add({Key,landingName(4),"OPEN","Cross to the western headland. A skiff can take you back from either sheltered harbor.",action("Sail",Button::Travel,4)});
+        else
+            add({Key,landingName(4),c.done(12)?"1 KEY":"LOCKED",
+                "Complete Lights upstream. Spend one service key from the locker for permanent passage to the headland.",
+                c.done(12) && c.stock[Key]?action("Unlock & sail",Button::Travel,4,true):Option{}});
+        add({Helix,landingName(5),unlocked(c,5)?"OPEN":"LOCKED","Complete Mist clearance to sail directly to the eastern headland.",
+            unlocked(c,5)?action("Sail",Button::Travel,5):Option{}});
         break;
     case Page::Chart:
         m.title="Field chart";
@@ -310,13 +353,17 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
         if(tab==0)
         {
             add({Winch,"Restore the bridge","01","Walk east from Ropewalk. Search the line crew's trunk. Carry one line and two scrap to the hoist. Craft the winch west of the compass rose."});
-            add({Ticket,"Take contracts","02","Accept work at either board. Deliver from the locker for marks, renown and supplies. Marks pay for provisions."});
+            add({Ticket,"Take contracts","02","Accept work at any board. Deliver from the locker for marks, renown and supplies. Marks pay for provisions."});
             add({Compass,"Follow a job or recipe","ROUTE","At the bench, select Find parts. At the board or in your Journal, track a signed job. Choose the same route again to clear it."});
             add({Bench,"Build the machine table","03","Look for gears in barge holds. Craft a machine table, then a salt kiln. Gear is fitted automatically. Choose a weapon from Equipment."});
             add({Radio,"Open the skiff routes","04","Activate three surface relays. Leave from the skiff south of the lodge. A receiver reveals nearby patrols on your chart."});
             add({Valve,"Open the pressure doors","05","Ride the lift at Kiln Row. Activate both switches inside the condenser. Recover a valve. A service shaft takes you home."});
             add({Core,"Light the turbine","06","Build the dynamo, defeat the Matron below the condenser, then bring the turbine heart home. Sign Lights upstream at the board."});
-            add({Cot,"Begin another shift","07","Bank cargo first. Next shift in the locker replenishes cases and patrols. Upgrades and unlocked routes persist."});
+            add({Key,"Sail out to sea","07","Trade the service key from Lights upstream at the skiff for permanent passage. At Keel Yard take Mist clearance and pack extra ammunition."});
+            add({Helix,"Bring the lens online","08","Power the salt pan, tram and tower receivers. Dodge the Lamplighter's three circles. Align the lens and extract the amber coil."});
+            add({Gauge,"Read the squalls","STORM","At the coast, get clear of the lit bands before lightning strikes. A ballast gauge shows the forecast. Helmets halve lightning and harpoon damage."});
+            add({Flare,"Call a rescue","FIELD","Carry a signal flare. Select it in the field pack on open land. Stay still for five seconds to escape with your cargo. Fire, injury or movement cancels the call."});
+            add({Cot,"Begin another shift","09","Bank cargo first. Next shift in the locker replenishes cases and patrols. Upgrades and unlocked routes persist."});
             add({Wrap,"Rescue a partner","CREW","Stay near a fallen crew member to revive them before the clinic intervenes. Anyone can recover a dropped pack during this shift."});
         }
         else if(tab==1)

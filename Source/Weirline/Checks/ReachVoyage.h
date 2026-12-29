@@ -62,7 +62,8 @@ class Voyage
     bool arrival=false;
     bool ambush=false;
     bool fight=false;
-    bool crossing=false;
+    bool crossing=false, lighthouse=false;
+    const bool coast;
 
     void go(const char* name) { schedule.push_back({Kind::Visit,name}); }
     void photo(const char* name) { schedule.push_back({Kind::Photo,name}); }
@@ -87,7 +88,7 @@ class Voyage
     std::optional<Order> defend(const Land& land,const State& s,const Runner& p)
     {
         int enemy=-1;
-        float range=weapon(p.gun).range-1;
+        float range=weapon(p.gun).range*(s.camp.has(Scope)?1.18f:1.f)-1;
         for(int i=0;i<int(s.threats.size());++i)
         {
             const auto& f=s.threats[i];
@@ -111,7 +112,7 @@ class Voyage
         {
             const auto& f=s.threats[i];
             if(f.stance!=Stance::Windup || !species(land.spawns[i].type).ranged || distance(p.at,f.marked)>2.7f) continue;
-            const Vec sidestep={-aim.y,aim.x};
+            const Vec sidestep=land.spawns[i].type==Hostile::Lamplighter ? f.aim*(-1.f):Vec{-aim.y,aim.x};
             for(Vec dir:{sidestep,sidestep*(-1.f),aim,aim*(-1.f)})
                 if(land.sweep(p.at,p.at+dir*2.85f,s.camp.has(Winch)) &&
                    (p.at-f.marked).dot(dir)>=-.05f) {dodge=dir;break;}
@@ -128,11 +129,17 @@ class Voyage
             fight=true;
             o.status=Status::Capture;o.sample="matron";
         }
+        else if(!lighthouse && land.spawns[enemy].type==Hostile::Lamplighter &&
+                s.threats[enemy].stance==Stance::Windup)
+        {
+            lighthouse=true;
+            o.status=Status::Capture;o.sample="light";
+        }
         return o;
     }
 public:
     int step=0;
-    Voyage()
+    explicit Voyage(bool sail=false) : coast(sail)
     {
         go("Contract board");photo("contracts");push(Button::Accept,0);
         load("Line crew's trunk");
@@ -167,6 +174,26 @@ public:
         go("Main turbine");photo("turbine");
         go("Emergency lift");photo("safe");
         go("Contract board");push(Button::Submit,12);photo("complete");
+        if(!coast) return;
+        push(Button::Accept,13);
+        go("Nessa  /  Provisions");
+        for(int i=0;i<5;++i) push(Button::Buy,Coal);
+        for(int i=0;i<2;++i) push(Button::Buy,Scrap);
+        craft(Magazine);
+        for(int mod:{Stock,Tools,Scope,Ceramic,Helm}) push(Button::Make,mod);
+        for(int i=0;i<8;++i) push(Button::Make,RifleAmmo);
+        go("Home locker");
+        push(Button::Withdraw,Helm);
+        for(int i=0;i<4;++i) push(Button::PackStack,RifleAmmo);
+        photo("supplied");
+        go("Slipway");photo("passage");push(Button::Travel,4);photo("harbour");
+        go("Hold of the Dace");push(Button::TakeAll,0);
+        go("Salt pan sounder");photo("sounder");
+        go("Tram line sounder");photo("tram");
+        go("Storm tower receiver");photo("tower");
+        go("Observatory lens");photo("lens");
+        go("Cove Nine launch");photo("coilsafe");
+        go("Contract board");push(Button::Submit,13);photo("clear");
     }
     Order next(const Land& land,const State& s,int me)
     {
@@ -174,8 +201,12 @@ public:
         if(!p.here || p.hp<=0 || s.frame-started>3000) return fail("stalled");
         if(p.task!=Task::Free) return {};
         if(step>=int(schedule.size()))
-            return s.camp.done(12) && s.camp.has(Winch) && s.camp.stock[Key] && !matronAlive(land,s) ?
+        {
+            const bool destination=coast ? s.camp.done(13) && unlocked(s.camp,5) && !lamplighterAlive(land,s)
+                                             && !s.camp.stock[Key] : s.camp.stock[Key]>0;
+            return s.camp.done(12) && s.camp.has(Winch) && destination && !matronAlive(land,s) ?
                 Order{Status::Done}:fail("outcome");
+        }
         const auto& stop=schedule[step];
         if(stop.kind==Kind::Push)
         {
@@ -195,7 +226,7 @@ public:
                (item.kind==Site::Mooring && (distance(Home,p.at)>1.f || !p.bag.empty())) ||
                (item.kind==Site::Ladder && distance(p.at,item.to)>1.f) ||
                (item.kind==Site::Beacon && !(s.camp.signal&bit(item.group))) ||
-               (item.kind==Site::Engine && !p.bag.count[Core]))
+               (item.kind==Site::Engine && !p.bag.count[item.group?Helix:Core]))
                 return fail(stop.label);
             onward(s.frame);
             return {};

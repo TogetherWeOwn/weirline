@@ -106,7 +106,7 @@ struct FReachDrive
     void SteerTrip(AReachController& PC)
     {
         if(CrewCount && !Relay) Relay=MakeUnique<R::checks::CrewTrip>();
-        if(!CrewCount && !Course) Course=MakeUnique<R::checks::Voyage>();
+        if(!CrewCount && !Course) Course=MakeUnique<R::checks::Voyage>(Trial==TEXT("coast"));
         const auto& S=*PC.Snapshot();
         if(SeenFrame==S.frame) return;
         SeenFrame=S.frame;
@@ -135,7 +135,7 @@ struct FReachDrive
             break;
         case R::Button::Use:Press(PC,EKeys::E,EKeys::Gamepad_FaceButton_Bottom);break;
         case R::Button::Close:Press(PC,EKeys::Escape,EKeys::Gamepad_FaceButton_Right);break;
-        case R::Button::Melee:Press(PC,EKeys::V,EKeys::Gamepad_RightShoulder);break;
+        case R::Button::Melee:Press(PC,EKeys::V,EKeys::Gamepad_RightThumbstick);break;
         case R::Button::Treat:Press(PC,EKeys::C,EKeys::Gamepad_DPad_Left);break;
         default:
         {
@@ -160,7 +160,7 @@ struct FReachDrive
         if(Done) return;
         Age+=Seconds;
         Total+=Seconds;
-        if((Trial==TEXT("voyage") || CrewCount) && Phase>0)
+        if((Trial==TEXT("voyage") || Trial==TEXT("coast") || CrewCount) && Phase>0)
         {
             if(Total>(CrewCount?110.f:1100.f)) {Exit(PC,false);return;}
             if(!FScreenshotRequest::IsScreenshotRequested()) SteerTrip(PC);
@@ -226,7 +226,7 @@ void AReachController::BeginDrive()
     if(!FParse::Value(FCommandLine::Get(),TEXT("ReachProof="),Trial) ||
        !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Profile) || !Profile.Contains(TEXT("ReachCheck-"))) return;
     const int32 Count=Trial==TEXT("pair")?2:Trial==TEXT("quartet")?4:0;
-    if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("resume")) return;
+    if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("coast") && Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("resume")) return;
     Drive=MakeShared<FReachDrive>();
     Drive->Trial=Trial;
     Drive->CrewCount=Count;

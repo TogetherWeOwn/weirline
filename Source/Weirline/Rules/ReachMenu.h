@@ -12,6 +12,7 @@ struct Option
     Button button=Button::Close;
     int arg=0;
     bool confirm=false;
+    bool operator==(const Option&) const=default;
 };
 struct Row
 {

@@ -33,7 +33,9 @@ void AReachHUD::LoadAtlas()
     const Layer ImagesToLoad[]={
         {TEXT("surface"),5120,3840},{TEXT("hall"),2048,2048},{TEXT("vault"),2048,2048},
         {TEXT("bridge"),512,192},{TEXT("banks"),2048,1536},{TEXT("structures"),3072,2048},
-        {TEXT("cast"),2560,3072},{TEXT("goods"),1024,768},{TEXT("type"),960,1080},{TEXT("ink"),1024,1024}};
+        {TEXT("cast"),2560,3072},{TEXT("goods"),1024,768},{TEXT("type"),960,1080},{TEXT("ink"),1024,1024},
+        {TEXT("headland"),4096,3072},{TEXT("rangers"),2560,4096},
+        {TEXT("littoral"),2560,1024},{TEXT("soundings"),2048,1536}};
     static_assert(UE_ARRAY_COUNT(ImagesToLoad)==int(EReachInk::Count));
     for(auto Item:ImagesToLoad)
     {
@@ -92,11 +94,18 @@ void AReachHUD::Ring(float X,float Y,float Radius,float Squish,float Fraction,FL
 void AReachHUD::Tile(EReachInk Which,int32 Id,float X,float Y,float Width,float Height,FLinearColor Tint,float Yaw)
 {
     if(X>W || Y>H || X+Width<0 || Y+Height<0 || Tint.A<=0) return;
+    if(Which==EReachInk::Items && Id>=R::Helm)
+    {
+        Which=EReachInk::Soundings;
+        Id=32+(Id-R::Helm);
+    }
     int32 Nx=1,Ny=1;
     switch(Which)
     {
     case EReachInk::Cast:Nx=20;Ny=24;break;
-    case EReachInk::Banks:case EReachInk::Items:Nx=8;Ny=6;break;
+    case EReachInk::Littoral:Nx=20;Ny=8;break;
+    case EReachInk::Rangers:Nx=20;Ny=32;break;
+    case EReachInk::Soundings:case EReachInk::Banks:case EReachInk::Items:Nx=8;Ny=6;break;
     case EReachInk::Buildings:Nx=6;Ny=4;break;
     case EReachInk::Light:Nx=4;Ny=4;break;
     default:break;

@@ -9,6 +9,14 @@ namespace Weirline::Reach
 {
 const char* district(Vec p)
 {
+    if(zone(p)==Zone::Headland)
+    {
+        const float x=p.x-CoastX;
+        if(x<52) return p.y<35?"Gull Camp":p.y<65?"The Wheals":"Keel Yard";
+        if(x<64) return "Sound Cut";
+        if(p.y<38) return x>101?"Storm Tower":"The Oculus";
+        return p.y<68?"Tram Spur":x>97?"Cove Nine":"Shingle Bank";
+    }
     if(p.x>=260) return "Pressure Vault";
     if(p.x>=180) return "Condenser Hall";
     if(p.x>=74 && p.x<=86) return "The Cut";
@@ -25,6 +33,7 @@ const char* district(Vec p)
 
 bool sheltered(Vec p)
 {
+    if(zone(p)==Zone::Headland) return distance(p,Harbour)<8 || distance(p,Refuge)<8;
     return (p.x>=17 && p.x<=43 && p.y>=82 && p.y<=102) ||
            (p.x>=125 && p.x<=143 && p.y>=69 && p.y<=81);
 }
@@ -265,10 +274,12 @@ Land::Land()
     enemy(Hostile::Brute,301,37,4);
     enemy(Hostile::Matron,314,17,5);
     enemy(Hostile::Skitter,319,35,4);
+    headland();
 }
 
 Vec Land::entry(Vec p) const
 {
+    if(zone(p)==Zone::Headland) return Harbour;
     if(zone(p)==Zone::PressureVault) return Deep;
     if(zone(p)==Zone::Condenser) return Sump;
     return Home;

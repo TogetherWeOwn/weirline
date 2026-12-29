@@ -12,9 +12,9 @@ enum class Page : std::uint8_t { Field, Bag, Chart, Loot, Store, Bench, Orders, 
 enum class Button : std::uint8_t
 {
     Use, Close, Bag, Map, Guide, TakeAll, Take, Drop, Consume, Treat, Reload, Melee,
-    Bank, Rest, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Equip, Heal, Travel, Recall
+    Bank, Rest, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Equip, Heal, Travel, Recall, Outfit
 };
-enum class Task : std::uint8_t { Free, Open, Extract, Descend, Revive, Return, Dress, Signal, Restart };
+enum class Task : std::uint8_t { Free, Open, Extract, Descend, Revive, Return, Dress, Signal, Restart, Rescue };
 enum class Cue : std::uint8_t { Shot, Burst, Blast, Enemy, Hit, Fall, Alert, Lift, Trade, Collect, Reload, Aid, Step, Swing };
 struct Input
 {
@@ -39,13 +39,15 @@ int cacheSupply(int group,int item);
 const char* activity(Task task);
 const char* weather(int day);
 float sunlight(int frame,int day);
+inline constexpr const char* Outfits[]={"Ranger","Salvage diver","Winter guide","Storm keeper"};
+inline constexpr int Wardrobe=int(std::size(Outfits));
 struct Runner
 {
     bool here=false, moving=false, sprint=false, focus=false;
     Vec at=Home, aim{1,0};
     float hp=100, vest=0, stamina=100, water=100, bleeding=0, fallen=0;
     float reload=0, cooldown=0, recovery=0, hurt=0, confirmed=0, stride=0, invulnerable=0;
-    int gun=Carbine, clip=0, reserve=0, dressings=0, kills=0;
+    int gun=Carbine, clip=0, reserve=0, dressings=0, kills=0, outfit=0;
     Bag bag{};
     Page panel=Page::Field;
     Task task=Task::Free;
@@ -65,6 +67,24 @@ struct Foe
     int target=-1;
     bool moving=false;
 };
+struct Blast
+{
+    std::array<Vec,3> centers{};
+    int count=0;
+    float radius=0;
+    bool hits(Vec p) const;
+};
+Blast blast(Hostile kind,const Foe& foe);
+
+struct Squall
+{
+    static constexpr float interval=16, width=4;
+    int warning=0, pulse=-1;
+    float first=0;
+    bool exposed(Vec p) const;
+};
+Squall squall(int time);
+
 struct Pickup
 {
     Vec at{};
@@ -91,6 +111,7 @@ int closest(const Land& land,Vec p);
 int patient(const State& state,const Land& land,int id);
 int parcel(const State& state,const Land& land,Vec p);
 bool near(const Land& land,Vec from,Vec to);
+bool lamplighterAlive(const Land& land,const State& state);
 bool matronAlive(const Land& land,const State& state);
 bool unlocked(const Camp& camp,int destination);
 Vec landing(int destination);
@@ -123,6 +144,7 @@ private:
     bool valid(int id) const;
     void restore(Runner& p);
     void populate();
+    void populateRegion(bool coast);
     void close(Runner& p);
     void effect(Cue what,Vec at,Vec to,int who);
     void drop(const Bag& bag,Vec at,int owner);

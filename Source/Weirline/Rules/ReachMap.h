@@ -23,15 +23,19 @@ inline constexpr Vec WestLock{42,92};
 inline constexpr Vec Lift{121,30};
 inline constexpr Vec Sump{187,32};
 inline constexpr Vec Deep{267,32};
+inline constexpr Vec Harbour{352,80};
+inline constexpr Vec Refuge{450,80};
+inline constexpr float CoastX=340;
+inline constexpr int LittoralArt=300;
 inline constexpr float Radius=.34f;
 inline constexpr int Bank=200, Drawbridge=201, Bulkhead=202;
 
-enum class Zone : std::uint8_t { Lowlands, Condenser, PressureVault };
+enum class Zone : std::uint8_t { Lowlands, Condenser, PressureVault, Headland };
 enum class Site : std::uint8_t
 {
     Store, Workbench, Orders, Trader, Clinic, Mooring, Ladder, Cache, Beacon, Ferry, Engine
 };
-enum class Hostile : std::uint8_t { Forager, Rifle, Brute, Skitter, Warden, Smelter, Matron };
+enum class Hostile : std::uint8_t { Forager, Rifle, Brute, Skitter, Warden, Smelter, Matron, Hound, Spear, Rockback, Lamplighter };
 struct Station
 {
     const char* name;
@@ -53,9 +57,10 @@ struct Obstacle
 struct Nest { Vec at; Hostile type; int level; };
 struct Sign { Vec at; const char* label; };
 struct Fence { Vec low, high; };
-constexpr Zone zone(Vec p) { return p.x<170?Zone::Lowlands:p.x<250?Zone::Condenser:Zone::PressureVault; }
+constexpr Zone zone(Vec p) { return p.x<170?Zone::Lowlands:p.x<250?Zone::Condenser:p.x<332?Zone::PressureVault:Zone::Headland; }
 constexpr Fence extent(Zone z)
 {
+    if(z==Zone::Headland) return {{340,0},{468,96}};
     if(z==Zone::Condenser) return {{180,0},{244,64}};
     if(z==Zone::PressureVault) return {{260,0},{324,64}};
     return {{0,0},{160,120}};
@@ -78,5 +83,7 @@ public:
     bool sweep(Vec a,Vec b,bool bridge) const { return zone(a)==zone(b) && open(b,bridge) && ray(a,b,true,bridge)>=1.f; }
     Vec move(Vec a,Vec delta,bool bridge) const;
     std::vector<Vec> path(Vec from,Vec to,bool bridge) const;
+private:
+    void headland();
 };
 }

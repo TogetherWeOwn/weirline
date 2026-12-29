@@ -90,6 +90,9 @@ private:
     int32 Choice=0,Pane=0;
     Weirline::Reach::Focus RouteFocus{};
     int32 Confirm=-1;
+    Weirline::Reach::Option ConfirmedOption{};
+    int32 WardrobeChoice=-1;
+    bool bClothed=false;
     float ConfirmTime=0;
     Weirline::Reach::Page LastPage=Weirline::Reach::Page::Field;
     TSet<FKey> Held;

@@ -32,7 +32,7 @@ void AReachHUD::Compass()
     const float LowX=FMath::Clamp(Walker->at.x-Radius,Bounds.low.x,Bounds.high.x-2*Radius);
     const float LowY=FMath::Clamp(Walker->at.y-Radius,Bounds.low.y,Bounds.high.y-2*Radius);
     const float SX=Bounds.high.x-Bounds.low.x,SY=Bounds.high.y-Bounds.low.y;
-    auto Surface=LastZone==0?EReachInk::Surface:LastZone==1?EReachInk::Hall:EReachInk::Vault;
+    auto Surface=Terrain();
     DrawTexture(Atlas[int32(Surface)],X*K,Y*K,Size*K,Size*K,(LowX-Bounds.low.x)/SX,
         (LowY-Bounds.low.y)/SY,2*Radius/SX,2*Radius/SY,Ink(0xB3C9C1),BLEND_Translucent);
     float Factor=Size/(2*Radius);
@@ -43,7 +43,7 @@ void AReachHUD::Compass()
     };
     float U,V;
     for(const auto& Body:Land->walls)
-        if(Body.art>=100 && Body.art<R::Bank && In(Body.at,U,V))
+        if(((Body.art>=100 && Body.art<R::Bank) || Body.art>=R::LittoralArt) && In(Body.at,U,V))
         {
             float DX=FMath::Min(Body.half.x*Factor,FMath::Min(U-X,Size+X-U));
             float DY=FMath::Min(Body.half.y*Factor,FMath::Min(V-Y,Size+Y-V));
@@ -61,7 +61,7 @@ void AReachHUD::Compass()
     }
     const int32 Target=Mark();
     if(Target>=0 && In(Land->sites[Target].at,U,V)) Ring(U,V,7+2*FMath::Sin(3*Now),1,1,Gold,2,18);
-    if(Snapshot->camp.has(R::Radio))
+    if(Snapshot->camp.has(R::Radio) || (R::zone(Walker->at)==R::Zone::Headland && Walker->bag.count[R::TideBook]))
         for(const auto& F:Snapshot->threats)
             if(F.hp>0 && In(F.at,U,V)) Fill(U-2,V-2,4,4,Vermilion);
     for(const auto& P:Snapshot->crew)
@@ -131,7 +131,8 @@ void AReachHUD::Interface()
     PaneBox(26,26,300,74,.92f);
     Glow(63,63,29,FLinearColor::White,8);
     Label(Words(R::district(P.at)),103,37,26,Milk,1,0,210);
-    Label(TEXT("SHIFT ")+Number(C.day)+TEXT("   /   ")+TimeOfDay(Snapshot->time)+TEXT("   /   ")+Words(R::weather(C.day)).ToUpper(),
+    const bool bSquall=R::zone(P.at)==R::Zone::Headland && R::squall(Snapshot->time).pulse>=0;
+    Label(TEXT("SHIFT ")+Number(C.day)+TEXT("   /   ")+TimeOfDay(Snapshot->time)+TEXT("   /   ")+(bSquall?FString(TEXT("SQUALL")):Words(R::weather(C.day)).ToUpper()),
         104,70,13,Chalk,1,0,208,.72f);
     Guidance();
     Compass();
@@ -238,7 +239,7 @@ void AReachHUD::Chart(const R::Menu& Sheet,int32 Selected,float X,float Y,float 
     const float Factor=FMath::Min(Width/Span.x,(Height-42)/Span.y);
     const float A=X+(Width-Span.x*Factor)*.5f,B=Y+7;
     const auto Relative=[&](R::Vec V){ return (V-Bounds.low)*Factor+R::Vec{A,B}; };
-    const auto Layer=LastZone==0?EReachInk::Surface:LastZone==1?EReachInk::Hall:EReachInk::Vault;
+    const auto Layer=Terrain();
     Tile(Layer,0,A,B,Span.x*Factor,Span.y*Factor,Ink(0xB9CCBE));
     if(!LastZone && Snapshot->camp.has(R::Winch))
         Tile(EReachInk::Span,0,A+72*Factor,B+81*Factor,16*Factor,6*Factor);
@@ -280,7 +281,7 @@ void AReachHUD::Chart(const R::Menu& Sheet,int32 Selected,float X,float Y,float 
             auto V=Relative(D.at);
             Tile(EReachInk::Items,R::Pack,V.x-11,V.y-11,22,22);
         }
-    if(Snapshot->camp.has(R::Radio))
+    if(Snapshot->camp.has(R::Radio) || (R::zone(Walker->at)==R::Zone::Headland && Walker->bag.count[R::TideBook]))
         for(const auto& F:Snapshot->threats)
             if(F.hp>0 && R::distance(F.at,Walker->at)<40 && R::zone(F.at)==R::zone(Walker->at))
             {
@@ -312,7 +313,13 @@ void AReachHUD::Details(const R::Row& Item,float X,float Y,float Width,float Hei
     float Top=Y+13;
     Glow(CenterX,Top+Diameter*.5f,Diameter*.82f,Ink(0x6B927D,.26f),1);
     Ring(CenterX,Top+Diameter*.5f,Diameter*.595f,1,1,Ink(0x8BABA0,.18f));
-    Tile(EReachInk::Items,Item.icon,CenterX-Diameter*.5f,Top,Diameter,Diameter);
+    if(Item.primary.button==R::Button::Outfit)
+    {
+        const int32 Facing=FMath::FloorToInt(Now*1.35f)%8;
+        const int32 Id=(Item.primary.arg*4+P.gun-R::Carbine)*40+Facing*5;
+        Tile(EReachInk::Rangers,Id,CenterX-Diameter*.75f,Top-32,Diameter*1.5f,Diameter*1.5f);
+    }
+    else Tile(EReachInk::Items,Item.icon,CenterX-Diameter*.5f,Top,Diameter,Diameter);
     Top+=Diameter+29;
     Label(Words(Item.title),CenterX,Top,30,Milk,1,.5f,Width-44);
     Top+=43;
@@ -416,7 +423,9 @@ void AReachHUD::Window()
         const bool Focus=I==Selected;
         Fill(Left,Top,Column-10,Step-4,Focus?Ink(0x345551):Ink(I%2?0x16282B:0x192E31));
         if(Focus) Fill(Left,Top,4,Step-4,Aqua);
-        Tile(EReachInk::Items,Entry.icon,Left+13,Top+4,Step-12,Step-12);
+        if(Entry.primary.button==R::Button::Outfit)
+            Tile(EReachInk::Rangers,(Entry.primary.arg*4+Walker->gun-R::Carbine)*40+20,Left+6,Top-2,Step,Step);
+        else Tile(EReachInk::Items,Entry.icon,Left+13,Top+4,Step-12,Step-12);
         Label(Words(Entry.title),Left+72,Top+Step*.5f-12,21,Focus?Milk:Chalk,1,0,Column-221);
         const auto Tag=Words(Entry.status);
         Label(Tag,Left+Column-29,Top+Step*.5f-10,16,Tag==TEXT("READY")?Aqua:Focus?Gold:Chalk,1,1,115,.45f);
@@ -443,7 +452,7 @@ void AReachHUD::Window()
     {
         const auto& Op=Side?Row.secondary:Row.primary;
         if(Op.kind==R::Local::None) continue;
-        const bool Confirm=PC.Confirm==2*Selected+Side && PC.ConfirmTime>0;
+        const bool Confirm=PC.Confirm==2*Selected+Side && PC.ConfirmTime>0 && PC.ConfirmedOption==Op;
         const float ButtonWidth=(Space-12)/2;
         const float BtnX=Right+(Side?0:ButtonWidth+12);
         const float BtnY=Lower+33;

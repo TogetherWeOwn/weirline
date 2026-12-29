@@ -44,7 +44,7 @@ int main()
     }
     for(const auto& r:plans()) assert(recipes&bit(r.product));
     p.panel=Page::Chart;
-    for(Vec at:{Sump,Deep})
+    for(Vec at:{Sump,Deep,Harbour})
     {
         p.at=at;
         for(int tab=0;tab<3;++tab)

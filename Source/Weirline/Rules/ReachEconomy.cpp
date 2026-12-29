@@ -56,7 +56,15 @@ constexpr Good Catalog[]={
     {"Fish stew",390,18,"Restores health and endurance",3},
     {"River perch",420,10,"Cook a meal at the hideout"},
     {"Water flask",520,8,"Recover stamina and hydration",3},
-    {"Service key",95,36,"A stamped pressure works key"}
+    {"Service key",95,36,"After Lights upstream, unlock a coast route at the skiff"},
+    {"Diving helmet",1410,110,"In your pack, cuts incoming harpoon and lightning damage in half",1},
+    {"Tide survey",160,44,"Shows patrols on the coast map, even without a receiver",1},
+    {"Ballast gauge",250,47,"Gives early warning of offshore storms on the coast",1},
+    {"Amber coil",2380,280,"Energy from the observatory. Carry this to an extraction.",1},
+    {"Kelp",210,16,"Brew a tonic at the distiller"},
+    {"Brine tonic",320,25,"Stops bleeding. Restores 35 health, hydration and stamina.",3},
+    {"Gimbal lamp",400,80,"In your pack, lights a wide area in the dark",1},
+    {"Signal flare",440,55,"From a field pack, call a surface rescue. Stay still for five seconds.",2}
 };
 static_assert(std::size(Catalog)==Goods);
 constexpr Recipe Blueprints[]={
@@ -85,7 +93,13 @@ constexpr Recipe Blueprints[]={
     {Scope,{Lens,1},{Copper,1},Bench},
     {Stock,{Resin,2},{Cable,1},Bench},
     {Tools,{Bearing,1},{Cog,2},Bench},
-    {Dynamo,{Valve,1},{Cell,2},Furnace}
+    {Dynamo,{Valve,1},{Cell,2},Furnace},
+    {Helm,{Ceramic,2},{Lens,1},Bench},
+    {TideBook,{Chip,1},{Cloth,1},Radio},
+    {Gauge,{Copper,1},{Bearing,1},Bench},
+    {Tonic,{Kelp,2},{Flask,1},Still,2},
+    {Gimbal,{Lantern,1},{Lens,1},Bench},
+    {Flare,{Coal,2},{Chip,1},Furnace}
 };
 constexpr Job Board[]={
     {"Splice the line","Recover line at the Low Moor trunk east of home.",{Cable,1},22,{Cable,1}},
@@ -100,7 +114,12 @@ constexpr Job Board[]={
     {"Dry bearings","Salvage or forge a pair of dry bearings.",{Bearing,2},92,{HeavyAmmo,10}},
     {"Under pressure","Enter the condenser below Kiln Row.",{Coolant,2},116,{Trauma,2}},
     {"Signal theft","Search the wardens at the pressure works.",{Chip,2},150,{Valve,2}},
-    {"Lights upstream","Restart the deep turbine. Return its heart.",{Core,1},400,{Key,1}}
+    {"Lights upstream","Restart the deep turbine. Return its heart.",{Core,1},400,{Key,1}},
+    {"Mist clearance","Power the headland receivers, defeat the Lamplighter and run the big lens.",{Helix,1},590,{Flare,2}},
+    {"Green water","Recover kelp near the coast salt pans.",{Kelp,5},105,{Tonic,2}},
+    {"Deep sounding","Build a ballast gauge and bring it to the board.",{Gauge,1},120,{Helm,1}},
+    {"Beacon fuel","Bring spare lamps from the lowland wrecks or the coast.",{Lantern,2},79,{Flask,2}},
+    {"Rescue stock","Assemble spare signal flares in the kiln.",{Flare,2},130,{Chip,1}}
 };
 constexpr int JobCount=int(std::size(Board));
 constexpr int Limit=1000000000;
@@ -138,24 +157,31 @@ bool Bag::put(int item,int qty,const Camp& c)
 std::string pack(const Camp& c)
 {
     const bool extended=!c.partial.empty() || c.visited.extended() || c.cleared.extended() || c.signal>=bit(7);
-    std::string out=extended?"WL2/":"WL1/";
+    auto fromCoast=[](const Pile& stock)
+    {
+        return std::any_of(stock.begin()+Helm,stock.end(),[](int n){return n!=0;});
+    };
+    const bool coastal=fromCoast(c.stock) ||
+        std::any_of(c.partial.begin(),c.partial.end(),[&](const auto& pair){return fromCoast(pair.second);});
+    std::string out=coastal?"WL3/":extended?"WL2/":"WL1/";
     auto emit=[&](auto v){out+=std::to_string(v); out+='/';};
     emit(c.revision); emit(c.coins); emit(c.day); emit(c.renown);
     emit(c.deliveries); emit(c.downs); emit(c.built); emit(c.accepted);
     emit(c.finished); emit(c.visited.segments[0]); emit(c.cleared.segments[0]); emit(c.signal);
-    for(int n:c.stock) emit(n);
+    for(int i=0;i<Helm;++i) emit(c.stock[i]);
     for(int n:c.makers) emit(n);
-    if(extended)
+    if(coastal) for(int i=Helm;i<Goods;++i) emit(c.stock[i]);
+    if(extended || coastal)
         for(const auto* index:{&c.visited,&c.cleared})
             for(int i=1;i<4;++i) emit(index->segments[i]);
-    if(extended)
+    if(extended || coastal)
     {
         emit(c.partial.size());
         for(const auto& [site,row]:c.partial)
         {
             emit(site);
             for(int i=0;i<Goods;++i) if(row[i]) {emit(i);emit(row[i]);}
-            emit(Goods);
+            emit(coastal?Goods:Helm);
         }
     }
     return out;
@@ -163,7 +189,8 @@ std::string pack(const Camp& c)
 
 std::optional<Camp> unpack(const std::string& data)
 {
-    const bool extended=data.starts_with("WL2/");
+    const bool coastal=data.starts_with("WL3/");
+    const bool extended=coastal || data.starts_with("WL2/");
     if((!extended && !data.starts_with("WL1/")) || data.size()>RecordLimit) return {};
     Camp c;
     auto p=data.data()+4;
@@ -181,8 +208,14 @@ std::optional<Camp> unpack(const std::string& data)
         if(!read(*mask)) return {};
     if(!c.has(Carbine) || c.day==0 || c.built>=bit(Dynamo+1) || (c.built&(bit(Armor)-1)) ||
        c.finished>=bit(JobCount) || c.accepted>=bit(JobCount) || (c.accepted&c.finished) || c.signal>=bit(extended?13:7)) return {};
-    for(int& n:c.stock) if(!read(n) || n<0 || n>c.room()) return {};
+    auto supplies=[&](int begin,int endItem)
+    {
+        for(int i=begin;i<endItem;++i) if(!read(c.stock[i]) || c.stock[i]<0 || c.stock[i]>c.room()) return false;
+        return true;
+    };
+    if(!supplies(0,Helm)) return {};
     for(int& n:c.makers) if(!read(n) || n<0 || n>Limit) return {};
+    if(coastal && !supplies(Helm,Goods)) return {};
     if(extended)
         for(auto* index:{&c.visited,&c.cleared})
         {
@@ -203,8 +236,9 @@ std::optional<Camp> unpack(const std::string& data)
             for(;;)
             {
                 int item=0;
-                if(!read(item) || item<=previous || item>Goods) return {};
-                if(item==Goods) break;
+                const int endOfPile=coastal?Goods:Helm;
+                if(!read(item) || item<=previous || item>endOfPile) return {};
+                if(item==endOfPile) break;
                 if(++groups>4 || kit(item) || !good(item).grams || !read(row[item]) ||
                    row[item]<1 || row[item]>99) return {};
                 previous=item;
@@ -225,8 +259,13 @@ Result propose(Camp& c,Bag& bag,Request r)
     auto& pile=c.stock;
     switch(r.action)
     {
-    case Deal::Bank:
+    case Deal::Bank:case Deal::SignalRescue:
         if(bag.empty()) return Result::Short;
+        if(r.action==Deal::SignalRescue)
+        {
+            if(!bag.count[Flare]) return Result::Short;
+            --bag.count[Flare];
+        }
         for(int i=0;i<Goods;++i)
         {
             pile[i]+=bag.count[i];
@@ -315,8 +354,21 @@ Result propose(Camp& c,Bag& bag,Request r)
         c.cleared={};
         break;
     case Deal::Switch:
-        if(id>5) return Result::Invalid;
+        if(id<1 || id==6 || id>11) return Result::Invalid;
         if(c.signal&bit(id)) return Result::Known;
+        if(id==7)
+        {
+            if(!c.done(12)) return Result::Locked;
+            if(!pile[Key]) return Result::Short;
+            --pile[Key];
+        }
+        if(id>=8 && !(c.signal&bit(7))) return Result::Locked;
+        if(id==11)
+        {
+            if((c.signal&0x700)!=0x700) return Result::Locked;
+            if(!bag.put(Helix,1,c)) return Result::Space;
+            c.renown+=148;
+        }
         c.signal|=bit(id);
         c.renown+=12;
         break;

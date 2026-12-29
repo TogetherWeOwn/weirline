@@ -87,5 +87,23 @@ int main()
     c.accepted=bit(1);
     assert(!job.active(s));
     assert(cacheSupply(tracked(job).group,Spirit));
+    c.accepted=bit(13);
+    c.finished=bit(12);
+    c.stock[Key]=1;
+    job={Local::TrackContract,13};
+    assert(tracked(job).kind==Site::Ferry);
+    assert(goal().kind==Site::Ferry);
+    p.at=Harbour;
+    c.signal=bit(7);
+    for(int k:{8,9,10})
+    {
+        assert(goal().kind==Site::Beacon && goal().group==k && tracked(job).group==k);
+        c.signal|=bit(k);
+    }
+    assert(goal().kind==Site::Engine);
+    c.signal|=bit(11);
+    assert(goal().kind==Site::Cache && goal().group==13);
+    p.bag.count[Helix]=1;
+    assert(goal().kind==Site::Mooring && tracked(job).kind==Site::Mooring);
     std::puts("Spare supplies do not end a trip. Select available sites and show both pressure switches, the turbine and exit in sequence.");
 }
