@@ -137,19 +137,24 @@ bool Bag::put(int item,int qty,const Camp& c)
 
 std::string pack(const Camp& c)
 {
-    std::string out="WL1/";
+    const bool extended=c.visited.extended() || c.cleared.extended() || c.signal>=bit(7);
+    std::string out=extended?"WL2/":"WL1/";
     auto emit=[&](auto v){out+=std::to_string(v); out+='/';};
     emit(c.revision); emit(c.coins); emit(c.day); emit(c.renown);
     emit(c.deliveries); emit(c.downs); emit(c.built); emit(c.accepted);
-    emit(c.finished); emit(c.visited); emit(c.cleared); emit(c.signal);
+    emit(c.finished); emit(c.visited.segments[0]); emit(c.cleared.segments[0]); emit(c.signal);
     for(int n:c.stock) emit(n);
     for(int n:c.makers) emit(n);
+    if(extended)
+        for(const auto* index:{&c.visited,&c.cleared})
+            for(int i=1;i<4;++i) emit(index->segments[i]);
     return out;
 }
 
 std::optional<Camp> unpack(const std::string& data)
 {
-    if(!data.starts_with("WL1/") || data.size()>1400) return {};
+    const bool extended=data.starts_with("WL2/");
+    if((!extended && !data.starts_with("WL1/")) || data.size()>1400) return {};
     Camp c;
     auto p=data.data()+4;
     const auto end=data.data()+data.size();
@@ -162,12 +167,18 @@ std::optional<Camp> unpack(const std::string& data)
     };
     for(int* n:{&c.revision,&c.coins,&c.day,&c.renown,&c.deliveries,&c.downs})
         if(!read(*n) || *n<0 || *n>Limit) return {};
-    for(auto* mask:{&c.built,&c.accepted,&c.finished,&c.visited,&c.cleared,&c.signal})
+    for(auto* mask:{&c.built,&c.accepted,&c.finished,&c.visited.segments[0],&c.cleared.segments[0],&c.signal})
         if(!read(*mask)) return {};
     if(!c.has(Carbine) || c.day==0 || c.built>=bit(Dynamo+1) || (c.built&(bit(Armor)-1)) ||
-       c.finished>=bit(JobCount) || c.accepted>=bit(JobCount) || (c.accepted&c.finished) || c.signal>=bit(7)) return {};
+       c.finished>=bit(JobCount) || c.accepted>=bit(JobCount) || (c.accepted&c.finished) || c.signal>=bit(extended?13:7)) return {};
     for(int& n:c.stock) if(!read(n) || n<0 || n>c.room()) return {};
     for(int& n:c.makers) if(!read(n) || n<0 || n>Limit) return {};
+    if(extended)
+        for(auto* index:{&c.visited,&c.cleared})
+        {
+            for(int i=1;i<4;++i) if(!read(index->segments[i])) return {};
+            if(index->segments[3]&bit(63)) return {};
+        }
     if(p!=end) return {};
     return c;
 }
@@ -266,8 +277,8 @@ Result propose(Camp& c,Bag& bag,Request r)
     }
     case Deal::Rest:
         ++c.day;
-        c.visited=0;
-        c.cleared=0;
+        c.visited={};
+        c.cleared={};
         break;
     case Deal::Switch:
         if(id>5) return Result::Invalid;

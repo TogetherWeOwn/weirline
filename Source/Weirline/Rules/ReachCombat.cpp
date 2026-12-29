@@ -195,7 +195,7 @@ void Game::defeat(int index,int by)
     Foe& f=state.threats[index];
     const auto& nest=land.spawns[index];
     Camp next=state.camp;
-    next.cleared|=bit(index);
+    next.cleared.mark(index);
     next.renown+=nest.level*2;
     if(!store(next))
     {

@@ -52,14 +52,31 @@ constexpr bool onShelf(int id)
            id==RifleAmmo || id==Shells || id==HeavyAmmo || id==Spirit || id==Resin || id==Coal;
 }
 using Pile=std::array<int,Goods>;
-constexpr std::uint64_t bit(int id) { return std::uint64_t(1)<<id; }
+constexpr std::uint64_t bit(int id) { return id>=0 && id<64 ? std::uint64_t(1)<<id : 0; }
+
+struct Locations
+{
+    static constexpr int limit=255;
+    std::array<std::uint64_t,4> segments{};
+    bool test(int index) const
+    {
+        return index>=0 && index<limit && (segments[index/64]&bit(index%64));
+    }
+    void mark(int index)
+    {
+        if(index>=0 && index<limit) segments[index/64]|=bit(index%64);
+    }
+    bool extended() const { return (segments[1]|segments[2]|segments[3])!=0; }
+    bool operator==(const Locations&) const=default;
+};
 
 struct Camp
 {
     int revision=0, coins=24, day=1, renown=0;
     int deliveries=0, downs=0;
     std::uint64_t built=bit(Carbine);
-    std::uint64_t accepted=0, finished=0, visited=0, cleared=0, signal=0;
+    std::uint64_t accepted=0, finished=0, signal=0;
+    Locations visited{}, cleared{};
     Pile stock{};
     std::array<int,Dynamo-Armor+1> makers{};
     bool has(int id) const { return kit(id) && (built&bit(id)); }

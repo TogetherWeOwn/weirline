@@ -130,7 +130,7 @@ int parcel(const State& state,const Land& land,Vec p)
 bool matronAlive(const Land& land,const State& state)
 {
     for(int i=0;i<int(land.spawns.size());++i)
-        if(land.spawns[i].type==Hostile::Matron) return !(state.camp.cleared&bit(i));
+        if(land.spawns[i].type==Hostile::Matron) return !state.camp.cleared.test(i);
     return true;
 }
 void Runner::message(const std::string& text,float timeLeft)
@@ -169,7 +169,7 @@ void Game::populate()
     for(int k=0;k<int(land.sites.size());++k)
     {
         const auto& station=land.sites[k];
-        if(station.kind!=Site::Cache || (c.visited&bit(k))) continue;
+        if(station.kind!=Site::Cache || c.visited.test(k)) continue;
         Pile& stock=caches[k];
         for(auto part:Supply[station.group]) stock[part.kind]=part.amount;
         constexpr int extras[]={Coal,RifleAmmo,Cloth,Spirit,Flask,Wrap,Resin,Shells,Lantern};
@@ -183,7 +183,7 @@ void Game::populate()
         const Nest& nest=land.spawns[k];
         Foe& f=state.threats[k];
         f.at=f.destination=paths[k]=nest.at;
-        if(c.cleared&bit(k)) continue;
+        if(c.cleared.test(k)) continue;
         f.stance=Stance::Roam;
         f.hp=species(nest.type).hp*(1.f+.15f*(nest.level-1));
         f.wait=random()*4.f;
@@ -445,10 +445,10 @@ bool Game::claim(int id,int item)
         }
     }
     if(bag==p.bag) {p.message("Make space in your pack");return false;}
-    if(!(state.camp.visited&bit(index)))
+    if(!state.camp.visited.test(index))
     {
         Camp next=state.camp;
-        next.visited|=bit(index);
+        next.visited.mark(index);
         if(!store(next)) {p.message(report(Result::Offline));return false;}
     }
     p.bag=bag;

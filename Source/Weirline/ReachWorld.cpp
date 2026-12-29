@@ -291,7 +291,7 @@ void AReachHUD::Sprites()
         {
             const auto& Site=Land->sites[I];
             bool bCache=Site.kind==R::Site::Cache;
-            bool bTaken=bCache && (Snapshot->camp.visited&R::bit(I));
+            bool bTaken=bCache && Snapshot->camp.visited.test(I);
             const bool bLift=Site.kind==R::Site::Ladder;
             float Size=bLift?4.6f:ObjectWidth(Site.art);
             auto Location=Site.display;

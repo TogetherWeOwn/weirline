@@ -46,7 +46,7 @@ int main()
     c.accepted=bit(5);
     assert(goal().kind==Site::Cache);
     auto first=objective(l,s,0);
-    c.visited|=bit(first);
+    c.visited.mark(first);
     assert(objective(l,s,0)!=first);
     p.bag.count[Cell]=2;
     assert(goal().kind==Site::Mooring);

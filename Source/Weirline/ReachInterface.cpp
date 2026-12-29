@@ -54,7 +54,7 @@ void AReachHUD::Compass()
         const auto& Site=Land->sites[I];
         if(!In(Site.at,U,V)) continue;
         bool Cache=Site.kind==R::Site::Cache;
-        if(Cache && (Snapshot->camp.visited&R::bit(I))) continue;
+        if(Cache && Snapshot->camp.visited.test(I)) continue;
         bool Exit=Site.kind==R::Site::Mooring || Site.kind==R::Site::Ladder;
         if(Exit) Ring(U,V,5,1,1,Aqua,1.8f,10);
         Fill(U-2,V-2,4,4,Cache?Gold:Aqua);
@@ -258,7 +258,7 @@ void AReachHUD::Chart(const R::Menu& Sheet,int32 Selected,float X,float Y,float 
         auto V=Relative(Site.at);
         const bool Cache=Site.kind==R::Site::Cache;
         auto Color=Cache?Gold:Aqua;
-        bool Used=Cache && (Snapshot->camp.visited&R::bit(I));
+        bool Used=Cache && Snapshot->camp.visited.test(I);
         const float Size=I==Focus?6.f:3.f;
         Fill(V.x-Size-1,V.y-Size-1,Size*2+2,Size*2+2,Coal);
         Fill(V.x-Size,V.y-Size,Size*2,Size*2,Used?Ink(0x5C7270):Color);

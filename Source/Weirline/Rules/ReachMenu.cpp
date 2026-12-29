@@ -76,7 +76,7 @@ struct Directions
         {
             const auto& t=land.sites[i];
             if(t.kind!=kind || zone(t.at)!=area || (group>=0 && t.group!=group)) continue;
-            if(kind==Site::Cache && ((camp.visited&bit(i)) ||
+            if(kind==Site::Cache && (camp.visited.test(i) ||
                (material>=0 && !cacheSupply(t.group,material)) ||
                (t.group==10 && !(camp.signal&bit(6))))) continue;
             const float length=travel(p.at,t.at,camp.has(Winch));
@@ -108,7 +108,7 @@ struct Directions
         {
             const auto& t=land.sites[i];
             if(t.kind==Site::Cache && zone(t.at)!=area && t.group!=10 &&
-               !(camp.visited&bit(i)) && cacheSupply(t.group,id)) return deeper();
+               !camp.visited.test(i) && cacheSupply(t.group,id)) return deeper();
         }
         return nearest(onShelf(id)?Site::Trader:Site::Store);
     }
@@ -295,7 +295,7 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             const int cat=cache?1:site.kind==Site::Beacon || site.kind==Site::Engine || site.kind==Site::Ladder?2:0;
             if(tab!=cat) continue;
             add({cache?Pack:site.kind==Site::Mooring?Winch:Compass,site.name,
-                cache && (c.visited&bit(i))?"OPENED":to_string(int(distance(p.at,site.at)))+" m",
+                cache && c.visited.test(i)?"OPENED":to_string(int(distance(p.at,site.at)))+" m",
                 district(site.at),pin(i)});
         }
         break;

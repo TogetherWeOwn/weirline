@@ -22,7 +22,9 @@ int main()
     assert(blue.rows.front().primary.arg==Winch && blue.rows.front().status=="READY");
     s.camp.built|=bit(Winch);
     assert(menu(l,s,0,0,{}).rows[0].primary.kind==Local::None);
-    std::uint64_t recipes=0,sites=0;
+    std::uint64_t recipes=0;
+    Locations sites{};
+    assert(l.sites.size()<=Locations::limit && l.spawns.size()<=Locations::limit);
     for(int k=1;k<=int(Page::Guide);++k)
     {
         p.panel=Page(k);
@@ -36,7 +38,7 @@ int main()
             {
                 assert(!row.title.empty() && row.icon>=0 && row.icon<Goods);
                 if(row.recipe>=0) recipes|=bit(row.recipe);
-                if(row.primary.kind==Local::Pin) sites|=bit(row.primary.arg);
+                if(row.primary.kind==Local::Pin) sites.mark(row.primary.arg);
             }
         }
     }
@@ -47,9 +49,9 @@ int main()
         p.at=at;
         for(int tab=0;tab<3;++tab)
             for(auto& row:menu(l,s,0,tab,{}).rows)
-                if(row.primary.kind==Local::Pin) sites|=bit(row.primary.arg);
+                if(row.primary.kind==Local::Pin) sites.mark(row.primary.arg);
     }
-    for(int i=0;i<int(l.sites.size());++i) assert(sites&bit(i));
+    for(int i=0;i<int(l.sites.size());++i) assert(sites.test(i));
     p.panel=Page::Store;
     assert(menu(l,s,0,2,{}).rows.front().primary.confirm);
     p.panel=Page::Guide;
