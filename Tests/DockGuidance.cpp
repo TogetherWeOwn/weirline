@@ -41,7 +41,7 @@ int main()
     p.at=DockEntry;
     go("West drain");
     c.rig.drained=Bay::East;
-    go("East spindle crate");
+    const auto crate=go("East spindle crate");
     c.rig.drained=Bay::West;
     const auto box=go("West cam cradle");
     assert(std::string_view(dockCargo(land,s,0,Bay::West))=="CAM");
@@ -56,6 +56,29 @@ int main()
     go("Home locker",RouteHint::PackCam);
     c.stock[Cam]=0;
     assert(guidance(land,s,0).hint==RouteHint::NextShift);
+    c.stock[Spindle]=1;
+    go("Home locker",RouteHint::NextShift);
+    auto wire=encode(s,0);
+    Frame invalid;
+    wire[2]=2;
+    assert(!decode(wire,land,invalid));
+    wire[2]=0;
+    for(int previous:{9,10})
+    {
+        wire[0]=std::uint8_t(previous);
+        assert(!decode(wire,land,invalid));
+    }
+    c.stock[Spindle]=0;
+    c.partial.erase(box);
+    c.visited.mark(crate);
+    c.stock[Cam]=1;
+    go("Home locker",RouteHint::NextShift);
+    c.rig.bankedAtDawn[0]=true;
+    go("Home locker",RouteHint::NextShift);
+    c.stock[Cam]=0;
+    c.rig.bankedAtDawn={};
+    c.visited={};
+    c.partial[box][Wrap]=1;
     Bag part;
     part.count[Cam]=1;
     s.drops.push_back({land.sites[box].at,part,0,true});

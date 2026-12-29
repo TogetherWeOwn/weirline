@@ -122,7 +122,7 @@ struct InputStream
         pile(p.contents);p.noteTime=fine();p.note=text(256);
     }
 };
-constexpr int WireVersion=10;
+constexpr int WireVersion=11;
 }
 Bytes encode(const State& state,int owner)
 {
@@ -132,6 +132,7 @@ Bytes encode(const State& state,int owner)
     out.data.reserve(800);
     out.byte(WireVersion);
     out.byte(owner);
+    out.byte(checkCrew(state,owner));
     out.number(state.frame);
     out.word(state.time);
     out.word(state.heat.pressure);
@@ -176,7 +177,7 @@ bool decode(std::span<const std::uint8_t> data,const Land& land,Frame& out)
     Frame local;
     local.owner=in.byte(CrewSize-1);
     auto& s=local.state;
-    s.allCargoVisible=false;
+    s.crewCheckPending=in.byte(1)!=0;
     s.frame=in.number();
     s.time=in.word();
     s.heat.pressure=in.word();

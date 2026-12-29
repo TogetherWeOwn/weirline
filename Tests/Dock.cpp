@@ -273,6 +273,41 @@ void press()
     assert(r.panel==Page::Loot && !r.contents[Regulator]);
 }
 
+void lostAfterBank()
+{
+    for(int lost:{Cam,Spindle})
+    {
+        const auto stored=lost==Cam?Spindle:Cam;
+        Disk disk;
+        auto start=legacy();
+        start.accepted=bit(LiftJob);
+        start.built|=bit(Winch)|bit(Dynamo);
+        start.stock[stored]=1;
+        start.rig.drained=lost==Cam?Bay::West:Bay::East;
+        Game run(disk,start);
+        clearYard(run);
+        const int box=indexOf(run.land,lost==Cam?"West cam cradle":"East spindle crate");
+        auto& p=run.state.crew[run.join()];
+        p.at=run.land.sites[box].at;
+        assert(run.act(0,Button::Use));
+        advance(run);
+        assert(run.act(0,Button::Take,lost) && p.bag.count[lost]==1);
+        Game restart(disk,*unpack(disk.last));
+        auto& q=restart.state.crew[restart.join()];
+        auto& c=restart.state.camp;
+        assert(c.stock[stored]==1 && !c.stock[lost] && q.bag.empty());
+        const int locker=indexOf(restart.land,"Home locker");
+        auto guide=guidance(restart.land,restart.state,0);
+        assert(guide.site==locker && guide.hint==RouteHint::NextShift);
+        q.at=restart.land.sites[locker].at;
+        assert(restart.act(0,Button::Use) && restart.act(0,Button::Rest,0,c.revision));
+        assert(c.day==start.day+1 && c.stock[stored]==1 && c.reserved(stored) && !c.reserved(lost));
+        assert(guidance(restart.land,restart.state,0).hint==(stored==Cam?RouteHint::PackCam:RouteHint::PackSpindle));
+        assert(restart.act(0,Button::Use) && restart.act(0,Button::Withdraw,stored,c.revision));
+        assert(guidance(restart.land,restart.state,0).passage==9);
+    }
+}
+
 void carryover()
 {
     Disk disk;
@@ -378,6 +413,7 @@ int main()
     pump();
     press();
     movement();
+    lostAfterBank();
     carryover();
     std::puts("Graving Dock: legacy crates, diversion race, disconnect rescue, failed saves, pressure sockets, fast hoists and wading passed.");
 }

@@ -138,7 +138,7 @@ struct State
     std::vector<Pickup> drops;
     std::vector<Effect> effects;
     int frame=0, time=0;
-    bool allCargoVisible=true;
+    bool crewCheckPending=false;
 };
 int closest(const Land& land,Vec p);
 struct SiteAction
@@ -154,6 +154,7 @@ Vec location(const State& state,const Pickup& pack);
 int parcel(const State& state,const Land& land,Vec p,int who=-1);
 int rescuePoint(const Land& land,const Runner& p);
 bool readyForShift(const Runner& runner);
+bool checkCrew(const State& state,int who);
 int openRescues(const State& state);
 bool near(const Land& land,Vec from,Vec to);
 bool lamplighterAlive(const Land& land,const State& state);

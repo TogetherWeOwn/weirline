@@ -83,6 +83,14 @@ bool readyForShift(const Runner& runner)
 {
     return ready(runner) && distance(runner.at,Home)<=11 && runner.bag.empty() && runner.task==Task::Free;
 }
+bool checkCrew(const State& state,int who)
+{
+    if(state.crewCheckPending) return true;
+    if(std::any_of(state.drops.begin(),state.drops.end(),[](const Pickup& d){return d.active();})) return true;
+    for(int id=0;id<CrewSize;++id)
+        if(id!=who && state.crew[id].here && !readyForShift(state.crew[id])) return true;
+    return false;
+}
 const Weapon& weapon(int id) { return Arms[id-Carbine]; }
 const Species& species(Hostile id) { return Fauna[int(id)]; }
 int magazine(const Camp& camp,int id)

@@ -36,6 +36,8 @@ Take **A faster lift** at a contract board. Choose **East Dispatch** at the slip
 
 Use the central walkway to drain the west bay for a bronze cam and the east bay for a drive spindle. Draining either side floods the other. Wait until everyone is on dry ground before switching sides. Carry a pump oiler for a quiet diversion and cork gaiters to move faster in water. You can bank one part at a hoist and take it out at the gate locker on your return.
 
+After a loss, look for a dropped pack or check with your crew first. If a part is gone for the shift, leave the other part in storage. Bring everyone home, bank all packs and start the next shift from the locker. The missing part will be back in its bay. Stored and fitted parts stay where you left them.
+
 The Riveter guards the press to the north. Dodge between the central strike and its four corners. Fit the cam on the left and the spindle on the right, in either order. The crew keeps each fitted part if you leave or start another shift. After a shift change both bays fill and the Riveter returns.
 
 Take the regulator from the press and bank it at the crane hoist to the east. Deliver it at a board to earn 875 marks and a rescue sling. Every hoist now takes 0.8 seconds less. With Boat drill, extraction takes 1.2 seconds.

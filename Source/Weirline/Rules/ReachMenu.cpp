@@ -180,6 +180,15 @@ struct Directions
             if(auto pack=recovery(item)) return *pack;
         if(!camp.signedUp(LiftJob) && area==Zone::Lowlands) return {board,RouteHint::LiftContract};
         const bool available[2]={camp.rig.fitted[0] || p.bag.count[Cam]>0,camp.rig.fitted[1] || p.bag.count[Spindle]>0};
+        if(area==Zone::Lowlands)
+        {
+            for(int i:{0,1})
+            {
+                const int item=i?Spindle:Cam;
+                if(!available[i] && !camp.stock[item] && exhausted(item)) return emptySource();
+            }
+            if(camp.rig.assembled() && exhausted(Regulator)) return emptySource();
+        }
         const int locker=nearest(Site::Store);
         if(locker>=0)
         {
@@ -188,8 +197,6 @@ struct Directions
         }
         if(area==Zone::Lowlands)
         {
-            if((!available[0] && exhausted(Cam)) || (!available[1] && exhausted(Spindle)) ||
-               (camp.rig.assembled() && exhausted(Regulator))) return emptySource();
             Route route{toDock()};
             route.passage=9;
             return route;
@@ -334,19 +341,11 @@ struct Directions
             if(contains(i,item)) return false;
         return true;
     }
-    bool checkCrew() const
-    {
-        const bool cargo=std::any_of(state.drops.begin(),state.drops.end(),[](const Pickup& d){return d.active();});
-        const bool crew=std::any_of(state.crew.begin(),state.crew.end(),[&](const Runner& mate){
-            return &mate!=&p && mate.here && !readyForShift(mate);
-        });
-        return cargo || crew || !state.allCargoVisible;
-    }
     Route emptySource() const
     {
         if(!p.bag.empty() || carriedBy(state,who)>=0 || wounded(state,who)>=0) return hoist();
         if(auto pack=recovery()) return *pack;
-        return {nearest(Site::Store),checkCrew()?RouteHint::CheckCrew:RouteHint::NextShift};
+        return {nearest(Site::Store),checkCrew(state,who)?RouteHint::CheckCrew:RouteHint::NextShift};
     }
     Route contract(int j) const
     {
@@ -382,7 +381,7 @@ const char* dockCargo(const Land& land,const State& s,int who,Bay side)
     const Directions route{land,s,p,zone(p.at),who};
     if(route.recovery(part)) return "RECOVER";
     if(!route.exhausted(part)) return part==Cam?"CAM":"SPINDLE";
-    return route.checkCrew()?"CHECK CREW":"NEXT SHIFT";
+    return checkCrew(s,who)?"CHECK CREW":"NEXT SHIFT";
 }
 
 Route guidance(const Land& land,const State& s,int who,Focus focus)
