@@ -70,6 +70,27 @@ int main()
             check(0,-1);
             continue;
         }
+        for(bool bridge:{false,true})
+        {
+            assert(!land.open(site.display,bridge));
+            assert(land.open(site.at,bridge));
+            assert(distance(site.at,site.display)>.82f);
+            assert(closest(land,site.at)==i);
+            assert(!land.sweep(site.at,site.display,bridge));
+            const Vec from=site.display+Vec{-2.15f,-.65f};
+            const Vec to=site.display+Vec{2.15f,-.65f};
+            assert(!land.sweep(from,to,bridge));
+            assert(land.visible(from,to));
+            int sides=0;
+            for(auto p:{from,to,site.display+Vec{0,-2.62f},site.display+Vec{0,1.15f}})
+            {
+                if(!land.open(p,bridge)) continue;
+                assert(closest(land,p)==i);
+                assert(!land.path(p,site.at,bridge).empty());
+                ++sides;
+            }
+            assert(sides>=3);
+        }
         ++count;
     }
     assert(count==18 && cells.size()==21);

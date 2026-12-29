@@ -335,7 +335,7 @@ void AReachHUD::Interface()
     if(Fellow>=0)
         Prompt=Evac || R::carriedBy(*Snapshot,MySeat)>=0?TEXT("Revive crewmate"):
             Pad?TEXT("Revive     /     X   Carry"):TEXT("Revive     /     R   Carry");
-    else if(Bag>=0 && (PlaceId<0 || R::distance(R::location(*Snapshot,Snapshot->drops[Bag]),P.at)<=R::distance(Land->sites[PlaceId].at,P.at)+.05f))
+    else if(Bag>=0 && (PlaceId<0 || R::distance(R::location(*Snapshot,Snapshot->drops[Bag]),P.at)<=R::distance(Land->sites[PlaceId].contact(),P.at)+.05f))
     {
         const auto& D=Snapshot->drops[Bag];
         Prompt=!D.sealed?TEXT("Collect supplies"):D.owner==MySeat?TEXT("Recover your gear"):TEXT("Carry sealed pack");

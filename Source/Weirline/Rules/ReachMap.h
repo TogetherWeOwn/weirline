@@ -71,6 +71,20 @@ struct Station
     int group=0;
     Vec to{};
     Vec display{};
+
+    Vec fixtureHalfSize() const
+    {
+        if(kind==Site::Cache && group>=WestCradle && group<=RegulatorCradle)
+            return {group==EastCrate?1.14f:.93f,.75f};
+        if(kind==Site::Pump) return {1.12f,.92f};
+        if(kind==Site::Socket) return {1.32f,1.09f};
+        return {};
+    }
+    Vec contact() const
+    {
+        const float depth=fixtureHalfSize().y;
+        return depth>0 ? display+Vec{0,.17f-depth} : at;
+    }
 };
 struct Obstacle
 {

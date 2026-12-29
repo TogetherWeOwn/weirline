@@ -13,6 +13,13 @@ void Land::dock()
     {
         const auto at=point(x,y);
         sites.push_back({title,at,kind,art,group,to,at});
+        auto& station=sites.back();
+        const Vec half=station.fixtureHalfSize();
+        if(half.x>0)
+        {
+            station.at.y+=1.f;
+            walls.push_back({station.contact(),half,-1,0,false});
+        }
     };
     auto supply=[&](const char* name,float x,float y,int type=Chandler){stop(name,Site::Cache,x,y,24,type);};
     auto patrol=[&](Hostile kind,float x,float y,int level){spawns.push_back({point(x,y),kind,level});};

@@ -36,6 +36,13 @@ int main()
                 assert(land.visible(site.at,site.display));
                 assert(distance(site.at,site.display)<4.5f);
             }
+            else if(zone(site.at)==Zone::Dock && (site.kind==Site::Cache || site.kind==Site::Socket || site.kind==Site::Pump))
+            {
+                assert(!land.open(site.display,bridge));
+                assert(land.visible(site.at,site.display));
+                assert(distance(site.at,site.display)==1.f);
+                assert(site.at.x==site.display.x && site.at.y>site.display.y);
+            }
             else assert(site.display==site.at);
             const Vec from=land.entry(site.at);
             auto route=land.path(from,site.at,bridge);

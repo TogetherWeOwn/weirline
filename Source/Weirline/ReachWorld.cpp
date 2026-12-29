@@ -389,7 +389,7 @@ void AReachHUD::Sprites()
                 Place(Site.at,X,Y);
                 Glow(X,Y-PPM,PPM*1.56f,Ink(0xF4A256,.16f+.065f*FMath::Sin(Now*6.f)));
             }
-            Place(Site.at,X,Y);
+            Place(Site.fixtureHalfSize().x>0?Site.display:Site.at,X,Y);
             const float P=Y-PPM*Size*(bCache && Snapshot->camp.partial.contains(I)?.852f:.68f);
             if(!bTaken)
             {
@@ -401,7 +401,7 @@ void AReachHUD::Sprites()
                 Glow(X,T,13,Ink(0x0B181E,.78f),2);
                 Stroke(X-L,T,X,T-L,1.7f,MarkColor);Stroke(X,T-L,X+L,T,1.7f,MarkColor);
                 Stroke(X+L,T,X,T+L,1.7f,MarkColor);Stroke(X,T+L,X-L,T,1.7f,MarkColor);
-                if(R::distance(Site.at,Walker->at)<13 && !bCache && !R::near(*Land,Walker->at,Site.at) &&
+                if(R::distance(Site.at,Walker->at)<13 && !bCache && !R::near(*Land,Walker->at,Site.contact()) &&
                    Site.kind!=R::Site::Beacon)
                 {
                     FString Tag=Words(R::actionAt(*Land,*Snapshot,MySeat,I).label).ToUpper();

@@ -169,7 +169,7 @@ int closest(const Land& land,Vec p)
     int index=-1;
     for(int k=0;k<int(land.sites.size());++k)
     {
-        Vec q=land.sites[k].at;
+        Vec q=land.sites[k].contact();
         const float gap=distance(q,p);
         if(gap<=best && land.visible(p,q)) { index=k; best=gap; }
     }
@@ -523,7 +523,7 @@ bool Game::use(int id)
     if(friendId>=0) return begin(p,Task::Revive,friendId,state.camp.trained(Skill::Triage)?1.2f:1.9f);
     const int index=parcel(state,land,p.at,id);
     const int site=closest(land,p.at);
-    if(index>=0 && (site<0 || distance(location(state,state.drops[index]),p.at)<=distance(land.sites[site].at,p.at)+.05f))
+    if(index>=0 && (site<0 || distance(location(state,state.drops[index]),p.at)<=distance(land.sites[site].contact(),p.at)+.05f))
         return retrieve(id,index);
     if(site<0) return false;
     const auto& s=land.sites[site];
@@ -598,7 +598,7 @@ void Game::finish(int id)
         landCrew(id,Deal::SignalRescue);
         return;
     }
-    if(!inRange(site,land.sites.size()) || !near(land,p.at,land.sites[site].at)) return;
+    if(!inRange(site,land.sites.size()) || !near(land,p.at,land.sites[site].contact())) return;
     const auto& s=land.sites[site];
     switch(task)
     {
@@ -694,7 +694,7 @@ bool Game::claim(int id,int item)
     auto& p=state.crew[id];
     int index=p.site;
     if(p.panel!=Page::Loot || item< -1 || item>=Goods || !inRange(index,caches.size()) ||
-       !near(land,p.at,land.sites[index].at)) return false;
+       !near(land,p.at,land.sites[index].contact())) return false;
     if(auto reason=actionAt(land,state,id,index).blocked) {close(p);p.message(reason);return false;}
     Pile after=caches[index];
     if(item>=0 && !after[item]) return false;
@@ -879,7 +879,7 @@ bool Game::act(int id,Button key,int arg,int revision)
         }
         return false;
     }
-    if(!inRange(p.site,land.sites.size()) || !near(land,p.at,land.sites[p.site].at)) return false;
+    if(!inRange(p.site,land.sites.size()) || !near(land,p.at,land.sites[p.site].contact())) return false;
     switch(p.panel)
     {
     case Page::Store:
