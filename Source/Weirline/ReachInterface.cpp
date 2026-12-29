@@ -329,19 +329,23 @@ void AReachHUD::Interface()
     }
     FString Prompt;
     bool bHint=false;
-    int32 Fellow=R::patient(*Snapshot,*Land,MySeat);
-    int32 Bag=R::parcel(*Snapshot,*Land,P.at,MySeat);
-    int32 PlaceId=R::closest(*Land,P.at);
-    if(Fellow>=0)
+    const auto FieldChoice=R::fieldUse(*Land,*Snapshot,MySeat);
+    if(FieldChoice.kind==R::UseKind::Revive)
         Prompt=Evac || R::carriedBy(*Snapshot,MySeat)>=0?TEXT("Revive crewmate"):
             Pad?TEXT("Revive     /     X   Carry"):TEXT("Revive     /     R   Carry");
-    else if(Bag>=0 && (PlaceId<0 || R::distance(R::location(*Snapshot,Snapshot->drops[Bag]),P.at)<=R::distance(Land->sites[PlaceId].contact(),P.at)+.05f))
+    else if(FieldChoice.kind==R::UseKind::Recover)
     {
-        const auto& D=Snapshot->drops[Bag];
+        const auto& D=Snapshot->drops[FieldChoice.index];
         Prompt=!D.sealed?TEXT("Collect supplies"):D.owner==MySeat?TEXT("Recover your gear"):TEXT("Carry sealed pack");
     }
-    else if(PlaceId>=0)
+    else if(FieldChoice.kind==R::UseKind::MakeSpace)
     {
+        bHint=true;
+        if(P.noteTime<=0 || P.note!="Make space in your pack") Prompt=TEXT("Make space in your pack");
+    }
+    else if(FieldChoice.kind==R::UseKind::Operate)
+    {
+        const int32 PlaceId=FieldChoice.index;
         const auto& S=Land->sites[PlaceId];
         const auto Offer=R::actionAt(*Land,*Snapshot,MySeat,PlaceId);
         if(!Offer.blocked)

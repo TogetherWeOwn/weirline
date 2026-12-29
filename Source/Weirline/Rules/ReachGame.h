@@ -151,7 +151,13 @@ int patient(const State& state,const Land& land,int id);
 int carriedBy(const State& state,int who);
 int wounded(const State& state,int who);
 Vec location(const State& state,const Pickup& pack);
-int parcel(const State& state,const Land& land,Vec p,int who=-1);
+enum class UseKind { None, Revive, Recover, Operate, MakeSpace };
+struct FieldUse
+{
+    UseKind kind;
+    int index=-1;
+};
+FieldUse fieldUse(const Land& land,const State& state,int who);
 int rescuePoint(const Land& land,const Runner& p);
 bool readyForShift(const Runner& runner);
 bool checkCrew(const State& state,int who);

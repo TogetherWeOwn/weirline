@@ -504,6 +504,7 @@ public:
             onward(s.frame);
             return {};
         }
+        if(fieldUse(land,s,me).kind==UseKind::Recover) return key(Button::Use);
         arrival=true;
         return key(Button::Use);
     }

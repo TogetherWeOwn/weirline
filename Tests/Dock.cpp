@@ -188,17 +188,50 @@ void suppliesBesidePump()
     supplies.at=p.at;
     supplies.load.count[Scrap]=2;
     g.state.drops.push_back(supplies);
+    auto prompt=[&](UseKind kind,int index)
+    {
+        const auto host=fieldUse(g.land,g.state,0);
+        Frame client;
+        assert(decode(encode(g.state,0),g.land,client));
+        const auto other=fieldUse(g.land,client.state,0);
+        assert(host.kind==kind && host.index==index);
+        assert(other.kind==kind && other.index==index);
+    };
+    prompt(UseKind::Operate,east);
     assert(g.act(0,Button::Use));
     assert(p.task==Task::Divert && p.bag==full);
     assert(g.state.drops[0].load.count[Scrap]==2);
     advance(g);
     assert(c.rig.drained==Bay::East);
     --p.bag.count[Scrap];
+    prompt(UseKind::Recover,0);
     assert(g.act(0,Button::Use));
     assert(p.bag==full && g.state.drops[0].load.count[Scrap]==1);
     p.bag={};
     assert(g.act(0,Button::Use));
     assert(!g.state.drops[0].active() && p.bag.count[Scrap]==1);
+
+    p.at={388,204};
+    assert(closest(g.land,p.at)<0 && g.land.open(p.at,true));
+    p.bag=full;
+    supplies.at=p.at;
+    g.state.drops[0]=supplies;
+    prompt(UseKind::MakeSpace,-1);
+    assert(!g.act(0,Button::Use) && p.note=="Make space in your pack");
+    supplies.sealed=true;
+    supplies.owner=1;
+    supplies.at.x+=.1f;
+    g.state.drops.push_back(supplies);
+    prompt(UseKind::Recover,1);
+    auto& mate=g.state.crew[g.join()];
+    mate.at=p.at;
+    mate.hp=0;
+    mate.fallen=4.f;
+    prompt(UseKind::Revive,1);
+    mate.hp=100;
+    mate.fallen=0;
+    assert(g.act(0,Button::Use) && carriedBy(g.state,0)==1 && p.bag==full);
+    assert(g.state.drops[1].load==supplies.load);
 }
 
 void press()

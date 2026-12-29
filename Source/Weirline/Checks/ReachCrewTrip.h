@@ -69,7 +69,7 @@ public:
             if(time<18) return {};
             return {Status::Done};
         case Recover:
-            if(mate.here || parcel(s,land,self.at)<0) return {};
+            if(mate.here || fieldUse(land,s,me).kind!=UseKind::Recover) return {};
             change(Carrier,s.frame);
             return key(Button::Use);
         case Carrier:

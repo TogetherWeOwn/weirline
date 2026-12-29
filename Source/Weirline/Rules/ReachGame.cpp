@@ -519,13 +519,13 @@ SiteAction actionAt(const Land& land,const State& state,int who,int site)
 bool Game::use(int id)
 {
     auto& p=state.crew[id];
-    const int friendId=patient(state,land,id);
-    if(friendId>=0) return begin(p,Task::Revive,friendId,state.camp.trained(Skill::Triage)?1.2f:1.9f);
-    const int index=parcel(state,land,p.at,id);
-    const int site=closest(land,p.at);
-    if(index>=0 && (site<0 || distance(location(state,state.drops[index]),p.at)<=distance(land.sites[site].contact(),p.at)+.05f))
-        return retrieve(id,index);
-    if(site<0) return false;
+    const auto choice=fieldUse(land,state,id);
+    if(choice.kind==UseKind::Revive)
+        return begin(p,Task::Revive,choice.index,state.camp.trained(Skill::Triage)?1.2f:1.9f);
+    if(choice.kind==UseKind::Recover) return retrieve(id,choice.index);
+    if(choice.kind==UseKind::MakeSpace) p.message("Make space in your pack");
+    if(choice.kind!=UseKind::Operate) return false;
+    const int site=choice.index;
     const auto& s=land.sites[site];
     const Camp& c=state.camp;
     p.site=site;
