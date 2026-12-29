@@ -480,10 +480,7 @@ void Game::pursue(int index)
         f.stance=Stance::Chase;
         if(closestRange<role.reach-.12f)
         {
-            f.aim=(f.destination-f.at).unit();
-            f.marked=f.destination;
-            f.stance=Stance::Windup;
-            f.wait=role.warn;
+            f.windUp(f.destination,role.warn);
             return;
         }
     }

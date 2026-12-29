@@ -85,6 +85,14 @@ struct Foe
     Stance stance=Stance::Dead;
     int target=-1;
     bool moving=false;
+
+    void windUp(Vec point,float delay)
+    {
+        marked=point;
+        aim=(marked-at).unit();
+        stance=Stance::Windup;
+        wait=delay;
+    }
 };
 struct Blast
 {

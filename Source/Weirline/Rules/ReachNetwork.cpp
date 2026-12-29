@@ -140,7 +140,7 @@ struct InputStream
         pile(p.contents);p.noteTime=fine();p.note=text(256);
     }
 };
-constexpr int WireVersion=12;
+constexpr int WireVersion=13;
 }
 Bytes encode(const State& state,int owner)
 {
@@ -165,9 +165,10 @@ Bytes encode(const State& state,int owner)
     {
         const Foe& f=state.threats[id];
         if(!close(f.at) || f.hp<=0) continue;
-        out.byte(id);out.position(f.at);out.unit(f.aim);out.point(f.marked);
-        out.word(int(std::ceil(f.hp)));out.fine(f.wait);out.fine(f.hurt);out.stride(f.stride);
-        out.byte(int(f.stance));out.byte(f.moving);
+        out.byte(id);out.position(f.at);out.byte(int(f.stance));out.fine(f.wait);
+        if(f.stance==Stance::Windup) out.position(f.marked);
+        else out.unit(f.aim);
+        out.word(int(std::ceil(f.hp)));out.fine(f.hurt);out.stride(f.stride);out.byte(f.moving);
     }
     out.byte(255);
     for(const auto& d:state.drops)
@@ -224,9 +225,12 @@ bool decode(std::span<const std::uint8_t> data,const Land& land,Frame& out)
         if(id==255) break;
         if(id>=int(s.threats.size()) || s.threats[id].hp>0) return false;
         auto& f=s.threats[id];
-        f.at=in.position();f.aim=in.unit();f.marked=in.point();
-        f.hp=float(in.word());f.wait=in.fine();f.hurt=in.fine();f.stride=in.fine();
-        f.stance=Stance(in.byte(int(Stance::Dead)));f.moving=in.byte(1)!=0;
+        f.at=in.position();
+        f.stance=Stance(in.byte(int(Stance::Dead)));
+        f.wait=in.fine();
+        if(f.stance==Stance::Windup) f.windUp(in.position(),f.wait);
+        else f.aim=in.unit();
+        f.hp=float(in.word());f.hurt=in.fine();f.stride=in.fine();f.moving=in.byte(1)!=0;
         if(f.hp<=0) return false;
     }
     while(in.ok)
