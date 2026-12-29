@@ -2,6 +2,7 @@
 
 #include "ReachMode.h"
 #include "ReachPalette.h"
+#include "Rules/ReachField.h"
 
 using namespace ReachPalette;
 namespace R=Weirline::Reach;
@@ -54,7 +55,7 @@ void AReachHUD::Compass()
         const auto& Site=Land->sites[I];
         if(!In(Site.at,U,V)) continue;
         bool Cache=Site.kind==R::Site::Cache;
-        if(Cache && Snapshot->camp.visited.test(I)) continue;
+        if((Cache || Site.kind==R::Site::Survey) && Snapshot->camp.visited.test(I)) continue;
         bool Exit=Site.kind==R::Site::Mooring || Site.kind==R::Site::Ladder;
         if(Exit) Ring(U,V,5,1,1,Aqua,1.8f,10);
         Fill(U-2,V-2,4,4,Cache?Gold:Aqua);
@@ -96,6 +97,13 @@ void AReachHUD::Guidance()
     FString Heading;
     if(Manual) Heading=TEXT("MARKED");
     else if(Site.kind==R::Site::Mooring) Heading=TEXT("SECURE YOUR PACK");
+    else if(Focus.method==R::Local::TrackField && Focus.active(*Snapshot))
+    {
+        const auto& Contract=R::fieldJobs()[Focus.id];
+        const int32 Count=R::progress(Contract,*Land,Snapshot->camp);
+        Heading=Count>=Contract.amount?TEXT("COLLECT AT BOARD"):
+            Words(Contract.name).ToUpper()+TEXT("   ")+Number(Count)+TEXT(" / ")+Number(Contract.amount);
+    }
     else if(Focus.method==R::Local::TrackContract && Focus.active(*Snapshot))
         Heading=Words(R::jobs()[Focus.id].title).ToUpper();
     else if(Focus.method==R::Local::TrackRecipe && Focus.active(*Snapshot))
@@ -160,7 +168,7 @@ void AReachHUD::Interface()
     Label(TEXT("/  ")+Number(P.reserve+P.bag.count[Gun.ammo]),GunX+155,Y+45,20,Chalk,1,0,70);
     Label(P.reload>0?TEXT("LOADING"):Pad?TEXT("X  RELOAD"):TEXT("R  RELOAD"),GunX+302,Y+48,13,P.reload>0?Gold:Chalk,1,1);
     int32 Capacity=R::magazine(C,P.gun);
-    if(P.reload>0) Bar(GunX+101,Y+76,200,5,1-P.reload/(Gun.reload*(C.has(R::Tools)?.74f:1.f)),Gold);
+    if(P.reload>0) Bar(GunX+101,Y+76,200,5,1-P.reload/R::reloadSeconds(C,P.gun),Gold);
     else for(int32 I=0;I<Capacity;++I)
         Fill(GunX+101.f+200.f*I/Capacity,Y+76,200.f/Capacity-2,5,I<P.clip?Gold:Ink(0x3B4D50));
     PaneBox(Mid-231,Baseline-40,462,40,.87f);
@@ -259,7 +267,7 @@ void AReachHUD::Chart(const R::Menu& Sheet,int32 Selected,float X,float Y,float 
         auto V=Relative(Site.at);
         const bool Cache=Site.kind==R::Site::Cache;
         auto Color=Cache?Gold:Aqua;
-        bool Used=Cache && Snapshot->camp.visited.test(I);
+        bool Used=(Cache || Site.kind==R::Site::Survey) && Snapshot->camp.visited.test(I);
         const float Size=I==Focus?6.f:3.f;
         Fill(V.x-Size-1,V.y-Size-1,Size*2+2,Size*2+2,Coal);
         Fill(V.x-Size,V.y-Size,Size*2,Size*2,Used?Ink(0x5C7270):Color);

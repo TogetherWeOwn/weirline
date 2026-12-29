@@ -1,4 +1,5 @@
 #include "ReachMenu.h"
+#include "ReachField.h"
 
 #include <algorithm>
 #include <utility>
@@ -42,12 +43,14 @@ const char* verb(Site kind)
     case Site::Beacon:return "Inspect";
     case Site::Ferry:return "Take skiff";
     case Site::Engine:return "Restart";
+    case Site::Survey:return "Record";
     }
     return "";
 }
 bool Focus::active(const State& s) const
 {
     if(method==Local::Pin) return id>=0;
+    if(method==Local::TrackField) return id>=0 && id<FieldCount && !(s.camp.paid&bit(id));
     if(method==Local::TrackContract) return id>=0 && id<int(jobs().size()) && s.camp.signedUp(id);
     return method==Local::TrackRecipe && plan(id) && !s.camp.has(id);
 }
@@ -79,6 +82,7 @@ struct Directions
         {
             const auto& t=land.sites[i];
             if(t.kind!=kind || zone(t.at)!=area || (group>=0 && t.group!=group)) continue;
+            if(kind==Site::Survey && camp.visited.test(i)) continue;
             if(kind==Site::Cache && (camp.visited.test(i) ||
                (material>=0 && !cacheSupply(t.group,material)) ||
                (t.group==10 && !(camp.signal&bit(6))) || (t.group==13 && !(camp.signal&bit(11))))) continue;
@@ -93,6 +97,43 @@ struct Directions
         return choice;
     }
     int hoist() const { return nearest(Site::Mooring); }
+    int field(int id) const
+    {
+        const auto& job=fieldJobs()[id];
+        if(progress(job,land,camp)>=job.amount)
+        {
+            int board=nearest(Site::Orders);
+            return board>=0?board:hoist();
+        }
+        if(job.area!=area)
+        {
+            if(job.area==Zone::Headland) return headland();
+            if(area==Zone::Headland || job.area==Zone::Lowlands) return hoist();
+            if(area==Zone::PressureVault) return nearest(Site::Ladder);
+            return deeper();
+        }
+        if(job.subject==Subject::Survey) return nearest(Site::Survey);
+        if(job.subject==Subject::Caches) return nearest(Site::Cache);
+        float shortest=1e6f;
+        Vec range=p.at;
+        for(int i=0;i<int(land.spawns.size());++i)
+        {
+            const auto& n=land.spawns[i];
+            if(camp.cleared.test(i) || !matches(job,n)) continue;
+            const float length=travel(p.at,n.at,camp.has(Winch));
+            if(length<shortest) {shortest=length;range=n.at;}
+        }
+        int landmark=-1;
+        float offset=1e6f;
+        for(int i=0;i<int(land.sites.size());++i)
+        {
+            const auto& t=land.sites[i];
+            if(zone(t.at)!=area) continue;
+            const float d=distance(range,t.at);
+            if(d<offset) {offset=d;landmark=i;}
+        }
+        return landmark;
+    }
     int headland() const
     {
         if(area!=Zone::Headland)
@@ -174,6 +215,7 @@ int objective(const Land& land,const State& s,int who,Focus focus)
     {
         if(focus.method==Local::Pin && focus.id<int(land.sites.size()) && zone(land.sites[focus.id].at)==area)
             return focus.id;
+        if(focus.method==Local::TrackField) return d.field(focus.id);
         if(focus.method==Local::TrackContract) return d.contract(focus.id);
         if(focus.method==Local::TrackRecipe) return d.assembly(focus.id);
     }
@@ -240,6 +282,35 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
                 job.hint,take,c.signedUp(j)?Option{"Track job",Local::TrackContract,Button::Close,j}:Option{},-1,j});
         }
     };
+    auto fieldwork=[&](bool readonly)
+    {
+        for(int j=0;j<FieldCount;++j)
+        {
+            const auto& job=fieldJobs()[j];
+            const bool paid=(c.paid&bit(j))!=0;
+            const int count=std::min(job.amount,progress(job,land,c));
+            const bool ready=count>=job.amount;
+            const auto track=Option{"Track area",Local::TrackField,Button::Close,j};
+            const auto reward=marks(job.reward)+" and "+to_string(job.reward)+" renown. ";
+            const string status=paid?"PAID":ready?"READY":to_string(count)+" / "+to_string(job.amount);
+            const string detail=paid?"Paid. Available again next shift. ":
+                ready?"Claim at a contract board. ":job.subject==Subject::Hunt?"Track the nearest hunting ground. ":"";
+            add({job.icon,job.name,status,reward+job.instructions+" "+detail,
+                 paid?Option{}:ready && !readonly?action("Collect",Button::CollectField,j):track});
+        }
+    };
+    auto training=[&]()
+    {
+        for(int i=0;i<int(Skill::Count);++i)
+        {
+            const auto& course=lesson(Skill(i));
+            const bool trained=c.trained(Skill(i)), known=c.renown>=course.renown;
+            const auto description=to_string(c.renown)+" / "+to_string(course.renown)+" renown. "+
+                marks(course.cost)+". "+course.instructions+" Permanent for the crew.";
+            add({course.icon,course.name,trained?"LEARNED":!known?"LOCKED":marks(course.cost),description,
+                !trained && known && c.coins>=course.cost?action("Train crew",Button::Train,i,true):Option{}});
+        }
+    };
     switch(p.panel)
     {
     case Page::Loot:
@@ -250,9 +321,10 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
         break;
     case Page::Bag:
         m.title="Field pack";
-        m.tabs={"Cargo","Equipment","Journal"};
+        m.tabs={"Cargo","Equipment","Journal","Fieldwork"};
         if(tab==1) equipment();
         else if(tab==2) contracts(true);
+        else if(tab==3) fieldwork(true);
         else
         {
             for(int i=0;i<Goods;++i)
@@ -300,7 +372,10 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
         break;
     case Page::Orders:
         m.title="Contract board";
-        contracts(false);
+        m.tabs={"Contracts","Fieldwork","Training"};
+        if(tab==1) fieldwork(false);
+        else if(tab==2) training();
+        else contracts(false);
         break;
     case Page::Stall:
         m.title="Provisions";
@@ -340,9 +415,10 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             const auto& site=land.sites[i];
             if(zone(site.at)!=zone(p.at)) continue;
             const bool cache=site.kind==Site::Cache;
-            const int cat=cache?1:site.kind==Site::Beacon || site.kind==Site::Engine || site.kind==Site::Ladder?2:0;
+            const int cat=cache?1:site.kind==Site::Beacon || site.kind==Site::Engine || site.kind==Site::Ladder || site.kind==Site::Survey?2:0;
             if(tab!=cat) continue;
             add({cache?Pack:site.kind==Site::Mooring?Winch:Compass,site.name,
+                site.kind==Site::Survey && c.visited.test(i)?"RECORDED":
                 cache && c.visited.test(i)?"EMPTY":cache && c.partial.contains(i)?"PARTIAL":to_string(int(distance(p.at,site.at)))+" m",
                 district(site.at),pin(i)});
         }

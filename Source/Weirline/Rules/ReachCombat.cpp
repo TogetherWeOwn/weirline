@@ -144,7 +144,7 @@ void Game::advance(int id)
     const bool running=cmd.sprint && !o.exhausted && !p.focus && !cmd.fire && p.reload<=0 && cmd.move.size()>.2f;
     if(running)
     {
-        p.stamina=std::max(0.f,p.stamina-Tick*15.f);
+        p.stamina=std::max(0.f,p.stamina-Tick*(c.trained(Skill::Wayfinding)?11.25f:15.f));
         if(p.stamina==0) o.exhausted=true;
     }
     else p.stamina=std::min(100.f,p.stamina+Tick*(p.water>0?12.f:3.f));
@@ -190,7 +190,7 @@ void Game::strike(int id,bool melee)
     const auto& w=weapon(p.gun);
     const bool shotgun=p.gun==Scattergun;
     const float reach=melee?1.95f:w.range*(c.has(Scope)?1.18f:1.f);
-    float spread=w.spread*(p.moving?1.45f:1.f)*(p.focus?.42f:1.f)*(c.has(Stock)?.72f:1.f);
+    float spread=w.spread*(p.moving && !c.trained(Skill::SteadyHands)?1.45f:1.f)*(p.focus?.42f:1.f)*(c.has(Stock)?.72f:1.f);
     if(p.recovery>0) spread*=1.35f;
     if(shotgun) spread=std::max(.105f,spread);
     if(!melee) --p.clip;

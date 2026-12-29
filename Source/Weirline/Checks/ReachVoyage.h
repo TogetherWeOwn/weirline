@@ -44,6 +44,7 @@ inline Order key(Button b,int id=0) { return {Status::Press,{},b,id}; }
 inline Order image(const char* label) { return {Status::Capture,{},Button::Close,0,label}; }
 inline Order fail(const char* why) { return {Status::Failed,{},Button::Close,0,why}; }
 
+enum class Itinerary { Turbine, Coast, Field };
 class Voyage
 {
     enum class Kind { Visit, Push, Photo };
@@ -63,7 +64,7 @@ class Voyage
     bool ambush=false;
     bool fight=false;
     bool crossing=false, lighthouse=false;
-    const bool coast;
+    const Itinerary journey;
 
     void go(const char* name) { schedule.push_back({Kind::Visit,name}); }
     void photo(const char* name) { schedule.push_back({Kind::Photo,name}); }
@@ -139,12 +140,22 @@ class Voyage
     }
 public:
     int step=0;
-    explicit Voyage(bool sail=false) : coast(sail)
+    explicit Voyage(Itinerary destination=Itinerary::Turbine) : journey(destination)
     {
         go("Contract board");photo("contracts");push(Button::Accept,0);
         load("Line crew's trunk");
         go("Contract board");push(Button::Submit,0);
         craft(Winch);photo("winch");
+        if(journey==Itinerary::Field)
+        {
+            go("South tide gauge");photo("south");
+            go("Weir tide gauge");photo("sluice");
+            go("North tide gauge");photo("north");
+            go("Ropewalk hoist");
+            go("Contract board");push(Button::CollectField,0);photo("earnings");
+            push(Button::Train,int(Skill::Wayfinding));photo("trained");
+            return;
+        }
         load("Dredge lockbox");
         load("Mooring locker");
         load("Barge hold");
@@ -174,7 +185,7 @@ public:
         go("Main turbine");photo("turbine");
         go("Emergency lift");photo("safe");
         go("Contract board");push(Button::Submit,12);photo("complete");
-        if(!coast) return;
+        if(journey==Itinerary::Turbine) return;
         push(Button::Accept,13);
         go("Nessa  /  Provisions");
         for(int i=0;i<5;++i) push(Button::Buy,Coal);
@@ -202,7 +213,10 @@ public:
         if(p.task!=Task::Free) return {};
         if(step>=int(schedule.size()))
         {
-            const bool destination=coast ? s.camp.done(13) && unlocked(s.camp,5) && !lamplighterAlive(land,s)
+            if(journey==Itinerary::Field)
+                return (s.camp.paid&1) && s.camp.trained(Skill::Wayfinding) ?
+                    Order{Status::Done}:fail("fieldwork");
+            const bool destination=journey==Itinerary::Coast ? s.camp.done(13) && unlocked(s.camp,5) && !lamplighterAlive(land,s)
                                              && !s.camp.stock[Key] : s.camp.stock[Key]>0;
             return s.camp.done(12) && s.camp.has(Winch) && destination && !matronAlive(land,s) ?
                 Order{Status::Done}:fail("outcome");
@@ -222,7 +236,8 @@ public:
         if(arrival)
         {
             const auto& item=land.sites[target];
-            if((item.kind==Site::Cache && p.panel!=Page::Loot) ||
+            if((item.kind==Site::Survey && !s.camp.visited.test(target)) ||
+               (item.kind==Site::Cache && p.panel!=Page::Loot) ||
                (item.kind==Site::Mooring && (distance(Home,p.at)>1.f || !p.bag.empty())) ||
                (item.kind==Site::Ladder && distance(p.at,item.to)>1.f) ||
                (item.kind==Site::Beacon && !(s.camp.signal&bit(item.group))) ||

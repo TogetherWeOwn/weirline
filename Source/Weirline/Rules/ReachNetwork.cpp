@@ -107,7 +107,7 @@ struct InputStream
         p.at=point();p.aim=unit();
         p.moving=byte(1)!=0;p.sprint=byte(1)!=0;p.focus=byte(1)!=0;
         p.hp=fine();p.fallen=fine();p.hurt=fine();p.stride=fine();
-        p.gun=byte(Longshot);p.outfit=byte(Wardrobe-1);p.task=Task(byte(int(Task::Rescue)));
+        p.gun=byte(Longshot);p.outfit=byte(Wardrobe-1);p.task=Task(byte(int(Task::Survey)));
         p.remaining=fine();p.duration=fine();
         if(p.gun<Carbine || p.hp>100) ok=false;
         if(!self) return;
@@ -119,7 +119,7 @@ struct InputStream
         pile(p.contents);p.noteTime=fine();p.note=text(256);
     }
 };
-constexpr int WireVersion=2;
+constexpr int WireVersion=3;
 }
 Bytes encode(const State& state,int owner)
 {

@@ -106,7 +106,12 @@ struct FReachDrive
     void SteerTrip(AReachController& PC)
     {
         if(CrewCount && !Relay) Relay=MakeUnique<R::checks::CrewTrip>();
-        if(!CrewCount && !Course) Course=MakeUnique<R::checks::Voyage>(Trial==TEXT("coast"));
+        if(!CrewCount && !Course)
+        {
+            using Route=R::checks::Itinerary;
+            Course=MakeUnique<R::checks::Voyage>(Trial==TEXT("field")?Route::Field:
+                Trial==TEXT("coast")?Route::Coast:Route::Turbine);
+        }
         const auto& S=*PC.Snapshot();
         if(SeenFrame==S.frame) return;
         SeenFrame=S.frame;
@@ -160,7 +165,7 @@ struct FReachDrive
         if(Done) return;
         Age+=Seconds;
         Total+=Seconds;
-        if((Trial==TEXT("voyage") || Trial==TEXT("coast") || CrewCount) && Phase>0)
+        if((Trial==TEXT("voyage") || Trial==TEXT("coast") || Trial==TEXT("field") || CrewCount) && Phase>0)
         {
             if(Total>(CrewCount?110.f:1100.f)) {Exit(PC,false);return;}
             if(!FScreenshotRequest::IsScreenshotRequested()) SteerTrip(PC);
@@ -226,7 +231,7 @@ void AReachController::BeginDrive()
     if(!FParse::Value(FCommandLine::Get(),TEXT("ReachProof="),Trial) ||
        !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Profile) || !Profile.Contains(TEXT("ReachCheck-"))) return;
     const int32 Count=Trial==TEXT("pair")?2:Trial==TEXT("quartet")?4:0;
-    if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("coast") && Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("resume")) return;
+    if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("coast") && Trial!=TEXT("field") && Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("resume")) return;
     Drive=MakeShared<FReachDrive>();
     Drive->Trial=Trial;
     Drive->CrewCount=Count;

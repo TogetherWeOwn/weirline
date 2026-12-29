@@ -72,6 +72,8 @@ struct Locations
     bool operator==(const Locations&) const=default;
 };
 
+enum class Skill : std::uint8_t { Wayfinding, Triage, Portage, Locksmith, BoatDrill, SteadyHands, Count };
+inline constexpr int FieldCount=14;
 inline constexpr int RecordLimit=16384;
 struct Camp
 {
@@ -79,6 +81,8 @@ struct Camp
     int deliveries=0, downs=0;
     std::uint64_t built=bit(Carbine);
     std::uint64_t accepted=0, finished=0, signal=0;
+    std::uint64_t paid=0, skills=0;
+    bool trained(Skill id) const { return (skills&bit(int(id)))!=0; }
     Locations visited{}, cleared{};
     std::map<int,Pile> partial;
     Pile stock{};
@@ -97,8 +101,8 @@ struct Bag
     Pile count{};
     int weight() const;
     int slots() const;
-    int capacity(const Camp& c) const { return c.has(Pack)?18000:9500; }
-    int pockets(const Camp& c) const { return c.has(Pack)?15:9; }
+    int capacity(const Camp& c) const { return (c.has(Pack)?18000:9500)+(c.trained(Skill::Portage)?2500:0); }
+    int pockets(const Camp& c) const { return (c.has(Pack)?15:9)+(c.trained(Skill::Portage)?2:0); }
     bool put(int item,int qty,const Camp& c);
     bool empty() const { return count==Pile{}; }
     bool operator==(const Bag&) const=default;

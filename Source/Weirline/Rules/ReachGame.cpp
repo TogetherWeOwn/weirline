@@ -1,4 +1,5 @@
 #include "ReachGame.h"
+#include "ReachField.h"
 
 #include <algorithm>
 #include <utility>
@@ -73,6 +74,7 @@ const char* activity(Task task)
     case Task::Dress:return "Treating wound";
     case Task::Signal:return "Setting relay";
     case Task::Restart:return "Starting machinery";
+    case Task::Survey:return "Recording a reading";
     case Task::Rescue:return "Calling the rescue skiff";
     default:return "";
     }
@@ -287,7 +289,7 @@ bool Game::begin(Runner& p,Task task,int index,float seconds)
 }
 bool Game::store(Camp next)
 {
-    if(next.revision>=SaveLimit || next.renown>SaveLimit || next.downs>SaveLimit) return false;
+    if(next.revision>=SaveLimit || next.coins>SaveLimit || next.renown>SaveLimit || next.downs>SaveLimit) return false;
     ++next.revision;
     if(!save.write(next)) return false;
     state.camp=next;
@@ -328,7 +330,7 @@ bool Game::use(int id)
 {
     auto& p=state.crew[id];
     const int friendId=patient(state,land,id);
-    if(friendId>=0) return begin(p,Task::Revive,friendId,1.9f);
+    if(friendId>=0) return begin(p,Task::Revive,friendId,state.camp.trained(Skill::Triage)?1.2f:1.9f);
     const int index=parcel(state,land,p.at);
     const int site=closest(land,p.at);
     if(index>=0 && (site<0 || distance(state.drops[index].at,p.at)<=distance(land.sites[site].at,p.at)+.05f))
@@ -351,6 +353,10 @@ bool Game::use(int id)
     p.site=site;
     switch(s.kind)
     {
+    case Site::Survey:
+        if(c.visited.test(site)) {p.message("Recorded this shift");return false;}
+        noise(p.at,16.f);
+        return begin(p,Task::Survey,site,c.trained(Skill::Locksmith)?2.f:3.f);
     case Site::Cache:
         if(s.group==13 && (!(c.signal&bit(11)) || lamplighterAlive(land,state)))
         {
@@ -367,14 +373,14 @@ bool Game::use(int id)
             p.message("Empty this shift");
             return false;
         }
-        return begin(p,Task::Open,site,.88f);
+        return begin(p,Task::Open,site,c.trained(Skill::Locksmith)?.88f*2/3:.88f);
     case Site::Store:p.panel=Page::Store;break;
     case Site::Orders:p.panel=Page::Orders;break;
     case Site::Trader:p.panel=Page::Stall;break;
     case Site::Clinic:p.panel=Page::Clinic;break;
     case Site::Workbench:p.panel=Page::Bench;break;
     case Site::Ferry:p.panel=Page::Travel;break;
-    case Site::Mooring:return begin(p,Task::Extract,site,2.7f);
+    case Site::Mooring:return begin(p,Task::Extract,site,c.trained(Skill::BoatDrill)?2.f:2.7f);
     case Site::Ladder:
         if(s.group==1 && (c.signal&48)!=48)
         {
@@ -439,6 +445,16 @@ void Game::finish(int id)
     const auto& s=land.sites[site];
     switch(task)
     {
+    case Task::Survey:
+    {
+        if(state.camp.visited.test(site)) {p.message("Already recorded");break;}
+        auto next=state.camp;
+        next.visited.mark(site);
+        if(!store(std::move(next))) {p.message(report(Result::Offline));break;}
+        effect(Cue::Collect,p.at,p.at,id);
+        p.message(std::string("Reading saved  /  ")+s.name);
+        break;
+    }
     case Task::Open:
         if(caches[site]==Pile{}) { p.message("Already cleared");break; }
         p.panel=Page::Loot;
@@ -528,7 +544,7 @@ bool Game::consume(int id,int item)
     if(item==Wrap || item==Trauma)
     {
         if(p.hp>=100 && !p.bleeding) return false;
-        p.hp=std::min(100.f,p.hp+(item==Trauma?75:32)+(state.camp.has(Cot)?8:0));
+        p.hp=std::min(100.f,p.hp+(item==Trauma?75:32)+(state.camp.has(Cot)?8:0)+(state.camp.trained(Skill::Triage)?12:0));
         p.bleeding=0;
     }
     else
@@ -585,7 +601,7 @@ bool Game::act(int id,Button key,int arg,int revision)
             }
             close(p);
             noise(p.at,30);
-            return begin(p,Task::Rescue,Flare,5.f);
+            return begin(p,Task::Rescue,Flare,state.camp.trained(Skill::BoatDrill)?4.f:5.f);
         }
         if(chosen==Stew || chosen==Flask || chosen==Tonic) return consume(id,chosen);
         if(chosen!=Wrap && chosen!=Trauma) return false;
@@ -629,7 +645,7 @@ bool Game::act(int id,Button key,int arg,int revision)
             const auto& w=weapon(p.gun);
             if(p.clip>=magazine(state.camp,p.gun)) return false;
             if(!p.reserve && !p.bag.count[w.ammo]) {p.message("No matching rounds");return false;}
-            p.reload=w.reload*(state.camp.has(Tools)?.74f:1.f);
+            p.reload=reloadSeconds(state.camp,p.gun);
             effect(Cue::Reload,p.at,p.at,id);
             return true;
         }
@@ -669,6 +685,19 @@ bool Game::act(int id,Button key,int arg,int revision)
         if(key==Button::Make) return spend(id,Deal::Make,arg,revision);
         break;
     case Page::Orders:
+        if(key==Button::CollectField || key==Button::Train)
+        {
+            if(revision!=state.camp.revision) {p.message(report(Result::Stale));return false;}
+            auto next=state.camp;
+            const bool collect=key==Button::CollectField;
+            const auto outcome=collect?claimField(land,next,arg):study(next,Skill(arg));
+            if(outcome!=Result::Good) {p.message(report(outcome));return false;}
+            if(!store(std::move(next))) {p.message(report(Result::Offline));return false;}
+            effect(Cue::Trade,p.at,p.at,id);
+            p.message(collect?"Field pay  +"+std::to_string(fieldJobs()[arg].reward)+" marks":
+                      std::string("Crew learned  /  ")+lesson(Skill(arg)).name);
+            return true;
+        }
         if(key==Button::Accept) return spend(id,Deal::Accept,arg,revision);
         if(key==Button::Submit) return spend(id,Deal::Submit,arg,revision);
         break;

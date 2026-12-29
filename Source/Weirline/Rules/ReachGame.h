@@ -12,9 +12,9 @@ enum class Page : std::uint8_t { Field, Bag, Chart, Loot, Store, Bench, Orders, 
 enum class Button : std::uint8_t
 {
     Use, Close, Bag, Map, Guide, TakeAll, Take, Drop, Consume, Treat, Reload, Melee,
-    Bank, Rest, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Equip, Heal, Travel, Recall, Outfit
+    Bank, Rest, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Equip, Heal, Travel, Recall, Outfit, CollectField, Train
 };
-enum class Task : std::uint8_t { Free, Open, Extract, Descend, Revive, Return, Dress, Signal, Restart, Rescue };
+enum class Task : std::uint8_t { Free, Open, Extract, Descend, Revive, Return, Dress, Signal, Restart, Rescue, Survey };
 enum class Cue : std::uint8_t { Shot, Burst, Blast, Enemy, Hit, Fall, Alert, Lift, Trade, Collect, Reload, Aid, Step, Swing };
 struct Input
 {
@@ -35,6 +35,10 @@ struct Species
 const Weapon& weapon(int id);
 const Species& species(Hostile id);
 int magazine(const Camp& camp,int id);
+inline float reloadSeconds(const Camp& camp,int id)
+{
+    return weapon(id).reload*(camp.has(Tools)?.74f:1.f)*(camp.trained(Skill::SteadyHands)?.85f:1.f);
+}
 int cacheSupply(int group,int item);
 const char* activity(Task task);
 const char* weather(int day);

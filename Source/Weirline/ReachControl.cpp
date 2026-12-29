@@ -146,7 +146,7 @@ void AReachController::Choose(int32 Side)
             SaveSettings();
         }
         return;
-    case R::Local::Pin:case R::Local::TrackContract:case R::Local::TrackRecipe:
+    case R::Local::Pin:case R::Local::TrackContract:case R::Local::TrackRecipe:case R::Local::TrackField:
         RouteFocus=RouteFocus.matches(Op)?R::Focus{}:R::Focus{Op.kind,Op.arg};
         Send(R::Button::Close);
         return;

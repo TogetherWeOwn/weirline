@@ -359,7 +359,7 @@ void AReachHUD::Sprites()
         {
             const auto& Site=Land->sites[I];
             bool bCache=Site.kind==R::Site::Cache;
-            bool bTaken=bCache && Snapshot->camp.visited.test(I);
+            bool bTaken=(bCache || Site.kind==R::Site::Survey) && Snapshot->camp.visited.test(I);
             const bool bLift=Site.kind==R::Site::Ladder;
             float Size=bLift?4.6f:ObjectWidth(Site.art);
             auto Location=Site.display;
@@ -371,7 +371,7 @@ void AReachHUD::Sprites()
             }
             const bool bCoastal=Site.art>=R::LittoralArt;
             const bool bSwitch=bCoastal && Site.kind==R::Site::Beacon && (Snapshot->camp.signal&R::bit(Site.group));
-            const int32 Sprite=bLift?120:Site.art+int32(bSwitch || (bCoastal && bTaken));
+            const int32 Sprite=bLift?120:Site.art+int32(bSwitch || (bCoastal && bCache && bTaken));
             FieldArt(Sprite,Location,Size,bTaken?.65f:1.f);
             Place(Site.at,X,Y);
             const float P=Y-PPM*Size*.68f;

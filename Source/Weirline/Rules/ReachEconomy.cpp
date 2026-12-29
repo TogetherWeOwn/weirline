@@ -161,9 +161,10 @@ std::string pack(const Camp& c)
     {
         return std::any_of(stock.begin()+Helm,stock.end(),[](int n){return n!=0;});
     };
-    const bool coastal=fromCoast(c.stock) ||
+    const bool training=c.paid || c.skills;
+    const bool coastal=training || fromCoast(c.stock) ||
         std::any_of(c.partial.begin(),c.partial.end(),[&](const auto& pair){return fromCoast(pair.second);});
-    std::string out=coastal?"WL3/":extended?"WL2/":"WL1/";
+    std::string out=training?"WL4/":coastal?"WL3/":extended?"WL2/":"WL1/";
     auto emit=[&](auto v){out+=std::to_string(v); out+='/';};
     emit(c.revision); emit(c.coins); emit(c.day); emit(c.renown);
     emit(c.deliveries); emit(c.downs); emit(c.built); emit(c.accepted);
@@ -184,12 +185,14 @@ std::string pack(const Camp& c)
             emit(coastal?Goods:Helm);
         }
     }
+    if(training) {emit(c.paid);emit(c.skills);}
     return out;
 }
 
 std::optional<Camp> unpack(const std::string& data)
 {
-    const bool coastal=data.starts_with("WL3/");
+    const bool training=data.starts_with("WL4/");
+    const bool coastal=training || data.starts_with("WL3/");
     const bool extended=coastal || data.starts_with("WL2/");
     if((!extended && !data.starts_with("WL1/")) || data.size()>RecordLimit) return {};
     Camp c;
@@ -246,6 +249,8 @@ std::optional<Camp> unpack(const std::string& data)
             if(!groups) return {};
         }
     }
+    if(training && (!read(c.paid) || !read(c.skills) || c.paid>=bit(FieldCount) ||
+       c.skills>=bit(int(Skill::Count)) || !(c.paid || c.skills))) return {};
     if(p!=end) return {};
     return c;
 }
@@ -350,6 +355,7 @@ Result propose(Camp& c,Bag& bag,Request r)
     case Deal::Rest:
         ++c.day;
         c.visited={};
+        c.paid=0;
         c.partial.clear();
         c.cleared={};
         break;

@@ -12,6 +12,12 @@ Use the field pack or locker to select an outfit and weapon in town. Track a sig
 
 The harbor lights tell you how many receivers are operating. The Lamplighter marks three danger circles. Cross the line between them before they fire. During squalls, clear the amber bands on the ground or shelter at a harbor. Keep a diving helmet in the pack to take less damage from harpoons and lightning.
 
+## Fieldwork
+
+Open the contract board and choose Fieldwork. The crew earns pay for surveying, emptying cases and hunting. Pick a line to track its area. Each job pays once per shift. The field pack shows the same progress while away. Stand still at a survey tripod to record a reading. The sound draws nearby patrols. If you move or take a hit, try again.
+
+The Training tab at a board shows which lessons your renown has unlocked. Spend marks to train the whole crew. Fieldwork resets when the crew starts a new shift at home. Training and settlement upgrades stay with the crew.
+
 ## Build and test
 
 Run `python -B Tools/check.py` in a clean checkout with Python 3.11 or later and a current C++20 compiler. The checks include a trip from an empty locker through both machine rooms to the recovered amber coil using regular movement and inventory commands. Use `--sanitize` with Clang on Linux. See [Setup](Docs/Setup.md) for Windows builds and private art.

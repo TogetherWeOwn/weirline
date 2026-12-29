@@ -33,7 +33,7 @@ inline constexpr int Bank=200, Drawbridge=201, Bulkhead=202;
 enum class Zone : std::uint8_t { Lowlands, Condenser, PressureVault, Headland };
 enum class Site : std::uint8_t
 {
-    Store, Workbench, Orders, Trader, Clinic, Mooring, Ladder, Cache, Beacon, Ferry, Engine
+    Store, Workbench, Orders, Trader, Clinic, Mooring, Ladder, Cache, Beacon, Ferry, Engine, Survey
 };
 enum class Hostile : std::uint8_t { Forager, Rifle, Brute, Skitter, Warden, Smelter, Matron, Hound, Spear, Rockback, Lamplighter };
 struct Station

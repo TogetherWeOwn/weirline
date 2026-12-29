@@ -15,14 +15,15 @@ struct Record final : Register
     }
 };
 
-void drive(int skip,bool coast=false)
+void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine)
 {
     Record out;
     Game g(out,{});
     const int me=g.join();
     const auto& p=g.state.crew[me];
     const auto& c=g.state.camp;
-    checks::Voyage pilot(coast);
+    const bool coast=journey==checks::Itinerary::Coast;
+    checks::Voyage pilot(journey);
     int rises=0, shots=0, menuActions=0;
     for(int i=0;i<32000;++i)
     {
@@ -59,6 +60,16 @@ void drive(int skip,bool coast=false)
         if(skip && i%skip==skip-1 && order.status==checks::Status::Move) g.tick();
         assert(g.land.open(p.at,c.has(Winch)));
     }
+    if(journey==checks::Itinerary::Field)
+    {
+        assert(c.done(0) && c.has(Winch) && c.paid==1 && c.trained(Skill::Wayfinding));
+        assert(c.coins==24+jobs()[0].reward+68-45);
+        assert(rises>=7);
+        assert(menuActions==6);
+        assert(unpack(out.last)==c);
+        std::printf("Training unlocked with three readings. %d marks left. Skip %d.\n",c.coins,skip);
+        return;
+    }
     assert(c.done(12) && c.has(Winch) && c.has(Dynamo) && (c.signal&112)==112);
     assert(c.stock[Key]==(coast?0:1) && !p.bag.count[Core] && !matronAlive(g.land,g.state));
     if(coast)
@@ -77,6 +88,8 @@ int main()
 {
     drive(0);
     drive(29);
-    drive(0,true);
-    drive(29,true);
+    drive(0,checks::Itinerary::Coast);
+    drive(29,checks::Itinerary::Coast);
+    drive(0,checks::Itinerary::Field);
+    drive(29,checks::Itinerary::Field);
 }

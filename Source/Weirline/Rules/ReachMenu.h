@@ -4,7 +4,7 @@
 
 namespace Weirline::Reach
 {
-enum class Local { None, Action, Pin, TrackContract, TrackRecipe, Swap, Sprint, Assist, Deadzone, Zoom, Audio, Quit };
+enum class Local { None, Action, Pin, TrackContract, TrackRecipe, TrackField, Swap, Sprint, Assist, Deadzone, Zoom, Audio, Quit };
 struct Option
 {
     std::string label;

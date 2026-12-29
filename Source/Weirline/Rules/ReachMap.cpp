@@ -275,6 +275,17 @@ Land::Land()
     enemy(Hostile::Matron,314,17,5);
     enemy(Hostile::Skitter,319,35,4);
     headland();
+    constexpr int Tripod=LittoralArt+46;
+    site("North tide gauge",{70,20},Site::Survey,Tripod);
+    site("Weir tide gauge",{90,84},Site::Survey,Tripod);
+    site("South tide gauge",{69,107},Site::Survey,Tripod);
+    site("Shaft sensor",{192,16},Site::Survey,Tripod);
+    site("Outflow sensor",{228,54},Site::Survey,Tripod);
+    site("Pressure inlet",{272,48},Site::Survey,Tripod);
+    site("East governor",{310,29},Site::Survey,Tripod);
+    site("Yard wind meter",{374,80},Site::Survey,Tripod);
+    site("Tram wind meter",{406,68},Site::Survey,Tripod);
+    site("Cape wind meter",{405,10},Site::Survey,Tripod);
 }
 
 Vec Land::entry(Vec p) const
