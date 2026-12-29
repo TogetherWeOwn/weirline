@@ -1,0 +1,102 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+
+namespace Weirline::Reach
+{
+enum Item : int
+{
+    Cable, Scrap, Cloth, Copper, Spirit, Coal, Cog, Cell,
+    Ceramic, Bearing, Resin, Lens, Valve, Coolant, Core, Chip,
+    Wrap, Trauma, RifleAmmo, Shells, HeavyAmmo, Armor, Pack, Tools,
+    Carbine, Automatic, Scattergun, Longshot, Silencer, Magazine, Scope, Stock,
+    Winch, Radio, Still, Bench, Cot, Locker, Furnace, Dynamo,
+    Ticket, Token, Compass, Lantern, Stew, Fish, Flask, Key, Goods
+};
+struct Good
+{
+    const char* name;
+    int grams;
+    int price;
+    const char* use;
+    int stack=6;
+};
+const Good& good(int id);
+struct Part { int kind=0, amount=0; };
+struct Recipe
+{
+    int product;
+    Part one, two;
+    int requiresKit=-1;
+    int quantity=1;
+};
+struct Job
+{
+    const char* title;
+    const char* hint;
+    Part delivery;
+    int reward;
+    Part bonus;
+};
+std::span<const Recipe> plans();
+std::span<const Job> jobs();
+const Recipe* plan(int product);
+constexpr bool kit(int id) { return id>=Armor && id<=Dynamo; }
+constexpr bool onShelf(int id)
+{
+    return id==Scrap || id==Cloth || id==Wrap || id==Trauma || id==Cable || id==Fish || id==Flask ||
+           id==RifleAmmo || id==Shells || id==HeavyAmmo || id==Spirit || id==Resin || id==Coal;
+}
+using Pile=std::array<int,Goods>;
+constexpr std::uint64_t bit(int id) { return std::uint64_t(1)<<id; }
+
+struct Camp
+{
+    int revision=0, coins=24, day=1, renown=0;
+    int deliveries=0, downs=0;
+    std::uint64_t built=bit(Carbine);
+    std::uint64_t accepted=0, finished=0, visited=0, cleared=0, signal=0;
+    Pile stock{};
+    std::array<int,Dynamo-Armor+1> makers{};
+    bool has(int id) const { return kit(id) && (built&bit(id)); }
+    bool done(int id) const { return (finished&bit(id))!=0; }
+    bool signedUp(int id) const { return (accepted&bit(id))!=0; }
+    int room() const { return has(Locker)?9999:240; }
+    bool operator==(const Camp&) const=default;
+};
+std::string pack(const Camp& src);
+std::optional<Camp> unpack(const std::string& data);
+
+struct Bag
+{
+    Pile count{};
+    int weight() const;
+    int slots() const;
+    int capacity(const Camp& c) const { return c.has(Pack)?18000:9500; }
+    int pockets(const Camp& c) const { return c.has(Pack)?15:9; }
+    bool put(int item,int qty,const Camp& c);
+    bool empty() const { return count==Pile{}; }
+    bool operator==(const Bag&) const=default;
+};
+class Register
+{
+public:
+    virtual bool write(const Camp& next)=0;
+    virtual ~Register()=default;
+};
+enum class Deal : std::uint8_t { Bank, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Rest, Switch, Restart };
+enum class Result : std::uint8_t { Good, Known, Short, Space, Money, Locked, Stale, Invalid, Offline };
+struct Request
+{
+    int seen;
+    Deal action;
+    int id;
+    int actor;
+};
+Result transact(Camp& camp,Bag& bag,Register& ledger,Request r);
+const char* report(Result r);
+}

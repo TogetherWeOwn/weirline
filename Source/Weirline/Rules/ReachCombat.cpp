@@ -1,0 +1,371 @@
+#include "ReachGame.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace Weirline::Reach
+{
+namespace
+{
+void decay(float& timer) { timer=std::max(0.f,timer-Tick); }
+Vec turn(Vec v,float angle)
+{
+    const float s=std::sin(angle),c=std::cos(angle);
+    return {v.x*c-v.y*s,v.y*c+v.x*s};
+}
+float bodyDistance(Vec at,Vec direction,Vec center,float radius)
+{
+    const Vec u=center-at;
+    const float along=u.dot(direction);
+    const float cross=u.y*direction.x-u.x*direction.y;
+    if(std::abs(cross)>radius || along< -radius) return 10000;
+    return std::max(0.f,along-std::sqrt(std::max(0.f,radius*radius-cross*cross)));
+}
+}
+void Game::advance(int id)
+{
+    auto& p=state.crew[id];
+    auto& o=orders[id];
+    if(o.age<10) ++o.age; else o.in={};
+    decay(p.noteTime);
+    decay(p.invulnerable);
+    decay(p.hurt);
+    decay(p.confirmed);
+    decay(p.cooldown);
+    decay(p.recovery);
+    p.sprint=p.moving=p.focus=false;
+    if(p.hp<=0)
+    {
+        decay(p.fallen);
+        if(p.fallen>0) return;
+        Camp next=state.camp;
+        ++next.downs;
+        if(!store(next))
+        {
+            p.message("Rescue waiting for a save");
+            p.fallen=1;
+            return;
+        }
+        drop(p.bag,p.at,id);
+        p.bag={};
+        restore(p);
+        p.at={24,96};
+        p.message("Back at the clinic. Your pack is in the field",5);
+        o={};
+        return;
+    }
+    const auto& c=state.camp;
+    const bool safe=sheltered(p.at);
+    if(!safe)
+    {
+        p.water=std::max(0.f,p.water-Tick*(c.has(Still)?.085f:.185f));
+        if(p.bleeding>0)
+        {
+            decay(p.bleeding);
+            if(state.frame%30==0) harm(id,1,false);
+            if(p.hp<=0) return;
+        }
+    }
+    if(p.reload>0)
+    {
+        decay(p.reload);
+        if(p.reload<=0)
+        {
+            int need=magazine(c,p.gun)-p.clip;
+            int n=std::min(need,p.reserve);
+            p.clip+=n;
+            p.reserve-=n;
+            auto& rounds=p.bag.count[weapon(p.gun).ammo];
+            n=std::min(need-n,rounds);
+            p.clip+=n;
+            rounds-=n;
+        }
+    }
+    if(p.panel!=Page::Field) return;
+    const auto& cmd=o.in;
+    if(p.task!=Task::Free)
+    {
+        if(cmd.move.size()>.25f || cmd.fire)
+        {
+            close(p);
+            p.message("Interrupted",1.3f);
+        }
+        else
+        {
+            decay(p.remaining);
+            if(p.remaining<=0) finish(id);
+            return;
+        }
+    }
+    if(cmd.aim.size()>.1f) p.aim=cmd.aim.unit();
+    else if(cmd.move.size()>.1f && !cmd.focus && !cmd.fire) p.aim=cmd.move.unit();
+    if(p.stamina>28) o.exhausted=false;
+    p.focus=cmd.focus;
+    const bool running=cmd.sprint && !o.exhausted && !p.focus && !cmd.fire && p.reload<=0 && cmd.move.size()>.2f;
+    if(running)
+    {
+        p.stamina=std::max(0.f,p.stamina-Tick*15.f);
+        if(p.stamina==0) o.exhausted=true;
+    }
+    else p.stamina=std::min(100.f,p.stamina+Tick*(p.water>0?12.f:3.f));
+    const float weight=float(p.bag.weight())/p.bag.capacity(c);
+    const float speed=(running?6.6f:p.focus?2.45f:4.15f)*(1.f-.23f*weight)*(p.reload>0?.83f:1.f);
+    Vec at=land.move(p.at,cmd.move*(speed*Tick),c.has(Winch));
+    float diff=distance(at,p.at);
+    if(diff>.002f)
+    {
+        const int footstep=int(p.stride*1.03f);
+        p.stride+=diff;
+        p.moving=true;
+        p.sprint=running;
+        p.at=at;
+        if(int(p.stride*1.03f)!=footstep)
+        {
+            if(running && !safe) noise(p.at,6);
+            effect(Cue::Step,p.at,p.at,id);
+        }
+    }
+    if(cmd.fire && !p.cooldown && !p.reload)
+    {
+        if(p.clip>0) strike(id,false);
+        else if(p.reserve || p.bag.count[weapon(p.gun).ammo]) act(id,Button::Reload);
+        else if(!p.noteTime) p.message("Empty. Use a hand strike or resupply");
+    }
+}
+void Game::noise(Vec source,float radius)
+{
+    for(auto& f:state.threats)
+    {
+        if(f.stance==Stance::Dead || f.stance==Stance::Windup || f.stance==Stance::Recover ||
+           f.stance==Stance::Chase || zone(f.at)!=zone(source) || distance(f.at,source)>radius) continue;
+        f.stance=Stance::Listen;
+        f.destination=source;
+        f.memory=5;
+    }
+}
+void Game::strike(int id,bool melee)
+{
+    auto& p=state.crew[id];
+    const auto& c=state.camp;
+    const auto& w=weapon(p.gun);
+    const bool shotgun=p.gun==Scattergun;
+    const float reach=melee?1.95f:w.range*(c.has(Scope)?1.18f:1.f);
+    float spread=w.spread*(p.moving?1.45f:1.f)*(p.focus?.42f:1.f)*(c.has(Stock)?.72f:1.f);
+    if(p.recovery>0) spread*=1.35f;
+    if(shotgun) spread=std::max(.105f,spread);
+    if(!melee) --p.clip;
+    p.cooldown=melee?.56f:w.cycle;
+    p.recovery=melee?.27f:c.has(Stock)?.13f:.22f;
+    noise(p.at,melee?4.f:c.has(Silencer)?8.f:shotgun?28.f:21.f);
+    const int count=melee?1:w.pellets;
+    for(int ray=0;ray<count;++ray)
+    {
+        float deviation=melee?0.f:((2.f*(ray+random())/count)-1.f)*spread;
+        Vec aim=turn(p.aim,deviation);
+        int hit=-1;
+        float range=reach*land.ray(p.at,p.at+aim*reach,false,false);
+        for(int k=0;k<int(state.threats.size());++k)
+        {
+            auto& f=state.threats[k];
+            if(f.stance==Stance::Dead || zone(f.at)!=zone(p.at)) continue;
+            const auto type=land.spawns[k].type;
+            float radius=type==Hostile::Matron?1.22f:type==Hostile::Brute?.74f:.57f;
+            float contact=bodyDistance(p.at,aim,f.at,radius+(melee?.5f:0.f));
+            if(contact<range && land.visible(p.at,f.at)) {hit=k;range=contact;}
+        }
+        const Cue cue=melee?Cue::Swing:shotgun?Cue::Blast:p.gun==Automatic?Cue::Burst:Cue::Shot;
+        effect(cue,p.at,p.at+aim*range,id);
+        if(hit<0) continue;
+        auto& f=state.threats[hit];
+        p.confirmed=.22f;
+        f.hurt=.15f;
+        effect(Cue::Hit,f.at,f.at,id);
+        f.hp-=melee?27.f:w.damage*(c.has(Tools)?1.12f:1.f)*(shotgun?1.f-.45f*range/reach:1.f);
+        if(f.hp<=0) defeat(hit,id);
+        else if(f.stance==Stance::Roam || f.stance==Stance::Listen)
+        {
+            f.stance=Stance::Listen;
+            f.destination=p.at;
+            f.memory=6;
+        }
+    }
+}
+void Game::defeat(int index,int by)
+{
+    Foe& f=state.threats[index];
+    const auto& nest=land.spawns[index];
+    Camp next=state.camp;
+    next.cleared|=bit(index);
+    next.renown+=nest.level*2;
+    if(!store(next))
+    {
+        f.hp=1;
+        state.crew[by].message("Cannot save this encounter");
+        return;
+    }
+    ++state.crew[by].kills;
+    f.hp=0;
+    f.stance=Stance::Dead;
+    f.moving=false;
+    Bag prize;
+    switch(nest.type)
+    {
+    case Hostile::Forager:prize.count[Cloth]=2;prize.count[Cable]=1;break;
+    case Hostile::Skitter:prize.count[Resin]=2;prize.count[Fish]=1;break;
+    case Hostile::Rifle:prize.count[RifleAmmo]=14;prize.count[Wrap]=1;break;
+    case Hostile::Brute:prize.count[Cog]=1;prize.count[Scrap]=2;break;
+    case Hostile::Warden:prize.count[Chip]=1;prize.count[HeavyAmmo]=8;break;
+    case Hostile::Smelter:prize.count[Coal]=3;prize.count[Shells]=6;break;
+    case Hostile::Matron:
+        prize.count[Key]=1;prize.count[Bearing]=2;prize.count[Chip]=2;
+        for(auto& p:state.crew) if(p.here) p.message("The Matron has fallen. Reach the main turbine",6);
+        break;
+    }
+    drop(prize,f.at,-1);
+    effect(Cue::Fall,f.at,f.at,-1);
+}
+void Game::harm(int id,float damage,bool bleed)
+{
+    auto& p=state.crew[id];
+    if(p.hp<=0 || p.invulnerable>0 || sheltered(p.at)) return;
+    const float absorbed=std::min(p.vest,damage*.64f);
+    p.vest-=absorbed;
+    p.hp=std::max(0.f,p.hp-damage+absorbed);
+    if(bleed && !absorbed) p.bleeding=16;
+    if(damage>1)
+    {
+        p.hurt=.36f;
+        if(p.task!=Task::Free || p.panel==Page::Loot) {close(p);p.message("Hit! Get to cover",1.3f);}
+        effect(Cue::Hit,p.at,p.at,-1);
+    }
+    if(p.hp>0) return;
+    close(p);
+    bool alone=true;
+    for(const auto& mate:state.crew) if(mate.here && mate.hp>0) alone=false;
+    p.fallen=alone?3.5f:24;
+    p.reload=0;
+    p.moving=false;
+    p.message(alone?"The clinic will bring you back":"Wait for aid or return to the clinic",24);
+    effect(Cue::Fall,p.at,p.at,id);
+}
+void Game::moveFoe(int index,Vec goal,float speed)
+{
+    Foe& f=state.threats[index];
+    const bool bridge=state.camp.has(Winch);
+    if(sheltered(goal) || zone(f.at)!=zone(goal)) return;
+    Vec& next=paths[index];
+    if(land.sweep(f.at,goal,bridge)) next=goal;
+    else if((state.frame+index)%17==0 || !land.open(next,bridge))
+    {
+        auto route=land.path(f.at,goal,bridge);
+        next=route.empty()?f.at:route.front();
+    }
+    const float gap=distance(next,f.at);
+    if(gap<.035f) return;
+    Vec v=(next-f.at).unit();
+    Vec moved=land.move(f.at,v*std::min(gap,speed*Tick),bridge);
+    if(sheltered(moved)) return;
+    float diff=distance(moved,f.at);
+    if(diff<.001f) return;
+    f.moving=true;
+    f.aim=v;
+    f.stride+=diff;
+    f.at=moved;
+}
+
+void Game::pursue(int index)
+{
+    auto& f=state.threats[index];
+    if(f.stance==Stance::Dead) return;
+    f.moving=false;
+    const auto& nest=land.spawns[index];
+    const auto& role=species(nest.type);
+    decay(f.hurt);
+    decay(f.wait);
+    decay(f.memory);
+    if(f.stance==Stance::Windup)
+    {
+        if(f.wait>0) return;
+        f.stance=Stance::Recover;
+        f.wait=role.interval;
+        const bool heavy=nest.type==Hostile::Matron;
+        const bool spray=nest.type==Hostile::Smelter;
+        const Vec to=(heavy || spray)?f.marked:f.at+f.aim*role.reach;
+        const Vec end=f.at+(to-f.at)*land.ray(f.at,to,false,false);
+        effect(role.ranged?Cue::Enemy:Cue::Swing,f.at,end,-1);
+        for(int id=0;id<CrewSize;++id)
+        {
+            const auto& p=state.crew[id];
+            if(!p.here || p.hp<=0 || zone(p.at)!=zone(f.at) || !land.visible(f.at,p.at)) continue;
+            const Vec offset=p.at-f.at;
+            bool hit=offset.size()<=role.reach && (offset.unit().dot(f.aim)>.25f || offset.size()<.5f);
+            if(heavy || spray) hit=distance(p.at,end)<(heavy?2.45f:1.75f);
+            else if(role.ranged) hit=bodyDistance(f.at,f.aim,p.at,.48f)<=distance(f.at,end);
+            if(hit) harm(id,role.damage*(1.f+.10f*(nest.level-1)),random()<.21f);
+        }
+        return;
+    }
+    if(f.stance==Stance::Recover)
+    {
+        if(f.wait>0) return;
+        f.stance=Stance::Listen;
+    }
+    int seen=-1;
+    float closestRange=1000;
+    bool awake=false;
+    for(int id=0;id<CrewSize;++id)
+    {
+        auto& p=state.crew[id];
+        if(!p.here || p.hp<=0 || zone(p.at)!=zone(f.at)) continue;
+        const float gap=distance(f.at,p.at);
+        if(gap<35) awake=true;
+        const float detection=role.detect*(p.sprint?1.23f:p.focus?.76f:1.f);
+        if(gap>=(f.memory>0?std::max(role.detect+4.f,detection):detection) || gap>=closestRange ||
+           sheltered(p.at) || p.invulnerable>0 || !land.visible(f.at,p.at)) continue;
+        closestRange=gap;
+        seen=id;
+    }
+    if(!awake) { f.stance=Stance::Roam;f.destination=nest.at;return; }
+    if(seen>=0)
+    {
+        if(f.memory<=0) effect(Cue::Alert,f.at,f.at,seen);
+        f.memory=4.75f;
+        f.target=seen;
+        f.destination=state.crew[seen].at;
+        f.stance=Stance::Chase;
+        if(closestRange<role.reach-.12f)
+        {
+            f.aim=(f.destination-f.at).unit();
+            f.marked=f.destination;
+            f.stance=Stance::Windup;
+            f.wait=role.warn;
+            return;
+        }
+    }
+    else if(f.memory>0)
+    {
+        f.stance=Stance::Listen;
+        if(distance(f.at,f.destination)<.4f) f.memory=0;
+    }
+    else
+    {
+        f.stance=Stance::Roam;
+        if(distance(f.at,nest.at)>4.4f) f.destination=nest.at;
+        else if(f.wait<=0)
+        {
+            const Vec there=nest.at+Vec{random()*5.f-2.5f,random()*5.f-2.5f};
+            f.wait=2.f+random()*5.f;
+            f.destination=land.sweep(f.at,there,state.camp.has(Winch))?there:nest.at;
+        }
+    }
+    moveFoe(index,f.destination,role.speed*(f.stance==Stance::Roam?.34f:1.f));
+}
+void Game::tick()
+{
+    ++state.frame;
+    state.time=(state.time+1)%32400;
+    std::erase_if(state.effects,[this](const Effect& e){return state.frame-e.born>12;});
+    for(int k=0;k<CrewSize;++k) if(valid(k)) advance(k);
+    for(int k=0;k<int(state.threats.size());++k) pursue(k);
+}
+}

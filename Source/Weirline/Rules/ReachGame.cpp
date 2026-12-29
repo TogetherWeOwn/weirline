@@ -1,0 +1,613 @@
+#include "ReachGame.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace Weirline::Reach
+{
+namespace
+{
+constexpr int SaveLimit=1000000000;
+constexpr Vec Landings[]={WestLock,{10,47},{93,32},{136,79}};
+constexpr const char* Destinations[]={"Ropewalk","Rushbank","Switchback","Saltglass"};
+constexpr Weapon Arms[]={
+    {RifleAmmo,9,36,1,34,21,.035f,.34f,1.42f},
+    {RifleAmmo,18,54,1,20,17,.078f,.108f,1.74f},
+    {Shells,2,16,8,17,11,.175f,.32f,1.25f},
+    {HeavyAmmo,4,12,1,99,31,.018f,.97f,2.1f}
+};
+constexpr Species Fauna[]={
+    {"Hookhand",54,2.15f,1.75f,14,.60f,1.18f,9,false},
+    {"Bank scout",65,2.2f,13,14,.84f,1.54f,15,true},
+    {"Hammerback",115,1.88f,2.45f,35,.96f,1.35f,12,false},
+    {"Reed runner",38,4.9f,1.45f,10,.34f,1.03f,11,false},
+    {"Vault warden",130,2.1f,16,25,1.02f,1.48f,17,true},
+    {"Cinder keeper",94,2.6f,8,22,.95f,1.4f,12,true},
+    {"The Matron",640,2.3f,15,34,1.24f,1.1f,21,true}
+};
+constexpr Part Supply[][3]={
+    {{Cable,2},{Scrap,3},{Cloth,1}},
+    {{Copper,2},{Cell,1},{Scrap,2}},
+    {{Spirit,2},{Wrap,2},{Cloth,2}},
+    {{Fish,3},{Resin,2},{Flask,1}},
+    {{Cog,2},{Scrap,3},{Resin,2}},
+    {{Cell,2},{Copper,2},{Lens,1}},
+    {{Coal,4},{Scrap,3},{Cog,1}},
+    {{Ceramic,3},{Lens,2},{Bearing,1}},
+    {{RifleAmmo,20},{Trauma,1},{Chip,1}},
+    {{Coolant,2},{Valve,1},{Bearing,1}},
+    {{Core,1},{Chip,2},{Valve,1}}
+};
+bool inRange(int id,std::size_t n) { return id>=0 && std::size_t(id)<n; }
+bool ready(const Runner& p) { return p.here && p.hp>0; }
+}
+const Weapon& weapon(int id) { return Arms[id-Carbine]; }
+const Species& species(Hostile id) { return Fauna[int(id)]; }
+int magazine(const Camp& camp,int id)
+{
+    const int base=weapon(id).capacity;
+    return base+((camp.has(Magazine) && id!=Scattergun)?(base+2)/3:0);
+}
+const char* activity(Task task)
+{
+    switch(task)
+    {
+    case Task::Open:return "Searching";
+    case Task::Extract:return "Hoisting out";
+    case Task::Descend:return "In the lift";
+    case Task::Revive:return "Bringing them around";
+    case Task::Return:return "On the canal";
+    case Task::Dress:return "Treating wound";
+    case Task::Signal:return "Setting relay";
+    case Task::Restart:return "Restarting turbine";
+    default:return "";
+    }
+}
+const char* weather(int day)
+{
+    constexpr const char* kinds[]={"River mist","Clear","Light rain","Overcast","Sunbreak"};
+    return kinds[day%5];
+}
+float sunlight(int frame,int day)
+{
+    const float clock=frame%32400/32400.f;
+    float bright=.5f+.5f*std::cos((clock-.20f)*6.2831853f);
+    if(day%5==2 || day%5==0) bright*=.71f;
+    return .24f+.76f*bright;
+}
+bool unlocked(const Camp& camp,int destination)
+{
+    return destination==0 || (destination>=1 && destination<=3 && (camp.signal&bit(destination)));
+}
+Vec landing(int destination) { return Landings[destination]; }
+const char* landingName(int destination) { return Destinations[destination]; }
+bool near(const Land& land,Vec from,Vec to)
+{
+    return distance(from,to)<=Interact && land.visible(from,to);
+}
+int closest(const Land& land,Vec p)
+{
+    float best=Interact;
+    int index=-1;
+    for(int k=0;k<int(land.sites.size());++k)
+    {
+        Vec q=land.sites[k].at;
+        const float gap=distance(q,p);
+        if(gap<=best && land.visible(p,q)) { index=k; best=gap; }
+    }
+    return index;
+}
+int patient(const State& state,const Land& land,int id)
+{
+    for(int other=0;other<CrewSize;++other)
+    {
+        const auto& p=state.crew[other];
+        if(id!=other && p.here && p.hp<=0 && near(land,state.crew[id].at,p.at)) return other;
+    }
+    return -1;
+}
+int parcel(const State& state,const Land& land,Vec p)
+{
+    int index=-1;
+    float best=Interact;
+    for(int k=0;k<int(state.drops.size());++k)
+    {
+        const auto& d=state.drops[k];
+        if(!d.load.empty() && distance(p,d.at)<=best && land.visible(p,d.at))
+        {
+            index=k;
+            best=distance(p,d.at);
+        }
+    }
+    return index;
+}
+bool matronAlive(const Land& land,const State& state)
+{
+    for(int i=0;i<int(land.spawns.size());++i)
+        if(land.spawns[i].type==Hostile::Matron) return !(state.camp.cleared&bit(i));
+    return true;
+}
+void Runner::message(const std::string& text,float timeLeft)
+{
+    note=text;
+    noteTime=timeLeft;
+}
+Game::Game(Register& record,const Camp& start) : save(record)
+{
+    state.camp=start;
+    populate();
+}
+float Game::random()
+{
+    dice=dice*1664525u+1013904223u;
+    return (dice>>8)/16777216.f;
+}
+bool Game::valid(int id) const { return inRange(id,CrewSize) && state.crew[id].here; }
+void Game::restore(Runner& p)
+{
+    p.hp=p.water=p.stamina=100;
+    p.bleeding=p.fallen=p.hurt=p.reload=p.cooldown=p.recovery=0;
+    p.vest=state.camp.has(Armor)?65.f:0.f;
+    p.dressings=state.camp.has(Cot)?3:1;
+    p.reserve=weapon(p.gun).start;
+    p.clip=magazine(state.camp,p.gun);
+}
+void Game::populate()
+{
+    auto& c=state.camp;
+    state.drops.clear();
+    state.effects.clear();
+    state.time=0;
+    dice=std::uint32_t(c.day)*0x9e3779b9u;
+    caches.assign(land.sites.size(),{});
+    for(int k=0;k<int(land.sites.size());++k)
+    {
+        const auto& station=land.sites[k];
+        if(station.kind!=Site::Cache || (c.visited&bit(k))) continue;
+        Pile& stock=caches[k];
+        for(auto part:Supply[station.group]) stock[part.kind]=part.amount;
+        constexpr int extras[]={Coal,RifleAmmo,Cloth,Spirit,Flask,Wrap,Resin,Shells,Lantern};
+        int item=extras[int(random()*std::size(extras))];
+        stock[item]+=item==RifleAmmo?9:item==Shells?4:1;
+    }
+    paths.assign(land.spawns.size(),{});
+    state.threats.assign(land.spawns.size(),{});
+    for(int k=0;k<int(land.spawns.size());++k)
+    {
+        const Nest& nest=land.spawns[k];
+        Foe& f=state.threats[k];
+        f.at=f.destination=paths[k]=nest.at;
+        if(c.cleared&bit(k)) continue;
+        f.stance=Stance::Roam;
+        f.hp=species(nest.type).hp*(1.f+.15f*(nest.level-1));
+        f.wait=random()*4.f;
+    }
+}
+int Game::join()
+{
+    for(int id=0;id<CrewSize;++id)
+    {
+        auto& p=state.crew[id];
+        if(p.here) continue;
+        orders[id]={};
+        p=Runner{};
+        p.here=true;
+        p.at={Home.x+float(id%2),Home.y+float(id/2)};
+        restore(p);
+        p.message(state.camp.day==1 && !state.camp.has(Winch)?"Find the line crew's trunk east of the hoist":"Ropewalk   /   Crew supplied",6);
+        return id;
+    }
+    return -1;
+}
+void Game::drop(const Bag& bag,Vec at,int owner)
+{
+    if(bag.empty()) return;
+    for(auto& d:state.drops) if(d.load.empty()) { d={at,bag,owner};return; }
+    state.drops.push_back({at,bag,owner});
+}
+void Game::leave(int id)
+{
+    if(!valid(id)) return;
+    auto& p=state.crew[id];
+    drop(p.bag,p.at,id);
+    p={};
+    orders[id]={};
+}
+void Game::input(int id,Input in)
+{
+    if(!valid(id)) return;
+    auto axis=[](Vec v)
+    {
+        if(!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.size())) return Vec{};
+        return v.size()>1.f?v.unit():v;
+    };
+    in.move=axis(in.move);
+    in.aim=axis(in.aim);
+    orders[id].in=in;
+    orders[id].age=0;
+}
+void Game::close(Runner& p)
+{
+    p.panel=Page::Field;
+    p.task=Task::Free;
+    p.target=p.site=-1;
+    p.duration=p.remaining=0;
+    p.contents={};
+}
+void Game::effect(Cue what,Vec at,Vec to,int who)
+{
+    state.effects.push_back({state.frame,what,at,to,who});
+}
+bool Game::begin(Runner& p,Task task,int index,float seconds)
+{
+    p.task=task;
+    p.remaining=p.duration=seconds;
+    p.target=index;
+    p.reload=0;
+    p.panel=Page::Field;
+    return true;
+}
+bool Game::store(Camp next)
+{
+    if(next.revision>=SaveLimit || next.renown>SaveLimit || next.downs>SaveLimit) return false;
+    ++next.revision;
+    if(!save.write(next)) return false;
+    state.camp=next;
+    return true;
+}
+bool Game::spend(int id,Deal op,int item,int revision)
+{
+    auto& p=state.crew[id];
+    const Result verdict=transact(state.camp,p.bag,save,{revision,op,item,id+1});
+    if(verdict!=Result::Good)
+    {
+        p.message(report(verdict));
+        return false;
+    }
+    effect(Cue::Trade,p.at,p.at,id);
+    switch(op)
+    {
+    case Deal::Make: p.message(std::string("Made  /  ")+good(item).name);break;
+    case Deal::Submit:p.message("Delivered  +"+std::to_string(jobs()[item].reward)+" marks");break;
+    case Deal::Accept:p.message("Added to field journal");break;
+    case Deal::Bank:p.message("Pack secured in the home locker");break;
+    case Deal::Switch:p.message(item<4?"Skiff route opened":"Pressure control engaged");break;
+    case Deal::Restart:p.message("Turbine online. Get the heart home",5);break;
+    case Deal::Buy:p.message("Purchase sent to your locker");break;
+    case Deal::Sell:p.message("Sold one from your locker");break;
+    case Deal::PackStack:p.message("Moved a stack into the pack");break;
+    case Deal::Withdraw:p.message("Packed one");break;
+    case Deal::Rest:p.message("New shift");break;
+    }
+    return true;
+}
+
+bool Game::use(int id)
+{
+    auto& p=state.crew[id];
+    const int friendId=patient(state,land,id);
+    if(friendId>=0) return begin(p,Task::Revive,friendId,1.9f);
+    const int index=parcel(state,land,p.at);
+    const int site=closest(land,p.at);
+    if(index>=0 && (site<0 || distance(state.drops[index].at,p.at)<=distance(land.sites[site].at,p.at)+.05f))
+    {
+        auto& loot=state.drops[index].load;
+        bool picked=false;
+        for(int i=0;i<Goods;++i)
+            while(loot.count[i]>0 && p.bag.put(i,1,state.camp))
+            {
+                --loot.count[i];
+                picked=true;
+            }
+        p.message(loot.empty()?"Pack recovered":picked?"Some items still on the ground":"Make space in your pack");
+        if(picked) effect(Cue::Collect,p.at,p.at,id);
+        return picked;
+    }
+    if(site<0) return false;
+    const auto& s=land.sites[site];
+    const Camp& c=state.camp;
+    p.site=site;
+    switch(s.kind)
+    {
+    case Site::Cache:
+        if(s.group==10 && (!(c.signal&bit(6)) || matronAlive(land,state)))
+        {
+            p.message("Clear the vault and restart its turbine");
+            return false;
+        }
+        if(caches[site]==Pile{})
+        {
+            p.message("Empty this shift");
+            return false;
+        }
+        return begin(p,Task::Open,site,.88f);
+    case Site::Store:p.panel=Page::Store;break;
+    case Site::Orders:p.panel=Page::Orders;break;
+    case Site::Trader:p.panel=Page::Stall;break;
+    case Site::Clinic:p.panel=Page::Clinic;break;
+    case Site::Workbench:p.panel=Page::Bench;break;
+    case Site::Ferry:p.panel=Page::Travel;break;
+    case Site::Mooring:return begin(p,Task::Extract,site,2.7f);
+    case Site::Ladder:
+        if(s.group==1 && (c.signal&48)!=48)
+        {
+            p.message("Set both switches in Condenser Hall");
+            return false;
+        }
+        return begin(p,Task::Descend,site,1.25f);
+    case Site::Beacon:
+        if(!s.group)
+        {
+            p.message(c.has(Winch)?"Middle span is down":"Build the winch at the Ropewalk bench");
+            return false;
+        }
+        if(c.signal&bit(s.group)) { p.message("Signal is active");return false; }
+        return begin(p,Task::Signal,site,1.2f);
+    case Site::Engine:
+        if(matronAlive(land,state)) {p.message("The Matron guards the turbine");return false;}
+        if(c.signal&bit(6)) {p.message("Turbine online. Check the core chamber");return false;}
+        if(!c.has(Dynamo)) {p.message("Build the dynamo at Ropewalk");return false;}
+        return begin(p,Task::Restart,site,2.f);
+    }
+    p.noteTime=0;
+    return true;
+}
+void Game::finish(int id)
+{
+    auto& p=state.crew[id];
+    const Task task=p.task;
+    const int target=p.target;
+    const int site=p.site;
+    close(p);
+    if(task==Task::Revive)
+    {
+        if(!valid(target)) return;
+        auto& other=state.crew[target];
+        if(other.hp>0 || !near(land,p.at,other.at)) return;
+        other.hp=48;
+        other.bleeding=other.fallen=0;
+        other.invulnerable=2.2f;
+        other.message("Back on your feet");
+        p.message("Crewmate rescued");
+        effect(Cue::Aid,p.at,other.at,id);
+        return;
+    }
+    if(task==Task::Dress) {consume(id,target);return;}
+    if(!inRange(site,land.sites.size()) || !near(land,p.at,land.sites[site].at)) return;
+    const auto& s=land.sites[site];
+    switch(task)
+    {
+    case Task::Open:
+        if(caches[site]==Pile{}) { p.message("Already cleared");break; }
+        p.panel=Page::Loot;
+        p.site=site;
+        p.contents=caches[site];
+        p.noteTime=0;
+        effect(Cue::Collect,p.at,p.at,id);
+        break;
+    case Task::Extract:
+        if(!p.bag.empty() && !spend(id,Deal::Bank,0,state.camp.revision)) return;
+        p.at=Home;
+        restore(p);
+        p.message("Ropewalk   /   Cargo safe",4);
+        effect(Cue::Lift,p.at,p.at,id);
+        break;
+    case Task::Descend:
+        p.at=s.to;
+        p.invulnerable=1.5f;
+        p.message(district(p.at));
+        effect(Cue::Lift,p.at,p.at,id);
+        break;
+    case Task::Return:
+        if(unlocked(state.camp,target))
+        {
+            p.at=landing(target);
+            p.invulnerable=2;
+            p.message(landingName(target));
+            effect(Cue::Lift,p.at,p.at,id);
+        }
+        break;
+    case Task::Signal:spend(id,Deal::Switch,s.group,state.camp.revision);break;
+    case Task::Restart:spend(id,Deal::Restart,0,state.camp.revision);break;
+    default:break;
+    }
+}
+void Game::refresh(int index)
+{
+    for(auto& p:state.crew)
+        if(p.panel==Page::Loot && p.site==index)
+        {
+            p.contents=caches[index];
+            if(p.contents==Pile{}) close(p);
+        }
+}
+bool Game::claim(int id,int item)
+{
+    auto& p=state.crew[id];
+    int index=p.site;
+    if(p.panel!=Page::Loot || item< -1 || item>=Goods || !inRange(index,caches.size()) ||
+       !near(land,p.at,land.sites[index].at)) return false;
+    Pile after=caches[index];
+    Bag bag=p.bag;
+    for(int i=0;i<Goods;++i)
+    {
+        if(item>=0 && item!=i) continue;
+        while(after[i]>0 && bag.put(i,1,state.camp))
+        {
+            --after[i];
+            if(item>=0) break;
+        }
+    }
+    if(bag==p.bag) {p.message("Make space in your pack");return false;}
+    if(!(state.camp.visited&bit(index)))
+    {
+        Camp next=state.camp;
+        next.visited|=bit(index);
+        if(!store(next)) {p.message(report(Result::Offline));return false;}
+    }
+    p.bag=bag;
+    caches[index]=after;
+    refresh(index);
+    effect(Cue::Collect,p.at,p.at,id);
+    p.message(after==Pile{}?"Packed. Reach a hoist to secure it":"Packed");
+    return true;
+}
+bool Game::consume(int id,int item)
+{
+    auto& p=state.crew[id];
+    if(item!=Wrap && item!=Trauma && item!=Stew && item!=Flask) return false;
+    bool supply=item==Wrap && p.dressings>0;
+    if(!supply && !p.bag.count[item]) return false;
+    if(item==Wrap || item==Trauma)
+    {
+        if(p.hp>=100 && !p.bleeding) return false;
+        p.hp=std::min(100.f,p.hp+(item==Trauma?75:32)+(state.camp.has(Cot)?8:0));
+        p.bleeding=0;
+    }
+    else
+    {
+        p.stamina=100;
+        p.water=std::min(100.f,p.water+(item==Stew?30:70));
+        if(item==Stew) p.hp=std::min(100.f,p.hp+28);
+    }
+    if(supply) --p.dressings; else --p.bag.count[item];
+    p.message(item==Flask?"Refreshed":item==Stew?"Recovered strength":"Wound treated");
+    effect(Cue::Aid,p.at,p.at,id);
+    return true;
+}
+bool Game::act(int id,Button key,int arg,int revision)
+{
+    if(!valid(id)) return false;
+    Runner& p=state.crew[id];
+    if(!ready(p))
+    {
+        if(key==Button::Recall) { p.fallen=Tick; return true; }
+        return false;
+    }
+    if(key==Button::Close)
+    {
+        close(p);
+        p.reload=0;
+        return true;
+    }
+    if(p.task!=Task::Free) return false;
+    auto toggle=[&](Page page)
+    {
+        const bool same=p.panel==page;
+        close(p);
+        if(!same) p.panel=page;
+        return true;
+    };
+    if(key==Button::Bag) return toggle(Page::Bag);
+    if(key==Button::Map) return toggle(Page::Chart);
+    if(key==Button::Guide) return toggle(Page::Guide);
+    if(key==Button::Use) return p.panel==Page::Field && use(id);
+    if(key==Button::TakeAll) return claim(id,-1);
+    if(arg<0 || arg>=Goods) return false;
+    if(key==Button::Take) return claim(id,arg);
+    if(key==Button::Treat || (key==Button::Consume && p.panel==Page::Bag))
+    {
+        const int chosen=key==Button::Treat ?
+            ((p.dressings || p.bag.count[Wrap])?Wrap:Trauma):arg;
+        if(chosen==Stew || chosen==Flask) return consume(id,chosen);
+        if(chosen!=Wrap && chosen!=Trauma) return false;
+        if(p.hp>=100 && !p.bleeding) {p.message("In good health");return false;}
+        if(!p.bag.count[chosen] && !(chosen==Wrap && p.dressings))
+        {
+            p.message("No dressings left");return false;
+        }
+        close(p);
+        return begin(p,Task::Dress,chosen,chosen==Trauma?1.55f:.86f);
+    }
+    if(key==Button::Drop && p.panel==Page::Bag && p.bag.count[arg])
+    {
+        Bag out{};
+        out.count[arg]=p.bag.count[arg];
+        p.bag.count[arg]=0;
+        drop(out,p.at,id);
+        p.message("Left on the ground");
+        return true;
+    }
+    if(key==Button::Equip && (p.panel==Page::Store || p.panel==Page::Bag) &&
+       sheltered(p.at) && arg>=Carbine && arg<=Longshot && state.camp.has(arg))
+    {
+        p.gun=arg;
+        p.clip=magazine(state.camp,p.gun);
+        p.reserve=weapon(p.gun).start;
+        p.reload=p.recovery=p.cooldown=0;
+        p.message(std::string("Equipped  /  ")+good(arg).name);
+        return true;
+    }
+    if(p.panel==Page::Field)
+    {
+        if(p.reload>0 || p.cooldown>0) return false;
+        if(key==Button::Reload)
+        {
+            const auto& w=weapon(p.gun);
+            if(p.clip>=magazine(state.camp,p.gun)) return false;
+            if(!p.reserve && !p.bag.count[w.ammo]) {p.message("No matching rounds");return false;}
+            p.reload=w.reload*(state.camp.has(Tools)?.74f:1.f);
+            effect(Cue::Reload,p.at,p.at,id);
+            return true;
+        }
+        if(key==Button::Melee)
+        {
+            strike(id,true);
+            return true;
+        }
+        return false;
+    }
+    if(!inRange(p.site,land.sites.size()) || !near(land,p.at,land.sites[p.site].at)) return false;
+    switch(p.panel)
+    {
+    case Page::Store:
+        if(key==Button::Bank) return spend(id,Deal::Bank,0,revision);
+        if(key==Button::PackStack) return spend(id,Deal::PackStack,arg,revision);
+        if(key==Button::Withdraw) return spend(id,Deal::Withdraw,arg,revision);
+        if(key==Button::Rest)
+        {
+            for(const auto& mate:state.crew)
+                if(mate.here && (!ready(mate) || distance(mate.at,Home)>11 || !mate.bag.empty() || mate.task!=Task::Free))
+                {
+                    p.message("Bring everyone home and bank all bags");return false;
+                }
+            if(!spend(id,Deal::Rest,0,revision)) return false;
+            populate();
+            for(auto& mate:state.crew) if(mate.here)
+            {
+                close(mate);
+                restore(mate);
+                mate.message("Shift "+std::to_string(state.camp.day)+"   /   "+weather(state.camp.day));
+            }
+            return true;
+        }
+        break;
+    case Page::Bench:
+        if(key==Button::Make) return spend(id,Deal::Make,arg,revision);
+        break;
+    case Page::Orders:
+        if(key==Button::Accept) return spend(id,Deal::Accept,arg,revision);
+        if(key==Button::Submit) return spend(id,Deal::Submit,arg,revision);
+        break;
+    case Page::Stall:
+        if(key==Button::Buy) return spend(id,Deal::Buy,arg,revision);
+        if(key==Button::Sell) return spend(id,Deal::Sell,arg,revision);
+        break;
+    case Page::Travel:
+        if(key==Button::Travel && unlocked(state.camp,arg)) return begin(p,Task::Return,arg,1.7f);
+        break;
+    case Page::Clinic:
+        if(key==Button::Heal)
+        {
+            restore(p);
+            effect(Cue::Aid,p.at,p.at,id);
+            p.message("Rested and resupplied");
+            close(p);
+            return true;
+        }
+        break;
+    default: break;
+    }
+    return false;
+}
+}

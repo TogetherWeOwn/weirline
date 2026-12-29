@@ -1,0 +1,321 @@
+#include "ReachEconomy.h"
+
+#include <algorithm>
+#include <charconv>
+#include <utility>
+
+namespace Weirline::Reach
+{
+namespace
+{
+constexpr Good Catalog[]={
+    {"Braided line",520,9,"Winch cable or pack straps"},
+    {"Scrap iron",680,7,"Stock metal for the machine shop"},
+    {"Linen",140,6,"Field dressings and reinforced cloth"},
+    {"Copper coil",450,18,"Power and radio components"},
+    {"Antiseptic",240,12,"Mix with linen for field dressings"},
+    {"Charcoal",300,7,"Fuel for the kiln"},
+    {"Brass gear",240,15,"A machined gearbox part"},
+    {"Power cell",380,20,"Charges expedition equipment"},
+    {"Ceramic tile",440,21,"Heat shielding and armor"},
+    {"Sealed bearing",560,28,"A dry running axle fitting"},
+    {"Resin",220,9,"Bonds wood and fabric"},
+    {"Quartz lens",170,24,"An optical sight component"},
+    {"Precision valve",360,34,"Controls water pressure"},
+    {"Coolant",590,32,"Keeps a turbine running"},
+    {"Turbine heart",3300,140,"Carries a high current. Heavy.",1},
+    {"Relay chip",70,60,"Recovered from an elite patrol"},
+    {"Dressing",90,8,"Treat bleeding and restore 32 health"},
+    {"Trauma pack",420,25,"Restore 75 health and stop bleeding",3},
+    {"Carbine rounds",15,2,"Fits the lever rifle and repeater",36},
+    {"Buckshot",36,3,"Fits the twin barrel",16},
+    {"Gauge rounds",42,5,"Fits the long rifle",12},
+    {"Scale vest",1800,85,"Absorbs damage on each departure",1},
+    {"Oilskin pack",800,65,"15 pockets and an 18 kg limit",1},
+    {"Armorer's kit",1400,95,"Improve weapon handling",1},
+    {"Latch carbine",2400,0,"Lever action | balanced at mid range",1},
+    {"Weaver",2800,130,"Automatic | trades precision for speed",1},
+    {"Twin barrel",3100,150,"Two close-range clouds of shot",1},
+    {"Railglass",3600,225,"Slow, accurate, long-range fire",1},
+    {"Baffle",330,70,"Cuts the distance a patrol hears",1},
+    {"Box magazine",210,75,"More rounds between reloads",1},
+    {"Prism sight",190,105,"Adds range and closer aim",1},
+    {"Shoulder stock",630,90,"Tighter spread and faster recovery",1},
+    {"Bridge winch",0,0,"Open the center span across the Cut"},
+    {"Receiver",0,0,"Show close threats on the chart"},
+    {"Distiller",0,0,"Leave home with clean water"},
+    {"Machine table",0,0,"Build advanced equipment"},
+    {"Clinic cot",0,0,"Improves field care and supplies"},
+    {"Deep locker",0,0,"Store up to 9,999 of each supply"},
+    {"Salt kiln",0,0,"Fire ceramic and forge bearings"},
+    {"Dynamo",0,0,"Power the vault's main turbine"},
+    {"Work slip",10,0,"A signed supply order"},
+    {"Marks",0,0,"Trade at a canal stall"},
+    {"Chart",0,0,"Plan a route to the next landing"},
+    {"Hurricane lamp",250,14,"A bright pool of light"},
+    {"Fish stew",390,18,"Restores health and endurance",3},
+    {"River perch",420,10,"Cook a meal at the hideout"},
+    {"Water flask",520,8,"Recover stamina and hydration",3},
+    {"Service key",95,36,"A stamped pressure works key"}
+};
+static_assert(std::size(Catalog)==Goods);
+constexpr Recipe Blueprints[]={
+    {Winch,{Cable,1},{Scrap,2}},
+    {Pack,{Cloth,2},{Cable,2}},
+    {Wrap,{Cloth,1},{Spirit,1},-1,3},
+    {Stew,{Fish,1},{Coal,1},-1,2},
+    {RifleAmmo,{Scrap,1},{Coal,1},-1,16},
+    {Bench,{Scrap,3},{Cog,1}},
+    {Radio,{Copper,2},{Cell,1}},
+    {Still,{Copper,1},{Scrap,2}},
+    {Cot,{Cloth,3},{Spirit,2}},
+    {Locker,{Scrap,4},{Cable,2}},
+    {Furnace,{Coal,3},{Scrap,3},Bench},
+    {Ceramic,{Coal,1},{Resin,1},Furnace,2},
+    {Bearing,{Cog,1},{Scrap,2},Furnace},
+    {Armor,{Ceramic,2},{Cloth,2},Bench},
+    {Trauma,{Wrap,1},{Resin,1},Cot},
+    {Automatic,{Cog,2},{Copper,1},Bench},
+    {Scattergun,{Scrap,4},{Resin,2},Bench},
+    {Shells,{Scrap,1},{Coal,1},Bench,8},
+    {Longshot,{Lens,2},{Bearing,1},Bench},
+    {HeavyAmmo,{Scrap,2},{Copper,1},Bench,8},
+    {Silencer,{Cloth,3},{Scrap,1},Bench},
+    {Magazine,{Scrap,3},{Cog,1},Bench},
+    {Scope,{Lens,1},{Copper,1},Bench},
+    {Stock,{Resin,2},{Cable,1},Bench},
+    {Tools,{Bearing,1},{Cog,2},Bench},
+    {Dynamo,{Valve,1},{Cell,2},Furnace}
+};
+constexpr Job Board[]={
+    {"Splice the line","Recover line at the Low Moor trunk east of home.",{Cable,1},22,{Cable,1}},
+    {"Sterile stores","Bring disinfectant from the Rushbank clinic.",{Spirit,2},36,{Wrap,3}},
+    {"Clear the quay","Find copper in the Drowned Wharf wrecks.",{Copper,2},44,{Cell,1}},
+    {"Boiler fuel","Gather charcoal along the east bank.",{Coal,3},31,{Scrap,2}},
+    {"Meals for four","Fish traps are on the western shore.",{Fish,3},38,{Flask,2}},
+    {"Night watch","Collect cells from the rail depot.",{Cell,2},68,{Lens,1}},
+    {"Millwright","Search the Needlewood mill for gears.",{Cog,2},48,{Resin,2}},
+    {"Ash glaze","Check the east gardens or fire your own tiles.",{Ceramic,3},63,{Bearing,1}},
+    {"Clear glass","Look for lenses in the orchards and glassworks.",{Lens,2},74,{Valve,1}},
+    {"Dry bearings","Salvage or forge a pair of dry bearings.",{Bearing,2},92,{HeavyAmmo,10}},
+    {"Under pressure","Enter the condenser below Kiln Row.",{Coolant,2},116,{Trauma,2}},
+    {"Signal theft","Search the wardens at the pressure works.",{Chip,2},150,{Valve,2}},
+    {"Lights upstream","Restart the deep turbine. Return its heart.",{Core,1},400,{Key,1}}
+};
+constexpr int JobCount=int(std::size(Board));
+constexpr int Limit=1000000000;
+}
+const Good& good(int id) { return Catalog[id]; }
+std::span<const Recipe> plans() { return Blueprints; }
+std::span<const Job> jobs() { return Board; }
+const Recipe* plan(int product)
+{
+    for(const auto& row:Blueprints) if(row.product==product) return &row;
+    return nullptr;
+}
+
+int Bag::weight() const
+{
+    int n=0;
+    for(int i=0;i<Goods;++i) n+=count[i]*Catalog[i].grams;
+    return n;
+}
+int Bag::slots() const
+{
+    int n=0;
+    for(int i=0;i<Goods;++i) n+=(count[i]+Catalog[i].stack-1)/Catalog[i].stack;
+    return n;
+}
+bool Bag::put(int item,int qty,const Camp& c)
+{
+    if(item<0 || item>=Goods || qty<=0 || qty>9999 || kit(item) || !good(item).grams) return false;
+    count[item]+=qty;
+    if(weight()<=capacity(c) && slots()<=pockets(c)) return true;
+    count[item]-=qty;
+    return false;
+}
+
+std::string pack(const Camp& c)
+{
+    std::string out="WL1/";
+    auto emit=[&](auto v){out+=std::to_string(v); out+='/';};
+    emit(c.revision); emit(c.coins); emit(c.day); emit(c.renown);
+    emit(c.deliveries); emit(c.downs); emit(c.built); emit(c.accepted);
+    emit(c.finished); emit(c.visited); emit(c.cleared); emit(c.signal);
+    for(int n:c.stock) emit(n);
+    for(int n:c.makers) emit(n);
+    return out;
+}
+
+std::optional<Camp> unpack(const std::string& data)
+{
+    if(!data.starts_with("WL1/") || data.size()>1400) return {};
+    Camp c;
+    auto p=data.data()+4;
+    const auto end=data.data()+data.size();
+    auto read=[&](auto& value)
+    {
+        const auto result=std::from_chars(p,end,value);
+        if(result.ec!=std::errc{} || result.ptr==end || *result.ptr!='/') return false;
+        p=result.ptr+1;
+        return true;
+    };
+    for(int* n:{&c.revision,&c.coins,&c.day,&c.renown,&c.deliveries,&c.downs})
+        if(!read(*n) || *n<0 || *n>Limit) return {};
+    for(auto* mask:{&c.built,&c.accepted,&c.finished,&c.visited,&c.cleared,&c.signal})
+        if(!read(*mask)) return {};
+    if(!c.has(Carbine) || c.day==0 || c.built>=bit(Dynamo+1) || (c.built&(bit(Armor)-1)) ||
+       c.finished>=bit(JobCount) || c.accepted>=bit(JobCount) || (c.accepted&c.finished) || c.signal>=bit(7)) return {};
+    for(int& n:c.stock) if(!read(n) || n<0 || n>c.room()) return {};
+    for(int& n:c.makers) if(!read(n) || n<0 || n>Limit) return {};
+    if(p!=end) return {};
+    return c;
+}
+
+namespace
+{
+Result propose(Camp& c,Bag& bag,Request r)
+{
+    const int id=r.id;
+    if(id<0 || id>=Goods || r.actor<=0 || r.actor>Limit) return Result::Invalid;
+    auto& pile=c.stock;
+    switch(r.action)
+    {
+    case Deal::Bank:
+        if(bag.empty()) return Result::Short;
+        for(int i=0;i<Goods;++i)
+        {
+            pile[i]+=bag.count[i];
+            if(pile[i]>c.room()) return Result::Space;
+        }
+        bag={};
+        ++c.deliveries;
+        break;
+    case Deal::Make:
+    {
+        const Recipe* recipe=plan(id);
+        if(!recipe) return Result::Invalid;
+        if(c.has(id)) return Result::Known;
+        if(recipe->requiresKit>=0 && !c.has(recipe->requiresKit)) return Result::Locked;
+        for(auto part:{recipe->one,recipe->two})
+        {
+            if(pile[part.kind]<part.amount) return Result::Short;
+            pile[part.kind]-=part.amount;
+        }
+        if(kit(id))
+        {
+            c.built|=bit(id);
+            c.makers[id-Armor]=r.actor;
+        }
+        else
+        {
+            pile[id]+=recipe->quantity;
+            if(pile[id]>c.room()) return Result::Space;
+        }
+        break;
+    }
+    case Deal::Accept:
+        if(id>=JobCount) return Result::Invalid;
+        if(c.done(id) || c.signedUp(id)) return Result::Known;
+        c.accepted|=bit(id);
+        break;
+    case Deal::Submit:
+    {
+        if(id>=JobCount) return Result::Invalid;
+        if(!c.signedUp(id)) return Result::Locked;
+        const auto& job=Board[id];
+        if(pile[job.delivery.kind]<job.delivery.amount) return Result::Short;
+        pile[job.delivery.kind]-=job.delivery.amount;
+        if(pile[job.bonus.kind]+job.bonus.amount>c.room()) return Result::Space;
+        pile[job.bonus.kind]+=job.bonus.amount;
+        c.coins+=job.reward;
+        c.renown+=job.reward;
+        c.accepted&=~bit(id);
+        c.finished|=bit(id);
+        break;
+    }
+    case Deal::Buy:
+        if(!onShelf(id)) return Result::Invalid;
+        if(c.coins<Catalog[id].price) return Result::Money;
+        if(pile[id]>=c.room()) return Result::Space;
+        c.coins-=Catalog[id].price;
+        ++pile[id];
+        break;
+    case Deal::Sell:
+        if(!Catalog[id].price || kit(id)) return Result::Invalid;
+        if(!pile[id]) return Result::Short;
+        c.coins+=std::max(1,Catalog[id].price/2);
+        --pile[id];
+        break;
+    case Deal::Withdraw:
+        if(!pile[id]) return Result::Short;
+        if(!bag.put(id,1,c)) return Result::Space;
+        --pile[id];
+        break;
+    case Deal::PackStack:
+    {
+        if(pile[id]<=0) return Result::Short;
+        int taken=0;
+        while(taken<good(id).stack && pile[id]>0 && bag.put(id,1,c))
+        {
+            --pile[id];
+            ++taken;
+        }
+        if(!taken) return Result::Space;
+        break;
+    }
+    case Deal::Rest:
+        ++c.day;
+        c.visited=0;
+        c.cleared=0;
+        break;
+    case Deal::Switch:
+        if(id>5) return Result::Invalid;
+        if(c.signal&bit(id)) return Result::Known;
+        c.signal|=bit(id);
+        c.renown+=12;
+        break;
+    case Deal::Restart:
+        if(c.signal&bit(6)) return Result::Known;
+        if(!c.has(Dynamo) || (c.signal&48)!=48) return Result::Locked;
+        if(!bag.put(Core,1,c)) return Result::Space;
+        c.signal|=bit(6);
+        c.renown+=100;
+        break;
+    default: return Result::Invalid;
+    }
+    return Result::Good;
+}
+}
+
+Result transact(Camp& camp,Bag& bag,Register& ledger,Request r)
+{
+    if(r.seen!=camp.revision) return Result::Stale;
+    Camp next=camp;
+    Bag carried=bag;
+    const Result verdict=propose(next,carried,r);
+    if(verdict!=Result::Good) return verdict;
+    ++next.revision;
+    if(next.revision>Limit || next.coins>Limit || next.day>Limit || next.renown>Limit ||
+       next.deliveries>Limit || !ledger.write(next)) return Result::Offline;
+    camp=next;
+    bag=carried;
+    return Result::Good;
+}
+
+const char* report(Result r)
+{
+    switch(r)
+    {
+    case Result::Good: return "Done";
+    case Result::Short: return "More supplies needed in the locker";
+    case Result::Space: return "No room left";
+    case Result::Known: return "Already complete";
+    case Result::Money: return "Not enough marks";
+    case Result::Locked: return "Requirements not met";
+    case Result::Stale: return "Stock changed. Check again";
+    case Result::Offline: return "Save failed. Supplies unchanged";
+    default: return "Unavailable";
+    }
+}
+}

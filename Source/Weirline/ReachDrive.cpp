@@ -1,0 +1,173 @@
+#include "ReachMode.h"
+
+#if !UE_BUILD_SHIPPING
+#include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
+#include "HAL/FileManager.h"
+#include "InputKeyEventArgs.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "ReachHUD.h"
+#include "UnrealClient.h"
+
+namespace R=Weirline::Reach;
+struct FReachDrive
+{
+    FString Trial,Folder;
+    int32 Phase=0;
+    float Age=0;
+    float Total=0;
+    bool Images=false;
+    bool Done=false;
+    bool Pad=false;
+    int32 Events=0;
+
+    void Key(AReachController& PC,FKey Input,EInputEvent Action=IE_Pressed,float Value=1.f)
+    {
+        const auto Device=IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
+        PC.InputKey(FInputKeyEventArgs(nullptr,Device,Input,Action,Value,false,FPlatformTime::Cycles64()));
+        ++Events;
+    }
+    void Press(AReachController& PC,FKey Keyboard,FKey Gamepad)
+    {
+        FKey Value=Pad?Gamepad:Keyboard;
+        Key(PC,Value);
+        Key(PC,Value,IE_Released,0);
+    }
+    void Step()
+    {
+        Age=0;
+        ++Phase;
+    }
+    void Walk(AReachController& PC,R::Vec Goal,float Radius)
+    {
+        const auto& P=*PC.Self();
+        auto D=Goal-P.at;
+        if(D.size()<=Radius)
+        {
+            PC.FlushPressedKeys();
+            PC.Transmit({});
+            Step();
+            return;
+        }
+        auto Move=D.unit();
+        if(Pad)
+        {
+            Key(PC,EKeys::Gamepad_LeftX,IE_Axis,Move.x);
+            Key(PC,EKeys::Gamepad_LeftY,IE_Axis,-Move.y);
+            Key(PC,EKeys::Gamepad_RightX,IE_Axis,Move.x);
+            Key(PC,EKeys::Gamepad_RightY,IE_Axis,Move.y*.72f);
+        }
+        else
+        {
+            for(auto Pair:std::initializer_list<TPair<FKey,bool>>{
+                {EKeys::D,D.x>.18f},{EKeys::A,D.x<-.18f},{EKeys::W,D.y<-.18f},{EKeys::S,D.y>.18f}})
+                if(PC.Held.Contains(Pair.Key)!=Pair.Value)
+                    Key(PC,Pair.Key,Pair.Value?IE_Pressed:IE_Released,Pair.Value?1.f:0.f);
+        }
+        PC.Transmit(PC.Directions());
+    }
+    void Capture(AReachController& PC,const TCHAR* Label)
+    {
+        const auto& P=*PC.Self();
+        const auto& Camp=PC.Snapshot()->camp;
+        UE_LOG(LogTemp,Display,TEXT("Reach proof %s x=%.2f y=%.2f seat=%d screen=%d task=%d weight=%d delivered=%d cable=%d scrap=%d winch=%d revision=%d hp=%.1f events=%d"),
+            Label,P.at.x,P.at.y,PC.Seat(),int(P.panel),int(P.task),P.bag.weight(),Camp.deliveries,
+            Camp.stock[R::Cable],Camp.stock[R::Scrap],int(Camp.has(R::Winch)),Camp.revision,P.hp,Events);
+        if(Images) FScreenshotRequest::RequestScreenshot(Folder/(FString(Label)+TEXT(".png")),false,false);
+        Step();
+    }
+    void Exit(AReachController& PC,bool Pass)
+    {
+        if(Pass)
+        {
+            UE_LOG(LogTemp,Display,TEXT("Reach drive complete %s phase=%d input=%d"),*Trial,Phase,Events);
+        }
+        else
+        {
+            const auto& P=*PC.Self();
+            UE_LOG(LogTemp,Error,TEXT("Reach drive failed %s phase=%d x=%.2f y=%.2f page=%d task=%d hp=%.1f input=%d"),
+                *Trial,Phase,P.at.x,P.at.y,int(P.panel),int(P.task),P.hp,Events);
+        }
+        Done=true;
+        UKismetSystemLibrary::QuitGame(&PC,&PC,EQuitPreference::Quit,false);
+    }
+    void Advance(AReachController& PC,float Seconds)
+    {
+        if(Done) return;
+        Age+=Seconds;
+        Total+=Seconds;
+        if(Total>68 || Age>15) {Exit(PC,false);return;}
+        if(Age<.15f || FScreenshotRequest::IsScreenshotRequested()) return;
+        auto& P=*PC.Self();
+        auto& C=PC.Snapshot()->camp;
+        auto Use=[&](){Press(PC,EKeys::E,EKeys::Gamepad_FaceButton_Bottom);Step();};
+        auto Accept=[&](){Press(PC,EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom);Step();};
+        auto Back=[&](){Press(PC,EKeys::Escape,EKeys::Gamepad_FaceButton_Right);Step();};
+        const auto Page=P.panel;
+        if(!Phase)
+        {
+            auto* HUD=Cast<AReachHUD>(PC.GetHUD());
+            if(Age<1.35f || (Images && (!HUD || !HUD->Ready()))) return;
+            PC.SetPad(Pad);
+            Capture(PC,TEXT("home"));
+            return;
+        }
+        if(Trial==TEXT("boot")) {Exit(PC,true);return;}
+        if(Trial==TEXT("resume"))
+        {
+            if(Phase==1) Capture(PC,TEXT("reload"));
+            else Exit(PC,C.has(R::Winch) && C.deliveries>=1 && P.bag.empty());
+            return;
+        }
+        switch(Phase)
+        {
+        case 1:Press(PC,EKeys::M,EKeys::Gamepad_Special_Left);Step();break;
+        case 2:if(Page==R::Page::Chart) Capture(PC,TEXT("chart"));break;
+        case 3:Back();break;
+        case 4:Walk(PC,{48,91},.45f);break;
+        case 5:Capture(PC,TEXT("field"));break;
+        case 6:Walk(PC,{52.8f,91},.36f);break;
+        case 7:Use();break;
+        case 8:if(Page==R::Page::Loot) Capture(PC,TEXT("loot"));break;
+        case 9:Accept();break;
+        case 10:if(P.bag.count[R::Cable]>=1 && P.bag.count[R::Scrap]>=2)
+            {Press(PC,EKeys::Tab,EKeys::Gamepad_FaceButton_Top);Step();}break;
+        case 11:if(Page==R::Page::Bag) Capture(PC,TEXT("pack"));break;
+        case 12:Back();break;
+        case 13:Walk(PC,R::WestLock,.56f);break;
+        case 14:Use();break;
+        case 15:if(P.task==R::Task::Extract && P.remaining<1.8f) Capture(PC,TEXT("extract"));break;
+        case 16:if(P.bag.empty() && C.deliveries>0 && C.stock[R::Cable]>0 && R::distance(R::Home,P.at)<1)
+            Capture(PC,TEXT("deposit"));break;
+        case 17:Walk(PC,{23,91},.49f);break;
+        case 18:Use();break;
+        case 19:if(Page==R::Page::Bench) Capture(PC,TEXT("craft"));break;
+        case 20:Accept();break;
+        case 21:if(C.has(R::Winch)) Capture(PC,TEXT("upgrade"));break;
+        case 22:Back();break;
+        case 23:if(Page==R::Page::Field) Exit(PC,true);break;
+        default:Exit(PC,false);break;
+        }
+    }
+};
+void AReachController::BeginDrive()
+{
+    FString Trial,Profile;
+    if(!FParse::Value(FCommandLine::Get(),TEXT("ReachProof="),Trial) ||
+       !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Profile) || !Profile.Contains(TEXT("ReachCheck-"))) return;
+    if(Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("resume")) return;
+    Drive=MakeShared<FReachDrive>();
+    Drive->Trial=Trial;
+    Drive->Pad=FParse::Param(FCommandLine::Get(),TEXT("ReachPad"));
+    Drive->Images=FParse::Param(FCommandLine::Get(),TEXT("ReachImages"));
+    Drive->Folder=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("ReachProof")/Trial);
+    IFileManager::Get().MakeDirectory(*Drive->Folder,true);
+    UE_LOG(LogTemp,Display,TEXT("Reach drive started %s pad=%d"),*Trial,int32(Drive->Pad));
+}
+void AReachController::AdvanceDrive(float Seconds)
+{
+    Drive->Advance(*this,Seconds);
+}
+#endif

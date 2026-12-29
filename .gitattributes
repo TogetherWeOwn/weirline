@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.cpp text
+*.h text
+*.cs text
+*.py text
+*.ini text
+*.uproject text
+*.yml text
+*.md text

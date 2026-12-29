@@ -1,0 +1,144 @@
+#pragma once
+
+#include "ReachEconomy.h"
+#include "ReachMap.h"
+
+namespace Weirline::Reach
+{
+inline constexpr float Tick=1.f/30;
+inline constexpr int CrewSize=4;
+inline constexpr float Interact=2.3f;
+enum class Page : std::uint8_t { Field, Bag, Chart, Loot, Store, Bench, Orders, Stall, Clinic, Travel, Guide };
+enum class Button : std::uint8_t
+{
+    Use, Close, Bag, Map, Guide, TakeAll, Take, Drop, Consume, Treat, Reload, Melee,
+    Bank, Rest, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Equip, Heal, Travel, Recall
+};
+enum class Task : std::uint8_t { Free, Open, Extract, Descend, Revive, Return, Dress, Signal, Restart };
+enum class Cue : std::uint8_t { Shot, Burst, Blast, Enemy, Hit, Fall, Alert, Lift, Trade, Collect, Reload, Aid, Step, Swing };
+struct Input
+{
+    Vec move{}, aim{};
+    bool sprint=false, fire=false, focus=false;
+};
+struct Weapon
+{
+    int ammo, capacity, start, pellets;
+    float damage, range, spread, cycle, reload;
+};
+struct Species
+{
+    const char* name;
+    float hp, speed, reach, damage, warn, interval, detect;
+    bool ranged;
+};
+const Weapon& weapon(int id);
+const Species& species(Hostile id);
+int magazine(const Camp& camp,int id);
+const char* activity(Task task);
+const char* weather(int day);
+float sunlight(int frame,int day);
+struct Runner
+{
+    bool here=false, moving=false, sprint=false, focus=false;
+    Vec at=Home, aim{1,0};
+    float hp=100, vest=0, stamina=100, water=100, bleeding=0, fallen=0;
+    float reload=0, cooldown=0, recovery=0, hurt=0, confirmed=0, stride=0, invulnerable=0;
+    int gun=Carbine, clip=0, reserve=0, dressings=0, kills=0;
+    Bag bag{};
+    Page panel=Page::Field;
+    Task task=Task::Free;
+    float remaining=0, duration=0;
+    int site=-1, target=-1;
+    Pile contents{};
+    std::string note;
+    float noteTime=0;
+    void message(const std::string& text,float time=3.0f);
+};
+enum class Stance : std::uint8_t { Roam, Listen, Chase, Windup, Recover, Dead };
+struct Foe
+{
+    Vec at{}, aim{1,0}, destination{}, marked{};
+    float hp=0, memory=0, wait=0, hurt=0, stride=0;
+    Stance stance=Stance::Dead;
+    int target=-1;
+    bool moving=false;
+};
+struct Pickup
+{
+    Vec at{};
+    Bag load{};
+    int owner=-1;
+};
+struct Effect
+{
+    int born=0;
+    Cue kind{};
+    Vec from{},to{};
+    int source=-1;
+};
+struct State
+{
+    Camp camp{};
+    std::array<Runner,CrewSize> crew{};
+    std::vector<Foe> threats;
+    std::vector<Pickup> drops;
+    std::vector<Effect> effects;
+    int frame=0, time=0;
+};
+int closest(const Land& land,Vec p);
+int patient(const State& state,const Land& land,int id);
+int parcel(const State& state,const Land& land,Vec p);
+bool near(const Land& land,Vec from,Vec to);
+bool matronAlive(const Land& land,const State& state);
+bool unlocked(const Camp& camp,int destination);
+Vec landing(int destination);
+const char* landingName(int destination);
+
+class Game
+{
+public:
+    Game(Register& save,const Camp& start);
+    Land land;
+    State state;
+    int join();
+    void leave(int id);
+    void input(int id,Input in);
+    bool act(int id,Button key,int arg=0,int revision=-1);
+    void tick();
+private:
+    struct Order
+    {
+        Input in{};
+        int age=0;
+        bool exhausted=false;
+    };
+    Register& save;
+    std::array<Order,CrewSize> orders{};
+    std::vector<Pile> caches;
+    std::vector<Vec> paths;
+    std::uint32_t dice=81677;
+    float random();
+    bool valid(int id) const;
+    void restore(Runner& p);
+    void populate();
+    void close(Runner& p);
+    void effect(Cue what,Vec at,Vec to,int who);
+    void drop(const Bag& bag,Vec at,int owner);
+    bool use(int id);
+    bool begin(Runner& p,Task task,int index,float seconds);
+    void finish(int id);
+    bool claim(int id,int item);
+    void refresh(int index);
+    bool spend(int id,Deal op,int item,int revision);
+    bool store(Camp next);
+    bool consume(int id,int item);
+    void advance(int id);
+    void strike(int id,bool melee);
+    void noise(Vec from,float radius);
+    void harm(int id,float damage,bool bleed);
+    void defeat(int index,int by);
+    void pursue(int index);
+    void moveFoe(int index,Vec goal,float speed);
+};
+}

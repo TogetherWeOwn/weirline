@@ -1,0 +1,474 @@
+#include "ReachHUD.h"
+
+#include "Math/RandomStream.h"
+#include "ReachMode.h"
+#include "ReachPalette.h"
+
+namespace R=Weirline::Reach;
+using namespace ReachPalette;
+
+namespace
+{
+float ObjectWidth(int32 Id)
+{
+    constexpr float Widths[]={6,6,6,6,6,6,2,2,1.8f,1.7f,1,1,2,2,1,1,
+        3,3,4,4,4,4,4,4,1.9f,1.7f,1.6f,2,2,2,2,1.55f,
+        3.8f,2.4f,2.1f,2.45f,2.45f,3,2.55f,2.5f,4.7f,5,3,5,2.1f,5.5f,5,3};
+    return Widths[Id];
+}
+float Foot(int32 Id) {return Id<6?.79f:Id==40 || Id==41 || Id==43 || Id==13?.665f:.778f;}
+}
+void AReachHUD::Landscape()
+{
+    FRandomStream Stream(151051);
+    auto Range=[&](float Low,float High){return float(Stream.FRandRange(Low,High));};
+    auto Push=[&](R::Vec At,int32 Art,float Size){Scenery.Add({At,Art,Size});};
+    auto Room=[&](R::Vec Point,float Radius)
+    {
+        if(!Land->open(Point,true)) return false;
+        for(const auto& Body:Land->walls)
+            if(FMath::Abs(Point.x-Body.at.x)<Body.half.x+Radius &&
+               FMath::Abs(Point.y-Body.at.y)<Body.half.y+Radius) return false;
+        for(const auto& Spot:Land->sites)
+            if(R::distance(Spot.at,Point)<Radius+1) return false;
+        return true;
+    };
+    for(int32 I=0;I<3400;++I)
+    {
+        R::Vec At{Range(.8f,159),Range(.8f,119)};
+        if(R::sheltered(At) || !Room(At,.34f)) continue;
+        const bool Wet=FMath::Abs(At.x-80)<9.f && (At.y<16 || (At.y>24 && At.y<80) || (At.y>88 && At.y<103) || At.y>111);
+        if(At.x>89 && At.y<80 && Stream.FRand()<.67f) continue;
+        int32 Art=Wet?Stream.RandRange(8,10):Stream.RandRange(10,15);
+        const float Size=Art==13?Range(.7f,1.65f):Range(.38f,1.19f);
+        Push(At,Art,Size);
+    }
+    for(int32 I=0;I<420;++I)
+    {
+        R::Vec At{Range(.7f,159.3f),Range(.7f,119.3f)};
+        const bool West=At.x<74;
+        const bool Edge=At.x<5 || At.y<6 || At.y>115 || At.x>156;
+        if(!Edge && ((!West && At.y<80) || R::sheltered(At) || (At.x<49 && At.y>72))) continue;
+        if(!Room(At,1.65f)) continue;
+        if(!Edge && West && At.y>33 && Stream.FRand()<.4f) continue;
+        const int32 Art=West && At.y<38?Stream.RandRange(0,3):Stream.RandRange(2,7);
+        Push(At,Art,Art>5?Range(1.7f,2.7f):Range(4.3f,7.3f));
+        for(int32 J=0;J<6;++J)
+        {
+            R::Vec Side=At+R::Vec{Range(-1.6f,1.6f),Range(-1.4f,1.4f)};
+            if(Room(Side,.43f)) Push(Side,Stream.RandRange(10,14),Range(.68f,2.4f));
+        }
+    }
+    for(int32 I=0;I<235;++I)
+    {
+        R::Vec At{(I%2?73.84f:86.16f)+Range(-.4f,.4f),Range(.6f,119.4f)};
+        if(FMath::Abs(At.y-20)<3.8f || FMath::Abs(At.y-84)<3.8f || FMath::Abs(At.y-107)<3.8f) continue;
+        Push(At,Stream.RandRange(8,9),Range(1,2.25f));
+    }
+    for(R::Vec V:std::initializer_list<R::Vec>{{24,87},{39,87},{44,91},{25,99},{37,99},{10,44},{91,24},{72,24},
+        {96,102},{87,80},{72,80},{135,68},{128,79},{137,81},{121,28},{150,92},{91,103},{73,103},
+        {186,24},{203,22},{231,27},{233,57},{268,26},{285,33},{312,19},{316,55}})
+        Push(V,32,3.8f);
+    for(R::Vec V:std::initializer_list<R::Vec>{{16,92},{46,99},{47,83},{7,52},{58,49},
+        {119,88},{112,39},{99,32},{141,102},{125,79},{146,77},{35,21}})
+        Push(V,45,4.75f);
+    Push({27.2f,102.8f},9,1.88f);Push({32.4f,108.7f},8,2.1f);
+    Push({90.7f,34.8f},8,1.7f);Push({.6f,44.1f},9,1.8f);
+    Push({19,91},27,2.4f);Push({21,89},30,2.3f);
+    Push({25,94},25,1.3f);Push({39,89},27,1.4f);Push({30,82},26,1.38f);
+    Push({29,84},12,1.47f);Push({36,83},12,1.37f);Push({38,84},11,1.22f);
+    Push({129,75},46,3.5f);Push({131,75},26,1.69f);
+    Push({66,59},44,1.6f);Push({69,59},44,1.6f);
+    for(int32 X=0;X<11;++X)
+    {
+        if(X<5 || X>6)
+            Push({float(14+X*3),107.f+Range(0,3)},Stream.RandRange(0,5),Range(4,6.6f));
+        if(X<5) Push({13.7f,85.f+X*3.f},Stream.RandRange(0,4),Range(4,5.8f));
+    }
+}
+void AReachHUD::Ground()
+{
+    Fill(0,0,W,H,Coal);
+    const auto Area=R::zone(Walker->at);
+    const auto Bounds=R::extent(Area);
+    float X,Y,U,V;
+    Place(Bounds.low,X,Y);Place(Bounds.high,U,V);
+    const bool Outside=Area==R::Zone::Lowlands;
+    const auto Kind=Outside?EReachInk::Surface:Area==R::Zone::Condenser?EReachInk::Hall:EReachInk::Vault;
+    Tile(Kind,0,X,Y,U-X,V-Y);
+    if(Outside && Snapshot->camp.has(R::Winch))
+    {
+        Place({72,81},X,Y);Place({88,87},U,V);
+        Tile(EReachInk::Span,0,X,Y,U-X,V-Y);
+    }
+    if(Outside && FMath::Abs(Center.x-80)<W/PPM*.5f+6)
+    {
+        for(int32 I=0;I<154;++I)
+        {
+            const float Water=FMath::Fmod(I*43.87f+Now*.48f,120.f);
+            if(FMath::Abs(Water-20)<3.45f || FMath::Abs(Water-107)<3.45f ||
+               (Snapshot->camp.has(R::Winch) && FMath::Abs(Water-84)<3.4f)) continue;
+            const float Edge=FMath::Sin(I*43.2f+.35f*Now);
+            Place({80.f+5.25f*Edge,Water},X,Y);
+            if(Y<0 || Y>H) continue;
+            float Cycle=FMath::Pow(.5f+.5f*FMath::Cos(Now*1.1f+I*6.842f),3.f);
+            Stroke(X-PPM*.16f,Y,X+PPM*(.12f+.25f*Cycle),Y-1,1.3f,Ink(0xB4E2D6,Cycle*.47f));
+        }
+    }
+    float EdgeX,EdgeY,FarX,FarY;
+    Place(Bounds.low,EdgeX,EdgeY);Place(Bounds.high,FarX,FarY);
+    const float Fade=PPM*2.7f;
+    if(EdgeY> -Fade) Tile(EReachInk::Light,10,EdgeX,EdgeY,FarX-EdgeX,Fade,Ink(0x091518,.83f));
+    if(FarY<H+Fade) Tile(EReachInk::Light,10,EdgeX,FarY-Fade,FarX-EdgeX,Fade,Ink(0x091518,.83f),180);
+    for(int32 I=0;I<32;++I)
+    {
+        const float A=(1.f-I/32.f);
+        FLinearColor C=Ink(0x08151D,.88f*A*A);
+        Fill(EdgeX+I*Fade/32,EdgeY,Fade/32+1,FarY-EdgeY,C);
+        Fill(FarX-(I+1)*Fade/32,EdgeY,Fade/32+1,FarY-EdgeY,C);
+    }
+}
+void AReachHUD::FieldArt(int32 Id,R::Vec V,float Size,float Alpha)
+{
+    float X,Y;Place(V,X,Y);
+    float Span=Size*PPM;
+    const bool Structure=Id>=100;
+    const int32 Which=Structure?Id-100:Id;
+    float Top=Y-Span*(Structure?.81f:Foot(Which));
+    if(Top>H || Top+Span<0 || X+Span*.5f<0 || X-Span*.5f>W) return;
+    if(AnchorY<Top+Span*.74f && AnchorY>Top && FMath::Abs(X-AnchorX)<Span*.42f &&
+       (Structure || Which<6 || Which==45))
+        Alpha*=.32f;
+    if(Structure || (Which<6 && Size>3))
+    {
+        Glow(X+Span*.09f,Y-Span*.13f,Span*.63f,Ink(0x041218,.56f*Alpha),1,.47f);
+    }
+    if(!Structure && Which>=8 && Which<16) X+=FMath::Sin(Now*1.6f+V.x+V.y*.37f)*Span*.019f;
+    Tile(Structure?EReachInk::Buildings:EReachInk::Banks,Which,X-Span*.5f,Top,Span,Span,FLinearColor(1,1,1,Alpha));
+    if(!Structure && (Id==32 || Id==33))
+    {
+        const float F=.55f+.06f*FMath::Sin(4.2f*Now+V.x);
+        Glow(X+(Id==32?.12f*Span:0),Top+Span*.27f,Span*.45f,Ink(Id==32?0xFFBD63:0xFE5B25,F*Alpha));
+    }
+}
+void AReachHUD::Avatar(R::Vec V,R::Vec Facing,int32 Type,float Size,float Pace,bool bWalk,bool bStrike,float Hit,bool bDown)
+{
+    float X,Y;Place(V,X,Y);
+    const float Side=PPM*Size;
+    if(X< -Side || X>W+Side || Y< -Side || Y>H+Side) return;
+    const float Angle=FMath::Atan2(Facing.x,-Facing.y);
+    int32 Direction=(FMath::RoundToInt(Angle*4.f/PI)+8)%8;
+    constexpr int32 Steps[]={1,2,3,2};
+    const int32 Pose=bStrike?4:bWalk?Steps[FMath::FloorToInt(Pace*2.1f)%4]:0;
+    const int32 Cell=(8*Type+Direction)*5+Pose;
+    const float Bounce=bWalk?FMath::Sin(Pace*6.59f)*Side*.014f:FMath::Sin(Now*2.f+V.x)*Side*.009f;
+    Glow(X,Y+2,Side*.4f,Ink(0x061214,.88f),1,.41f);
+    Glow(X+Side*.09f,Y-Side*.06f,Side*.4f,Ink(0x050E0E,.63f),0,.46f);
+    auto Shade=Hit>0?FLinearColor(1.8f,.55f,.39f):FLinearColor::White;
+    const float Height=bDown?.6f*Side:Side;
+    const float Top=bDown?Y-Height*.5f:Y-Height*.828125f+Bounce;
+    Tile(EReachInk::Cast,Cell,X-.5f*Side,Top,Side,Height,Shade,bDown?78.f:0.f);
+}
+
+void AReachHUD::Sprites()
+{
+    Depth.Reset();
+    auto Queue=[&](R::Vec At,int32 Group,int32 Id,float Extra=1.f)
+    {
+        if(R::zone(At)!=R::zone(Walker->at) || FMath::Abs(At.x-Center.x)>W/PPM*.5f+Extra ||
+           FMath::Abs(At.y-Center.y)>H/(PPM*.72f)*.55f+Extra*1.35f) return;
+        Depth.Add({At.y,Group,Id});
+    };
+    for(int32 I=0;I<Scenery.Num();++I)
+    {
+        const auto& Piece=Scenery[I];
+        Queue(Piece.At,0,I,Piece.Size);
+    }
+    for(int32 I=0;I<int32(Land->walls.size());++I)
+    {
+        const auto& Block=Land->walls[I];
+        if(Block.art==R::Bank || Block.art==R::Drawbridge) continue;
+        if(Block.art==R::Bulkhead)
+        {
+            if(R::zone(Block.at)!=R::zone(Walker->at)) continue;
+            float X,Y,U,V;
+            Place(Block.at-Block.half,X,Y);
+            Place(Block.at+Block.half,U,V);
+            if(U<0 || X>W || V<0 || Y>H+30) continue;
+            const float Lip=.55f*PPM;
+            Fill(X+4,Y+3,U-X+7,V-Y+6,Ink(0x020E12,.63f));
+            Fill(X,Y,U-X,V-Y,Ink(0x102529));
+            Fill(X,Y-Lip,U-X,V-Y,Ink(0x435762));
+            Fill(X,Y-Lip,U-X,3,Ink(0x8B9A8E));
+            Fill(X,Y-Lip,2,V-Y,Ink(0x95AEAA));
+            Fill(X+3,V-Lip+1,U-X-6,3,Ink(0xC59555));
+            for(float Pos=X+9;Pos<U;Pos+=PPM*.8f)
+                Fill(Pos,V-Lip+5,4,Lip-7,Ink(0x324142));
+            for(float Pos=Y+7;Pos<V;Pos+=PPM*.72f)
+                Fill(X+4,Pos-Lip,U-X-8,2,Ink(0x233640));
+            continue;
+        }
+        Queue({Block.at.x,Block.at.y+Block.half.y},1,I,Block.width);
+    }
+    for(int32 I=0;I<int32(Land->sites.size());++I)
+    {
+        const auto& Site=Land->sites[I];
+        Queue(Site.display,2,I,5);
+        if(Site.kind==R::Site::Trader || Site.kind==R::Site::Clinic || Site.kind==R::Site::Workbench || Site.kind==R::Site::Ferry)
+            Queue(Site.at+R::Vec{-1.18f,-.5f},5,I,3);
+    }
+    const R::Vec Facilities[]={{28,84},{33,84},{22,89},{26,96},{28,88},{24,89},{39,94}};
+    for(int32 I=0;I<7;++I)
+        if(Snapshot->camp.has(R::Radio+I)) Queue(Facilities[I],7,I,3);
+    for(int32 I=0;I<int32(Snapshot->drops.size());++I)
+    {
+        const auto& Pack=Snapshot->drops[I];
+        if(!Pack.load.empty()) Queue(Pack.at,6,I,2);
+    }
+    for(int32 I=0;I<int32(Snapshot->threats.size());++I)
+    {
+        const auto& Hostile=Snapshot->threats[I];
+        if(Hostile.hp<=0 || !Land->visible(Walker->at,Hostile.at)) continue;
+        Queue(Hostile.at,3,I,5);
+    }
+    for(int32 I=0;I<R::CrewSize;++I)
+        if(Snapshot->crew[I].here) Queue(Snapshot->crew[I].at,4,I,4);
+    Depth.Sort([](const FReachDraw& A,const FReachDraw& B)
+    {return A.Y!=B.Y?A.Y<B.Y:A.Group!=B.Group?A.Group<B.Group:A.Index<B.Index;});
+    for(const auto& Part:Depth)
+    {
+        const int32 I=Part.Index;
+        float X,Y;
+        switch(Part.Group)
+        {
+        case 0:
+        {
+            const auto& P=Scenery[I];
+            FieldArt(P.Art,P.At,P.Size);
+            break;
+        }
+        case 1:
+        {
+            const auto& Body=Land->walls[I];
+            auto At=Body.at;
+            At.y+=Body.half.y;
+            FieldArt(Body.art,At,Body.width);
+            if(Body.art==112 || Body.art==118 || Body.art==119)
+            {
+                Place(At,X,Y);
+                const float S=Body.width*PPM;
+                for(int32 J=0;J<6;++J)
+                {
+                    float T=FMath::Fmod(Now*.17f+J/6.f,1.f);
+                    Glow(X+S*(.13f+T*.18f),Y-S*(.64f+T*.34f),S*(.07f+.1f*T),
+                         Ink(0xB7BAB2,.27f*(1.f-T)),6,1.3f);
+                }
+            }
+            break;
+        }
+        case 2:
+        {
+            const auto& Site=Land->sites[I];
+            bool bCache=Site.kind==R::Site::Cache;
+            bool bTaken=bCache && (Snapshot->camp.visited&R::bit(I));
+            const bool bLift=Site.kind==R::Site::Ladder;
+            float Size=bLift?4.6f:ObjectWidth(Site.art);
+            auto Location=Site.display;
+            if(Site.art==40)
+            {
+                Location.y+=FMath::Sin(2.4f*Now+Site.at.y)*.055f;
+                Place(Location,X,Y);
+                Glow(X,Y,PPM*1.93f,Ink(0x061516,.64f),1,.36f);
+            }
+            FieldArt(bLift?120:Site.art,Location,Size,bTaken?.56f:1.f);
+            Place(Site.at,X,Y);
+            const float P=Y-PPM*Size*.68f;
+            if(!bTaken)
+            {
+                auto MarkColor=bCache?Gold:Aqua;
+                if(Site.kind==R::Site::Beacon && Site.group>0 && (Snapshot->camp.signal&R::bit(Site.group)))
+                    MarkColor=Ink(0x8BCC83);
+                const float L=4.5f;
+                const float T=P-5+2*FMath::Sin(Now*2.f+I);
+                Glow(X,T,13,Ink(0x0B181E,.78f),2);
+                Stroke(X-L,T,X,T-L,1.7f,MarkColor);Stroke(X,T-L,X+L,T,1.7f,MarkColor);
+                Stroke(X+L,T,X,T+L,1.7f,MarkColor);Stroke(X,T+L,X-L,T,1.7f,MarkColor);
+                if(R::distance(Site.at,Walker->at)<13 && !bCache && !R::near(*Land,Walker->at,Site.at) &&
+                   Site.kind!=R::Site::Beacon)
+                {
+                    FString Tag=Words(R::verb(Site.kind)).ToUpper();
+                    const float Length=Measure(Tag,13,1,1.1f);
+                    Fill(X-Length*.5f-5,T-27,Length+10,19,Ink(0x102123,.87f));
+                    Label(Tag,X,T-24,13,Milk,1,.5f,0,1.1f);
+                }
+            }
+            break;
+        }
+        case 3:
+        {
+            const auto& F=Snapshot->threats[I];
+            const auto Kind=Land->spawns[I].type;
+            const bool bBoss=Kind==R::Hostile::Matron;
+            const bool bWarn=F.stance==R::Stance::Windup;
+            const float Size=bBoss?5.1f:Kind==R::Hostile::Brute?3.7f:Kind==R::Hostile::Skitter?2.45f:3.1f;
+            Avatar(F.at,F.aim,int32(Kind),Size,F.stride,F.moving,bWarn,F.hurt,false);
+            Place(F.at,X,Y);
+            const auto& Stats=R::species(Kind);
+            const float Max=Stats.hp*(1.f+.15f*(Land->spawns[I].level-1));
+            const float Upper=Y-Size*PPM*.84f;
+            if(bWarn || F.hp<Max || F.stance==R::Stance::Chase || bBoss)
+            {
+                const float Span=bBoss?158.f:68.f;
+                Fill(X-Span*.5f-3,Upper-5,Span+6,9,Ink(0x15181B,.84f));
+                Bar(X-Span*.5f,Upper-3,Span,5,F.hp/Max,Vermilion);
+                const FString Text=Words(Stats.name)+TEXT("  ")+Number(Land->spawns[I].level);
+                const float L=Measure(Text,14,1);
+                Fill(X-L*.5f-4,Upper-23,L+8,18,Ink(0x211313,.9f));
+                Label(Text,X,Upper-21,14,Milk,1,.5f);
+            }
+            else
+            {
+                Stroke(X-6,Upper-6,X,Upper-1,2.4f,Vermilion);
+                Stroke(X+6,Upper-6,X,Upper-1,2.4f,Vermilion);
+            }
+            break;
+        }
+        case 4:
+        {
+            const auto& P=Snapshot->crew[I];
+            Place(P.at,X,Y);
+            const bool bMe=I==MySeat;
+            Ring(X,Y,PPM*.53f,.52f,1,bMe?Ink(0xF9D990,.72f):Aqua,1.5f,24);
+            Avatar(P.at,P.aim,11,3.15f,P.stride,P.moving,P.recovery>.035f,P.hurt,P.hp<=0);
+            if(!bMe)
+            {
+                const float T=Y-PPM*2.6f;
+                PaneBox(X-40,T-16,80,27);
+                Label(P.hp<=0?TEXT("AID"):TEXT("CREW ")+Number(I+1),X,T-13,15,P.hp<=0?Vermilion:Aqua,1,.5f);
+                Bar(X-33,T+4,66,3,P.hp*.01f,Aqua);
+            }
+            break;
+        }
+        case 5:
+        {
+            const auto& S=Land->sites[I];
+            auto At=S.at+R::Vec{-1.18f,-.5f};
+            int32 Type=S.kind==R::Site::Trader?7:S.kind==R::Site::Workbench?8:S.kind==R::Site::Clinic?9:10;
+            const bool Near=R::distance(Walker->at,At)<5;
+            Avatar(At,Near?(Walker->at-At).unit():R::Vec{.3f,1},Type,3,Now,false,Near && FMath::Sin(Now*2)>0,0,false);
+            break;
+        }
+        case 6:
+        {
+            const auto& P=Snapshot->drops[I];
+            FieldArt(31,P.at,1.55f);
+            Place(P.at,X,Y);
+            Ring(X,Y,PPM*.54f,.56f,1,P.owner<0?Gold:Aqua,1.35f,22);
+            break;
+        }
+        case 7:
+        {
+            constexpr int32 Set[]={47,30,38,25,39,37,30};
+            FieldArt(Set[I],Facilities[I],2.1f);
+            break;
+        }
+        }
+    }
+}
+void AReachHUD::Weather()
+{
+    const bool Outside=LastZone==0;
+    float Shade=Outside?(1-Sky)*.71f:.21f;
+    Fill(0,0,W,H,Ink(Outside?0x0C2035:LastZone==1?0x061924:0x31171A,Shade));
+    for(auto Item:Depth)
+    {
+        if(Item.Group!=0 || Scenery[Item.Index].Art!=32) continue;
+        float X,Y;Place(Scenery[Item.Index].At,X,Y);
+        const float Size=PPM*Scenery[Item.Index].Size;
+        Glow(X+Size*.11f,Y-Size*.51f,Size*.52f,Ink(0xFFD590,.2f+Shade*.56f));
+        Glow(X+Size*.12f,Y,Size*.89f,Ink(0xFFC375,.08f+Shade*.22f),0,.53f);
+    }
+    if(!Outside || Shade>.25f || Walker->bag.count[R::Lantern])
+    {
+        float Size=PPM*(Walker->bag.count[R::Lantern]?8:4.7f);
+        Glow(AnchorX,AnchorY,Size,Ink(0xFFE0A0,.16f),0,.77f);
+        Glow(AnchorX+Walker->aim.x*PPM*3.1f,AnchorY+Walker->aim.y*PPM*2.2f,Size*.75f,Ink(0xFAE0A2,.18f));
+    }
+    if(Outside && Snapshot->camp.day%5==2)
+    {
+        for(int32 I=0;I<440;++I)
+        {
+            float X=FMath::Fmod(W*1.2f+I*191.3f+FMath::Sin(I*1.29f)*154.f+Now*171.f,W+80)-40;
+            float Y=FMath::Fmod(I*91.42f+Now*(760+I%11*15),H+40)-20;
+            Stroke(X,Y,X+2.6f,Y+13,1,Ink(0xD5F9FF,.27f));
+        }
+    }
+    if(Outside && Snapshot->camp.day%5==0)
+        for(int32 I=0;I<12;++I)
+        {
+            float X=FMath::Fmod(I*245.31f+Now*17,W+1500.f)-720;
+            Glow(X,H*(.5f+.48f*FMath::Sin(2.4f*I)),720,Ink(0xE2E9DA,.22f),6,.55f);
+        }
+    Glow(W*.5f,H*.5f,W*.51f,Ink(0x09191B,.44f),5,H/W);
+    if(Walker->hurt>0 || Walker->hp<32)
+        Glow(W*.5f,H*.5f,W*.51f,Ink(0x982D21,Walker->hurt*.9f+(Walker->hp<32?.27f:0)),5,H/W);
+}
+void AReachHUD::World()
+{
+    Ground();
+    Sprites();
+    Weather();
+    for(int32 I=0;I<int32(Snapshot->threats.size());++I)
+    {
+        const auto& F=Snapshot->threats[I];
+        if(F.stance!=R::Stance::Windup || R::zone(F.at)!=R::zone(Walker->at) || !Land->visible(Walker->at,F.at)) continue;
+        const auto Kind=Land->spawns[I].type;
+        const auto& Stats=R::species(Kind);
+        float X,Y,U,V;
+        Place(F.at,X,Y);
+        Place(F.marked,U,V);
+        const float Time=FMath::Clamp(1.f-F.wait/Stats.warn,0.f,1.f);
+        if(Kind==R::Hostile::Matron || Kind==R::Hostile::Smelter || !Stats.ranged)
+        {
+            if(!Stats.ranged) {U=X;V=Y;}
+            const float Radius=PPM*(Stats.ranged?(Kind==R::Hostile::Matron?2.45f:1.75f):Stats.reach);
+            Ring(U,V,Radius,.72f,1,Ink(0xFF7753,.69f),2);
+            Glow(U,V,Radius*Time,Ink(0xFF512C,.4f),3,.72f);
+            Ring(U,V,Radius*Time,.72f,1,Vermilion,2);
+        }
+        else
+        {
+            Y-=PPM*.88f;
+            V-=PPM*.88f;
+            Stroke(X,Y,U,V,1.4f,Ink(0xFF6344,.61f));
+            Stroke(X,Y,X+(U-X)*Time,Y+(V-Y)*Time,2.7f,Gold);
+        }
+    }
+    for(const auto& E:Snapshot->effects)
+    {
+        if(R::zone(E.from)!=R::zone(Walker->at)) continue;
+        const float Age=(Snapshot->frame-E.born)*R::Tick;
+        float X,Y,U,V;
+        Place(E.from,X,Y);Place(E.to,U,V);
+        Y-=.87f*PPM;V-=.87f*PPM;
+        if(E.kind==R::Cue::Shot || E.kind==R::Cue::Blast || E.kind==R::Cue::Enemy || E.kind==R::Cue::Burst)
+        {
+            if(Age>.13f) continue;
+            auto Direction=(E.to-E.from).unit();
+            X+=Direction.x*PPM;Y+=Direction.y*PPM*.72f;
+            const float A=1.f-Age/.13f;
+            Stroke(X,Y,U,V,1.4f,Ink(E.kind==R::Cue::Enemy?0xFF693F:0xFFD997,A));
+            Glow(X,Y,PPM*.8f,Ink(0xFFC267,A*.79f));
+            Glow(X,Y,PPM*.38f,Ink(0xFFF9BD,A));
+        }
+        if(E.kind==R::Cue::Swing && Age<.2f)
+            Ring(X,Y+PPM*.6f,PPM*(.6f+Age*4),.6f,1,Ink(0xFFE0A2,.7f-Age*3),2,22);
+        if(E.kind==R::Cue::Hit || E.kind==R::Cue::Fall)
+        {
+            Glow(X,Y-Age*20,PPM*(.45f+Age*2),Ink(0xFFAC6F,.85f-Age*1.9f),12+(E.born%4));
+            if(E.kind==R::Cue::Fall) Glow(X,Y,PPM*(1+Age*2),Ink(0xC6B494,.7f-Age),6);
+        }
+        if(E.kind==R::Cue::Step && Age<.25f)
+            Glow(X,Y+PPM*.9f,PPM*.47f,Ink(0xC6B595,.18f-Age*.68f),6);
+    }
+}

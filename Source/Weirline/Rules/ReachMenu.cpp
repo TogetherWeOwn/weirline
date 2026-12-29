@@ -1,0 +1,266 @@
+#include "ReachMenu.h"
+
+#include <algorithm>
+#include <utility>
+namespace Weirline::Reach
+{
+namespace
+{
+using std::string;
+using std::to_string;
+Option action(const char* label,Button button,int id=0,bool confirm=false)
+{
+    return {label,Local::Action,button,id,confirm};
+}
+Option pin(int id) {return {"Mark route",Local::Pin,Button::Close,id};}
+string quantity(int n) {return "x "+to_string(n);}
+string marks(int n) {return to_string(n)+" mk";}
+string on(bool b) {return b?"ON":"OFF";}
+string need(const Camp& c,const Part& part)
+{
+    return to_string(c.stock[part.kind])+" / "+to_string(part.amount);
+}
+int findSite(const Land& land,Site kind,int group=-1)
+{
+    for(int i=0;i<int(land.sites.size());++i)
+        if(land.sites[i].kind==kind && (group<0 || land.sites[i].group==group)) return i;
+    return -1;
+}
+}
+const char* verb(Site kind)
+{
+    switch(kind)
+    {
+    case Site::Store:return "Open locker";
+    case Site::Workbench:return "Craft";
+    case Site::Orders:return "Contracts";
+    case Site::Trader:return "Trade";
+    case Site::Clinic:return "Recover";
+    case Site::Mooring:return "Extract";
+    case Site::Ladder:return "Ride lift";
+    case Site::Cache:return "Search";
+    case Site::Beacon:return "Inspect";
+    case Site::Ferry:return "Take skiff";
+    case Site::Engine:return "Restart";
+    }
+    return "";
+}
+int objective(const Land& land,const State& s,int who)
+{
+    const Camp& c=s.camp;
+    auto& p=s.crew[who];
+    if(!p.bag.empty())
+    {
+        int index=-1;
+        float best=1e5f;
+        for(int i=0;i<int(land.sites.size());++i)
+        {
+            auto& site=land.sites[i];
+            if(zone(site.at)!=zone(p.at) || site.kind!=Site::Mooring) continue;
+            const float length=distance(p.at,site.at);
+            if(length<best) { best=length; index=i; }
+        }
+        return index;
+    }
+    if(!c.has(Winch))
+    {
+        if(c.stock[Cable] && c.stock[Scrap]>=2) return findSite(land,Site::Workbench);
+        for(int i=0;i<int(land.sites.size());++i)
+        {
+            const auto& site=land.sites[i];
+            if(site.kind==Site::Cache && site.group==0 && !(c.visited&bit(i))) return i;
+        }
+        return findSite(land,Site::Store);
+    }
+    if(zone(p.at)==Zone::Condenser)
+    {
+        if(!(c.signal&bit(4))) return findSite(land,Site::Beacon,4);
+        if(!(c.signal&bit(5))) return findSite(land,Site::Beacon,5);
+        if(!c.has(Dynamo)) return findSite(land,Site::Cache,9);
+        return findSite(land,Site::Ladder,1);
+    }
+    if(zone(p.at)==Zone::PressureVault) return findSite(land,Site::Engine);
+    if(c.has(Dynamo) && !(c.signal&bit(6))) return findSite(land,Site::Ladder);
+    if(!c.accepted && !c.done(12)) return findSite(land,Site::Orders);
+    for(int j=0;j<int(jobs().size());++j)
+        if(c.signedUp(j))
+        {
+            const auto item=jobs()[j].delivery;
+            if(c.stock[item.kind]>=item.amount) return findSite(land,Site::Orders);
+        }
+    return -1;
+}
+Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& prefs)
+{
+    Menu m;
+    const auto& c=s.camp;
+    const Runner& p=s.crew[who];
+    auto& rows=m.rows;
+    auto add=[&](Row row){rows.push_back(std::move(row));};
+    auto equipment=[&]()
+    {
+        for(int i=Carbine;i<=Longshot;++i)
+        {
+            if(!c.has(i)) continue;
+            const auto& w=weapon(i);
+            const string data=string(good(i).use)+". "+to_string(magazine(c,i))+" in the magazine. Uses "+
+                good(w.ammo).name+". Change weapons in a settlement.";
+            add({i,good(i).name,i==p.gun?"EQUIPPED":"READY",data,
+                i!=p.gun && sheltered(p.at)?action("Equip",Button::Equip,i):Option{}});
+        }
+        for(int i=Armor;i<=Stock;++i)
+            if(c.has(i) && (i<Carbine || i>Longshot)) add({i,good(i).name,"FITTED",good(i).use});
+    };
+    auto contracts=[&](bool readonly)
+    {
+        for(int j=0;j<int(jobs().size());++j)
+        {
+            if(readonly && !c.signedUp(j)) continue;
+            const auto& job=jobs()[j];
+            Option take;
+            if(!c.done(j) && !readonly) take=c.signedUp(j)?action("Deliver",Button::Submit,j):action("Accept",Button::Accept,j);
+            add({job.delivery.kind,job.title,c.done(j)?"PAID":c.signedUp(j)?need(c,job.delivery):marks(job.reward),
+                job.hint,take,{},-1,j});
+        }
+    };
+    switch(p.panel)
+    {
+    case Page::Loot:
+        m.title=p.site>=0?land.sites[p.site].name:"Salvage";
+        for(int i=0;i<Goods;++i)
+            if(p.contents[i]) add({i,good(i).name,quantity(p.contents[i]),good(i).use,
+                action("Take all",Button::TakeAll),action("Take one",Button::Take,i)});
+        break;
+    case Page::Bag:
+        m.title="Field pack";
+        m.tabs={"Cargo","Equipment","Journal"};
+        if(tab==1) equipment();
+        else if(tab==2) contracts(true);
+        else
+        {
+            for(int i=0;i<Goods;++i)
+            {
+                if(!p.bag.count[i]) continue;
+                bool use=i==Wrap || i==Trauma || i==Stew || i==Flask;
+                add({i,good(i).name,quantity(p.bag.count[i]),good(i).use,
+                    use?action("Use one",Button::Consume,i):Option{},action("Drop stack",Button::Drop,i,true)});
+            }
+            if(rows.empty()) add({Pack,"Empty pack","0 kg","Check a case in the field. Your cargo is at risk until you reach a hoist or bank it at home."});
+        }
+        break;
+    case Page::Store:
+        m.title="Home locker";
+        m.tabs={"Supplies","Equipment","Shift"};
+        if(tab==1) equipment();
+        else if(tab==2)
+        {
+            add({Cot,"Next shift","DAY "+to_string(c.day+1),
+                "Refresh patrols and supplies. Loose packs and unclaimed salvage disappear. The crew must return home and bank all cargo.",
+                action("Start shift",Button::Rest,0,true)});
+            for(int i=Winch;i<=Dynamo;++i) if(c.has(i)) add({i,good(i).name,"BUILT",good(i).use});
+        }
+        else
+        {
+            add({Locker,"Bank the whole pack",quantity(p.bag.slots()),"Secured supplies persist here for the entire crew. Cargo left in the field is lost if the host closes.",
+                p.bag.empty()?Option{}:action("Bank all",Button::Bank)});
+            for(int i=0;i<Goods;++i) if(c.stock[i]) add({i,good(i).name,quantity(c.stock[i]),good(i).use,
+                action("Pack one",Button::Withdraw,i),action("Pack stack",Button::PackStack,i)});
+        }
+        break;
+    case Page::Bench:
+        m.title="Machine bench";
+        m.tabs={"Settlement","Field kit","Armory"};
+        for(auto& recipe:plans())
+        {
+            const int i=recipe.product;
+            const int cat=i>=Winch && i<=Dynamo?0:i>=Carbine && i<=Stock?2:1;
+            if(tab!=cat) continue;
+            const bool locked=recipe.requiresKit>=0 && !c.has(recipe.requiresKit);
+            const bool funded=c.stock[recipe.one.kind]>=recipe.one.amount && c.stock[recipe.two.kind]>=recipe.two.amount;
+            add({i,good(i).name,c.has(i)?"BUILT":locked?"LOCKED":funded?"READY":"NEED PARTS",
+                good(i).use,c.has(i)?Option{}:action("Craft",Button::Make,i),{},i});
+        }
+        break;
+    case Page::Orders:
+        m.title="Contract board";
+        contracts(false);
+        break;
+    case Page::Stall:
+        m.title="Provisions";
+        m.tabs={"Buy","Sell"};
+        for(int i=0;i<Goods;++i)
+        {
+            if(!tab && onShelf(i))
+                add({i,good(i).name,marks(good(i).price),good(i).use,action("Buy to locker",Button::Buy,i)});
+            if(tab && c.stock[i] && good(i).price)
+                add({i,good(i).name,marks(std::max(1,good(i).price/2)),good(i).use,action("Sell one",Button::Sell,i)});
+        }
+        break;
+    case Page::Clinic:
+        m.title="Infirmary";
+        add({Trauma,"Treat and resupply","FREE","Restore health, clean water and the standard field kit. An unlocked vest is repaired here.",
+             action("Recover",Button::Heal)});
+        break;
+    case Page::Travel:
+        m.title="Canal skiff";
+        for(int i=1;i<=3;++i)
+            add({Compass,landingName(i),unlocked(c,i)?"OPEN":"DARK","Activate the marked relay in the field to open this skiff route.",
+                 unlocked(c,i)?action("Sail",Button::Travel,i):Option{},pin(findSite(land,Site::Beacon,i))});
+        break;
+    case Page::Chart:
+        m.title="Field chart";
+        m.tabs={"Services","Caches","Passages"};
+        for(int i=0;i<int(land.sites.size());++i)
+        {
+            const auto& site=land.sites[i];
+            if(zone(site.at)!=zone(p.at)) continue;
+            const bool cache=site.kind==Site::Cache;
+            const int cat=cache?1:site.kind==Site::Beacon || site.kind==Site::Engine || site.kind==Site::Ladder?2:0;
+            if(tab!=cat) continue;
+            add({cache?Pack:site.kind==Site::Mooring?Winch:Compass,site.name,
+                cache && (c.visited&bit(i))?"OPENED":to_string(int(distance(p.at,site.at)))+" m",
+                district(site.at),pin(i)});
+        }
+        break;
+    case Page::Guide:
+        m.title="Field manual";
+        m.tabs={"Expeditions","Controls","Settings","Leave"};
+        if(tab==0)
+        {
+            add({Winch,"Restore the bridge","01","Walk east from Ropewalk. Search the line crew's trunk. Carry one line and two scrap to the hoist. Craft the winch west of the compass rose."});
+            add({Ticket,"Take contracts","02","Accept work at either board. Deliver from the locker for marks, renown and supplies. Marks pay for provisions."});
+            add({Bench,"Build the machine table","03","Look for gears in barge holds. Craft a machine table, then a salt kiln. Gear is fitted automatically. Choose a weapon from Equipment."});
+            add({Radio,"Open the skiff routes","04","Activate three surface relays. Leave from the skiff south of the lodge. A receiver reveals nearby patrols on your chart."});
+            add({Valve,"Open the pressure doors","05","Ride the lift at Kiln Row. Activate both switches inside the condenser. Recover a valve. A service shaft takes you home."});
+            add({Core,"Light the turbine","06","Build the dynamo, defeat the Matron below the condenser, then bring the turbine heart home. Sign Lights upstream at the board."});
+            add({Cot,"Begin another shift","07","Bank cargo first. Next shift in the locker replenishes cases and patrols. Upgrades and unlocked routes persist."});
+            add({Wrap,"Rescue a partner","CREW","Stay near a fallen crew member to revive them before the clinic intervenes. Anyone can recover a dropped pack during this shift."});
+        }
+        else if(tab==1)
+        {
+            add({Compass,"Move and aim","01","WASD or left stick to walk. Aim with mouse or right stick. Shift or left stick click to sprint. Hold right mouse or LT for steady aim."});
+            add({Carbine,"Fire and treat","02","Left mouse or RT to fire. R or X to reload. V or right stick click to strike. C or D-pad left to treat wounds."});
+            add({Pack,"Search and pack","03","E or A to interact. Tab or Y for your pack. M or View for the chart. Escape or B to cancel. F1 or Menu for this manual."});
+            add({Ticket,"Choose a row","04","W and S or D-pad move. Q and E or bumpers change tabs. Enter or A takes the main action. R or X takes the alternate action."});
+        }
+        else if(tab==2)
+        {
+            add({Compass,"Swap sticks",on(prefs.mirror),"Exchange the movement and aim sticks.",{"Toggle",Local::Swap}});
+            add({Pack,"Toggle sprint",on(prefs.sprint),"Tap once to run instead of holding the sprint button.",{"Toggle",Local::Sprint}});
+            add({Scope,"Controller aim assist",on(prefs.assist),"Nudge the reticle toward a visible target close to your aim.",{"Toggle",Local::Assist}});
+            add({Tools,"Stick dead zone",to_string(prefs.dead)+"%","Raise the threshold to stop unwanted stick drift.",{"Cycle",Local::Deadzone}});
+            add({Lens,"Camera scale",to_string(prefs.zoom)+"%","Change world magnification. You can also use the mouse wheel.",{"Cycle",Local::Zoom}});
+            add({Radio,"Mute sound",on(prefs.silence),"Silence the environment and action sounds.",{"Toggle",Local::Audio}});
+        }
+        else
+            add({Locker,"Close Weirline",p.bag.empty()?"":"PACK AT RISK",
+                "Banked supplies and upgrades are saved. Unbanked cargo can be lost when you leave.",
+                {"Quit game",Local::Quit,Button::Close,0,true}});
+        break;
+    default:break;
+    }
+    if(m.rows.empty() && p.panel!=Page::Field)
+        add({Ticket,"Nothing here","","Choose another tab or return to the field."});
+    return m;
+}
+}

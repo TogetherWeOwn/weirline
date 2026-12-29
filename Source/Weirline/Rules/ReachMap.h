@@ -1,0 +1,82 @@
+#pragma once
+
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+namespace Weirline::Reach
+{
+struct Vec
+{
+    float x=0, y=0;
+    Vec operator+(Vec b) const { return {x+b.x,y+b.y}; }
+    Vec operator-(Vec b) const { return {x-b.x,y-b.y}; }
+    Vec operator*(float f) const { return {x*f,y*f}; }
+    float dot(Vec b) const { return x*b.x+y*b.y; }
+    float size() const { return std::sqrt(dot(*this)); }
+    Vec unit() const { const float n=size(); return n>0.0001f ? (*this)*(1.f/n) : Vec{}; }
+    bool operator==(const Vec&) const=default;
+};
+inline float distance(Vec a, Vec b) { return (a-b).size(); }
+inline constexpr Vec Home{32,92};
+inline constexpr Vec WestLock{42,92};
+inline constexpr Vec Lift{121,30};
+inline constexpr Vec Sump{187,32};
+inline constexpr Vec Deep{267,32};
+inline constexpr float Radius=.34f;
+inline constexpr int Bank=200, Drawbridge=201, Bulkhead=202;
+
+enum class Zone : std::uint8_t { Lowlands, Condenser, PressureVault };
+enum class Site : std::uint8_t
+{
+    Store, Workbench, Orders, Trader, Clinic, Mooring, Ladder, Cache, Beacon, Ferry, Engine
+};
+enum class Hostile : std::uint8_t { Forager, Rifle, Brute, Skitter, Warden, Smelter, Matron };
+struct Station
+{
+    const char* name;
+    Vec at;
+    Site kind;
+    int art;
+    int group=0;
+    Vec to{};
+    Vec display{};
+};
+struct Obstacle
+{
+    Vec at;
+    Vec half;
+    int art;
+    float width;
+    bool sight;
+};
+struct Nest { Vec at; Hostile type; int level; };
+struct Sign { Vec at; const char* label; };
+struct Fence { Vec low, high; };
+constexpr Zone zone(Vec p) { return p.x<170?Zone::Lowlands:p.x<250?Zone::Condenser:Zone::PressureVault; }
+constexpr Fence extent(Zone z)
+{
+    if(z==Zone::Condenser) return {{180,0},{244,64}};
+    if(z==Zone::PressureVault) return {{260,0},{324,64}};
+    return {{0,0},{160,120}};
+}
+const char* district(Vec here);
+bool sheltered(Vec p);
+
+class Land
+{
+public:
+    Land();
+    std::vector<Station> sites;
+    std::vector<Obstacle> walls;
+    std::vector<Nest> spawns;
+    std::vector<Sign> signs;
+    Vec entry(Vec at) const;
+    bool open(Vec at, bool bridge=false) const;
+    float ray(Vec from, Vec to, bool feet, bool bridge) const;
+    bool visible(Vec a, Vec b) const { return zone(a)==zone(b) && ray(a,b,false,false)>=1.f; }
+    bool sweep(Vec a,Vec b,bool bridge) const { return zone(a)==zone(b) && open(b,bridge) && ray(a,b,true,bridge)>=1.f; }
+    Vec move(Vec a,Vec delta,bool bridge) const;
+    std::vector<Vec> path(Vec from,Vec to,bool bridge) const;
+};
+}
