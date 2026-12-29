@@ -186,16 +186,18 @@ void AReachHUD::Bar(float X,float Y,float Width,float Height,float Amount,FLinea
 void AReachHUD::DrawHUD()
 {
     Super::DrawHUD();
-    if(!Canvas || !Operator.IsValid()) return;
+    if(!Canvas || !Operator.IsValid()) {Visuals.reset();return;}
     Snapshot=Operator->Snapshot();
     Walker=Operator->Self();
     if(!Snapshot || !Walker || !bLoaded)
     {
+        Visuals.reset();
         DrawRect(Ink(0x112326),0,0,float(Canvas->SizeX),float(Canvas->SizeY));
         DrawText(Problem.IsEmpty()?TEXT("WEIRLINE    /    Opening the canal..."):Problem,Milk,48,48,nullptr,1.6f);
         return;
     }
     MySeat=Operator->Seat();
+    Visuals.update(*Land,*Snapshot,MySeat,GetWorld()->GetDeltaSeconds());
     K=FMath::Max(.1f,FMath::Min(Canvas->SizeX/1440.f,Canvas->SizeY/810.f));
     W=Canvas->SizeX/K;
     H=Canvas->SizeY/K;

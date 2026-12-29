@@ -72,20 +72,7 @@ void Game::advance(int id)
     {
         decay(p.fallen);
         if(p.fallen>0) return;
-        Camp next=state.camp;
-        ++next.downs;
-        if(!store(next))
-        {
-            p.message("Rescue waiting for a save");
-            p.fallen=1;
-            return;
-        }
-        drop(p.bag,p.at,id);
-        p.bag={};
-        restore(p);
-        p.at={24,96};
-        p.message("Back at the clinic. Your pack is in the field",5);
-        o={};
+        evacuate(id);
         return;
     }
     const auto& c=state.camp;
@@ -151,7 +138,8 @@ void Game::advance(int id)
     else if(cmd.move.size()>.1f && !cmd.focus && !cmd.fire) p.aim=cmd.move.unit();
     if(p.stamina>28) o.exhausted=false;
     p.focus=cmd.focus;
-    const bool running=cmd.sprint && !o.exhausted && !p.focus && !cmd.fire && p.reload<=0 && cmd.move.size()>.2f;
+    const bool hauling=carriedBy(state,id)>=0;
+    const bool running=!hauling && cmd.sprint && !o.exhausted && !p.focus && !cmd.fire && p.reload<=0 && cmd.move.size()>.2f;
     if(running)
     {
         p.stamina=std::max(0.f,p.stamina-Tick*(c.trained(Skill::Wayfinding)?11.25f:15.f));
@@ -159,7 +147,7 @@ void Game::advance(int id)
     }
     else p.stamina=std::min(100.f,p.stamina+Tick*(p.water>0?12.f:3.f));
     const float weight=float(p.bag.weight())/p.bag.capacity(c);
-    const float speed=(running?6.6f:p.focus?2.45f:4.15f)*(1.f-.23f*weight)*(p.reload>0?.83f:1.f);
+    const float speed=(running?6.6f:p.focus?2.45f:4.15f)*(1.f-.23f*weight)*(p.reload>0?.83f:1.f)*(hauling?.81f:1.f);
     Vec at=land.move(p.at,cmd.move*(speed*Tick),c.has(Winch));
     float diff=distance(at,p.at);
     if(diff>.002f)
@@ -308,6 +296,7 @@ void Game::harm(int id,float damage,bool bleed)
     }
     if(p.hp>0) return;
     close(p);
+    setDown(id);
     bool alone=true;
     for(const auto& mate:state.crew) if(mate.here && mate.hp>0) alone=false;
     p.fallen=alone?3.5f:24;

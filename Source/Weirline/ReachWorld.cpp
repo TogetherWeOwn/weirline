@@ -339,16 +339,14 @@ void AReachHUD::Sprites()
     for(int32 I=0;I<int32(Snapshot->drops.size());++I)
     {
         const auto& Pack=Snapshot->drops[I];
-        if(!Pack.load.empty()) Queue(Pack.at,6,I,2);
+        if(Pack.active() && Pack.carrier<0) Queue(Pack.at,6,I,2);
     }
     for(int32 I=0;I<int32(Snapshot->threats.size());++I)
     {
-        const auto& Hostile=Snapshot->threats[I];
-        if(Hostile.hp<=0 || !Land->visible(Walker->at,Hostile.at)) continue;
-        Queue(Hostile.at,3,I,5);
+        if(auto At=Visuals.threat(I)) Queue(*At,3,I,5);
     }
     for(int32 I=0;I<R::CrewSize;++I)
-        if(Snapshot->crew[I].here) Queue(Snapshot->crew[I].at,4,I,4);
+        if(auto At=Visuals.crew(I)) Queue(*At,4,I,4);
     Depth.Sort([](const FReachDraw& A,const FReachDraw& B)
     {return A.Y!=B.Y?A.Y<B.Y:A.Group!=B.Group?A.Group<B.Group:A.Index<B.Index;});
     for(const auto& Part:Depth)
@@ -447,9 +445,10 @@ void AReachHUD::Sprites()
             const float Size=bBoss?5.1f:Kind==R::Hostile::Ox?4.1f:(Kind==R::Hostile::Brute || Kind==R::Hostile::Rockback)?3.7f:
                 Kind==R::Hostile::Skitter?2.45f:3.1f;
             const int32 Offset=bFrost?int32(R::Hostile::Lynx):bShore?int32(R::Hostile::Hound):0;
-            Avatar(F.at,F.aim,int32(Kind)-Offset,Size,F.stride,F.moving,bWarn,F.hurt,
+            const auto At=*Visuals.threat(I);
+            Avatar(At,F.aim,int32(Kind)-Offset,Size,F.stride,F.moving,bWarn,F.hurt,
                    false,bFrost?EReachInk::Frostkin:bShore?EReachInk::Littoral:EReachInk::Cast);
-            Place(F.at,X,Y);
+            Place(At,X,Y);
             const auto& Stats=R::species(Kind);
             const float Max=Stats.hp*(1.f+.15f*(Land->spawns[I].level-1));
             const float Upper=Y-Size*PPM*.84f;
@@ -473,10 +472,16 @@ void AReachHUD::Sprites()
         case 4:
         {
             const auto& P=Snapshot->crew[I];
-            Place(P.at,X,Y);
+            const auto At=*Visuals.crew(I);
+            Place(At,X,Y);
             const bool bMe=I==MySeat;
             Ring(X,Y,PPM*.53f,.52f,1,bMe?Ink(0xF9D990,.72f):Aqua,1.5f,24);
-            Avatar(P.at,P.aim,P.outfit*4+(P.gun-R::Carbine),3.15f,P.stride,P.moving,P.recovery>.035f,P.hurt,P.hp<=0,EReachInk::Rangers);
+            Avatar(At,P.aim,P.outfit*4+(P.gun-R::Carbine),3.15f,P.stride,P.moving,P.recovery>.035f,P.hurt,P.hp<=0,EReachInk::Rangers);
+            if(R::carriedBy(*Snapshot,I)>=0)
+            {
+                Ring(X-PPM*.62f,Y-PPM*1.6f,PPM*.47f,1,1,Aqua,1.7f,25);
+                Tile(EReachInk::Items,R::Pack,X-PPM*1.12f,Y-PPM*2.15f,PPM,PPM);
+            }
             if(P.task==R::Task::Rescue)
             {
                 const float Pulse=.35f+.24f*FMath::Sin(20*Now);
@@ -510,7 +515,15 @@ void AReachHUD::Sprites()
             const auto& P=Snapshot->drops[I];
             FieldArt(31,P.at,1.55f);
             Place(P.at,X,Y);
-            Ring(X,Y,PPM*.54f,.56f,1,P.owner<0?Gold:Aqua,1.35f,22);
+            Ring(X,Y,PPM*.54f,.56f,1,P.sealed?Aqua:Gold,1.35f,22);
+            if(P.sealed)
+            {
+                const auto Name=P.owner==MySeat?FString(TEXT("YOUR PACK")):
+                    P.owner<0?FString(TEXT("CREW PACK")):TEXT("PACK   /   ")+Number(P.owner+1);
+                const float T=Y-PPM*1.68f;
+                Fill(X-48,T-4,96,20,Ink(0x102123,.9f));
+                Label(Name,X,T,13,Aqua,1,.5f,90);
+            }
             break;
         }
         case 7:

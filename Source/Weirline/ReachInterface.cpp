@@ -60,6 +60,12 @@ void AReachHUD::Compass()
         if(Exit) Ring(U,V,5,1,1,Aqua,1.8f,10);
         Fill(U-2,V-2,4,4,Cache?Gold:Aqua);
     }
+    for(const auto& D:Snapshot->drops)
+        if(D.sealed && In(R::location(*Snapshot,D),U,V))
+        {
+            Ring(U,V,6,1,1,D.owner==MySeat?Gold:Aqua,2.4f,4);
+            Fill(U-2,V-2,4,4,Milk);
+        }
     const int32 Target=Mark();
     if(Target>=0 && In(Land->sites[Target].at,U,V)) Ring(U,V,7+2*FMath::Sin(3*Now),1,1,Gold,2,18);
     if(Snapshot->camp.has(R::Radio) || (R::zone(Walker->at)==R::Zone::Headland && Walker->bag.count[R::TideBook]))
@@ -77,9 +83,29 @@ void AReachHUD::Compass()
 }
 void AReachHUD::Guidance()
 {
-    const int32 Goal=Mark();
-    if(Goal<0) return;
-    const auto& Site=Land->sites[Goal];
+    int32 Goal=Mark();
+    const auto Focus=Operator->RouteFocus;
+    bool Returning=false;
+    R::Station Urgent{"Your sealed pack",{},R::Site::Cache,0};
+    if(!Focus.active(*Snapshot) && R::carriedBy(*Snapshot,MySeat)<0 &&
+       (R::zone(Walker->at)!=R::Zone::Glacier || !Snapshot->heat.pressure))
+    {
+        float Best=TNumericLimits<float>::Max();
+        for(int32 I=0;I<int32(Snapshot->drops.size());++I)
+        {
+            const auto& D=Snapshot->drops[I];
+            if(!D.sealed || D.owner!=MySeat) continue;
+            const auto Where=R::location(*Snapshot,D);
+            if(R::zone(Where)!=R::zone(Walker->at) || R::distance(Walker->at,Where)>=Best) continue;
+            Returning=true;
+            Best=R::distance(Walker->at,Where);
+            Urgent.at=Where;
+            Urgent.name=D.carrier<0?"Your sealed pack":"Collect from crewmate";
+            Goal=-10-I;
+        }
+    }
+    if(!Returning && Goal<0) return;
+    const auto& Site=Returning?Urgent:Land->sites[Goal];
     if(Goal!=LastMark || Snapshot->frame-LastRoute>=22)
     {
         Route.Reset();
@@ -92,10 +118,10 @@ void AReachHUD::Guidance()
     for(auto Pt:Route){Range+=R::distance(Prev,Pt);Prev=Pt;}
     if(Route.IsEmpty()) Range=R::distance(Walker->at,Site.at);
     const float Left=26,Top=106;
-    const auto Focus=Operator->RouteFocus;
     const bool Manual=Focus.method==R::Local::Pin && Focus.id==Goal;
     FString Heading;
-    if(Manual) Heading=TEXT("MARKED");
+    if(Returning) Heading=TEXT("RECOVER GEAR");
+    else if(Manual) Heading=TEXT("MARKED");
     else if(Site.kind==R::Site::Mooring) Heading=TEXT("SECURE YOUR PACK");
     else if(Focus.method==R::Local::TrackField && Focus.active(*Snapshot))
     {
@@ -111,7 +137,7 @@ void AReachHUD::Guidance()
     else Heading=TEXT("SUGGESTED");
     const auto Line=Words(Site.name);
     const auto Meters=Number(FMath::RoundToInt(Range))+TEXT(" m");
-    const auto Color=Manual?Aqua:Gold;
+    const auto Color=Manual || Returning?Aqua:Gold;
     PaneBox(Left,Top,300,65,.89f);
     Fill(Left,Top,3.5f,65,Color);
     Label(Heading,
@@ -186,18 +212,32 @@ void AReachHUD::Interface()
 
     if(P.hp<=0)
     {
-        PaneBox(Mid-230,H*.5f+62,460,100);
-        Label(TEXT("AWAITING RESCUE   ")+Number(FMath::CeilToInt(P.fallen)),Mid,H*.5f+82,22,Vermilion,1,.5f);
-        Label(Pad?TEXT("A   Return to clinic, leaving pack"):TEXT("E   Return to clinic, leaving pack"),Mid,H*.5f+120,18,Milk,0,.5f);
+        const int32 Clinic=R::rescuePoint(*Land,P);
+        const auto Name=Clinic>=0?Words(Land->sites[Clinic].name):FString(TEXT("Ropewalk"));
+        float Top=H*.5f+52;
+        PaneBox(Mid-272,Top,544,143);
+        Label(TEXT("WAIT FOR AID   /   ")+Number(FMath::CeilToInt(P.fallen))+TEXT(" s"),Mid,Top+16,23,Vermilion,1,.5f);
+        Label(FString(Pad?TEXT("A   "):TEXT("E   "))+Name,Mid-236,Top+64,18,Milk,1,0,254);
+        Label(Pad?TEXT("X   Ropewalk"):TEXT("R   Ropewalk"),Mid+230,Top+64,18,Chalk,1,1);
+        Label(P.bag.empty()?TEXT("The clinic takes you back wounded"):TEXT("Your pack stays here, sealed until the end of the shift"),
+            Mid,Top+104,16,Gold,0,.5f,500);
         return;
+    }
+    if(R::carriedBy(*Snapshot,MySeat)>=0)
+    {
+        PaneBox(W-301,Y-84,275,39,.95f);
+        Label(TEXT("HAULING   /   NO SPRINT"),W-162,Y-71,14,Aqua,1,.5f,252,1.3f);
     }
     FString Prompt;
     int32 Fellow=R::patient(*Snapshot,*Land,MySeat);
-    int32 Bag=R::parcel(*Snapshot,*Land,P.at);
+    int32 Bag=R::parcel(*Snapshot,*Land,P.at,MySeat);
     int32 PlaceId=R::closest(*Land,P.at);
     if(Fellow>=0) Prompt=TEXT("Revive crewmate");
-    else if(Bag>=0 && (PlaceId<0 || R::distance(Snapshot->drops[Bag].at,P.at)<=R::distance(Land->sites[PlaceId].at,P.at)+.05f))
-        Prompt=Snapshot->drops[Bag].owner<0?TEXT("Collect supplies"):TEXT("Recover pack");
+    else if(Bag>=0 && (PlaceId<0 || R::distance(R::location(*Snapshot,Snapshot->drops[Bag]),P.at)<=R::distance(Land->sites[PlaceId].at,P.at)+.05f))
+    {
+        const auto& D=Snapshot->drops[Bag];
+        Prompt=!D.sealed?TEXT("Collect supplies"):D.owner==MySeat?TEXT("Recover your gear"):TEXT("Carry sealed pack");
+    }
     else if(PlaceId>=0)
     {
         const auto& S=Land->sites[PlaceId];
@@ -224,9 +264,10 @@ void AReachHUD::Interface()
     {
         const auto Text=Words(P.note);
         const float Size=FMath::Min(556.f,Measure(Text,18,1)+46);
-        PaneBox(Mid-Size*.5f,34,Size,46,.93f);
-        Fill(Mid-Size*.5f,34,3,46,Gold);
-        Label(Text,Mid,48,18,Milk,1,.5f,Size-32);
+        const float Top=bCold && Snapshot->heat.pressure?100.f:34.f;
+        PaneBox(Mid-Size*.5f,Top,Size,46,.93f);
+        Fill(Mid-Size*.5f,Top,3,46,Gold);
+        Label(Text,Mid,Top+14,18,Milk,1,.5f,Size-32);
     }
     if(P.task==R::Task::Free)
     {
@@ -288,9 +329,10 @@ void AReachHUD::Chart(const R::Menu& Sheet,int32 Selected,float X,float Y,float 
         Label(Text,Cx,V.y-11,12,Milk,1,.5f,0,.6f);
     }
     for(const auto& D:Snapshot->drops)
-        if(!D.load.empty() && D.owner>=0 && R::zone(D.at)==R::zone(Walker->at))
+        if(D.active() && (D.sealed || D.owner>=0) && R::zone(R::location(*Snapshot,D))==R::zone(Walker->at))
         {
-            auto V=Relative(D.at);
+            auto V=Relative(R::location(*Snapshot,D));
+            if(D.sealed) Ring(V.x,V.y,14,1,1,D.owner==MySeat?Gold:Aqua,2,16);
             Tile(EReachInk::Items,R::Pack,V.x-11,V.y-11,22,22);
         }
     if(Snapshot->camp.has(R::Radio) || (R::zone(Walker->at)==R::Zone::Headland && Walker->bag.count[R::TideBook]))

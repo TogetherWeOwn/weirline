@@ -248,6 +248,7 @@ int objective(const Land& land,const State& s,int who,Focus focus)
         if(focus.method==Local::TrackContract) return d.contract(focus.id);
         if(focus.method==Local::TrackRecipe) return d.assembly(focus.id);
     }
+    if(carriedBy(s,who)>=0) return d.hoist();
     if(p.bag.count[Battery] || p.bag.count[Core] || p.bag.count[Helix] || p.bag.slots()>=p.bag.pockets(c) ||
        5*p.bag.weight()>=4*p.bag.capacity(c)) return d.hoist();
     if(area==Zone::Glacier) return c.done(18)?d.hoist():d.summit();
@@ -365,6 +366,9 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
                 add({i,good(i).name,quantity(p.bag.count[i]),good(i).use,
                     i==Flare?action("Call skiff",Button::Consume,i,true):use?action("Use one",Button::Consume,i):Option{},action("Drop stack",Button::Drop,i,true)});
             }
+            if(carriedBy(s,who)>=0)
+                add({Pack,"Slung rescue pack","SEALED","Take it to a hoist or the home locker. Its owner can claim it from you. Set it down to sprint.",
+                    action("Set down",Button::SetDown,0,true)});
             if(rows.empty()) add({Pack,"Empty pack","0 kg","Check a case in the field. Your cargo is at risk until you reach a hoist or bank it at home."});
         }
         break;
@@ -375,14 +379,16 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
         else if(tab==2)
         {
             add({Cot,"Next shift","DAY "+to_string(c.day+1),
-                "Refresh patrols and supplies. Loose packs and unclaimed salvage disappear. The crew must return home and bank all cargo.",
+                "Refresh patrols and supplies. "+to_string(openRescues(s))+
+                " sealed packs remain. All unclaimed cargo will be lost. Bring the crew home and bank all packs.",
                 action("Start shift",Button::Rest,0,true)});
             for(int i=Winch;i<=Dynamo;++i) if(c.has(i)) add({i,good(i).name,"BUILT",good(i).use});
         }
         else
         {
-            add({Locker,"Bank the whole pack",quantity(p.bag.slots()),"Secured supplies persist here for the entire crew. Cargo left in the field is lost if the host closes.",
-                p.bag.empty()?Option{}:action("Bank all",Button::Bank)});
+            add({Locker,carriedBy(s,who)>=0?"Bank both packs":"Bank the whole pack",quantity(p.bag.slots()),
+                "All carried supplies stay here for the crew. Cargo left in the field is lost if the host closes.",
+                p.bag.empty() && carriedBy(s,who)<0?Option{}:action("Bank all",Button::Bank)});
             for(int i=0;i<Goods;++i) if(c.stock[i]) add({i,good(i).name,quantity(c.stock[i]),good(i).use,
                 action("Pack one",Button::Withdraw,i),action("Pack stack",Button::PackStack,i)});
         }
@@ -423,6 +429,9 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
         m.title="Infirmary";
         add({Trauma,"Treat and resupply","FREE","Restore health, clean water and the standard field kit. An unlocked vest is repaired here.",
              action("Recover",Button::Heal)});
+        add({Cot,"Return here if wounded",p.site==rescuePoint(land,p)?"SET":"AVAILABLE",
+             "If nobody revives you, wake up here wounded. Your pack stays sealed in the field. This choice lasts one shift.",
+             action("Set return",Button::Rally)});
         break;
     case Page::Travel:
         m.title="Skiffs and trams";
@@ -482,7 +491,7 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             add({Heater,"Charge High Signal","10","Clear the route north first. Pump at the glacial well and reach the array in 17 seconds. Carry a heater for 9 more seconds. A crewmate can work the array."});
             add({Battery,"Break the ice","11","Step sideways out of the Auger's strike. At the drill spindle take its battery to the tram and deliver it to the board. Lost a cell? Open the refrigerated case."});
             add({Cot,"Begin another shift","12","Bank cargo first. Next shift in the locker replenishes cases and patrols. Upgrades and unlocked routes persist."});
-            add({Wrap,"Rescue a partner","CREW","Stay near a fallen crew member to revive them before the clinic intervenes. Anyone can recover a dropped pack during this shift."});
+            add({Wrap,"Rescue a partner","CREW","Revive a downed partner before the clinic intervenes. Bring a sealed pack to its owner or a hoist. You cannot sprint while hauling it. Set it down in your pack."});
         }
         else if(tab==1)
         {

@@ -12,7 +12,8 @@ enum class Page : std::uint8_t { Field, Bag, Chart, Loot, Store, Bench, Orders, 
 enum class Button : std::uint8_t
 {
     Use, Close, Bag, Map, Guide, TakeAll, Take, Drop, Consume, Treat, Reload, Melee,
-    Bank, Rest, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Equip, Heal, Travel, Recall, Outfit, CollectField, Train
+    Bank, Rest, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Equip, Heal, Travel, Recall, Outfit, CollectField, Train,
+    Rally, SetDown
 };
 enum class Task : std::uint8_t { Free, Open, Extract, Descend, Revive, Return, Dress, Signal, Restart, Rescue, Survey, Stoke, Prime, Link };
 enum class Cue : std::uint8_t { Shot, Burst, Blast, Enemy, Hit, Fall, Alert, Lift, Trade, Collect, Reload, Aid, Step, Swing, Fracture, Steam, Ignite };
@@ -56,7 +57,7 @@ struct Runner
     Page panel=Page::Field;
     Task task=Task::Free;
     float remaining=0, duration=0;
-    int site=-1, target=-1;
+    int site=-1, target=-1, clinic=-1;
     Pile contents{};
     std::string note;
     float noteTime=0;
@@ -94,6 +95,9 @@ struct Pickup
     Vec at{};
     Bag load{};
     int owner=-1;
+    bool sealed=false;
+    int carrier=-1;
+    bool active() const { return sealed || !load.empty(); }
 };
 struct Effect
 {
@@ -123,7 +127,11 @@ struct State
 };
 int closest(const Land& land,Vec p);
 int patient(const State& state,const Land& land,int id);
-int parcel(const State& state,const Land& land,Vec p);
+int carriedBy(const State& state,int who);
+Vec location(const State& state,const Pickup& pack);
+int parcel(const State& state,const Land& land,Vec p,int who=-1);
+int rescuePoint(const Land& land,const Runner& p);
+int openRescues(const State& state);
 bool near(const Land& land,Vec from,Vec to);
 bool lamplighterAlive(const Land& land,const State& state);
 bool matronAlive(const Land& land,const State& state);
@@ -162,7 +170,10 @@ private:
     void populateRegion(Zone territory);
     void close(Runner& p);
     void effect(Cue what,Vec at,Vec to,int who);
-    void drop(const Bag& bag,Vec at,int owner);
+    void drop(const Bag& bag,Vec at,int owner,bool sealed=false);
+    bool setDown(int id);
+    bool retrieve(int id,int index);
+    void evacuate(int id);
     bool use(int id);
     bool begin(Runner& p,Task task,int index,float seconds);
     void finish(int id);

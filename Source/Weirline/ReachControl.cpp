@@ -173,6 +173,7 @@ bool AReachController::Trigger(const FKey& Key)
     if(P->hp<=0)
     {
         if(Accept || Key==EKeys::E) Send(R::Button::Recall);
+        else if(Other) Send(R::Button::Recall,1);
         return true;
     }
     if(Key==EKeys::F1 || Key==EKeys::Gamepad_Special_Right) {Send(R::Button::Guide);return true;}

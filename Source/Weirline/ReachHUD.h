@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "Rules/ReachMenu.h"
+#include "Rules/ReachMotion.h"
 #include "ReachHUD.generated.h"
 
 class AReachController;
@@ -51,6 +52,7 @@ private:
     const Weirline::Reach::Runner* Walker=nullptr;
     const Weirline::Reach::State* Snapshot=nullptr;
     const Weirline::Reach::Land* Land=nullptr;
+    Weirline::Reach::Motion Visuals;
     Weirline::Reach::Vec Center{};
     float W=0,H=0,K=1,PPM=32,Now=0,Sky=1;
     float AnchorX=0,AnchorY=0;

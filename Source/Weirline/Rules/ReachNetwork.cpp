@@ -48,7 +48,7 @@ struct Output
         fine(p.vest);fine(p.stamina);fine(p.water);fine(p.bleeding);
         fine(p.reload);fine(p.cooldown);fine(p.recovery);fine(p.confirmed);fine(p.invulnerable);
         byte(p.clip);byte(p.reserve);byte(p.dressings);number(p.kills);
-        pile(p.bag.count);byte(int(p.panel));byte(p.site+1);byte(p.target+1);
+        pile(p.bag.count);byte(int(p.panel));byte(p.site+1);byte(p.target+1);byte(p.clinic+1);
         pile(p.contents);fine(p.noteTime);text(p.noteTime>0?p.note:"");
     }
 };
@@ -116,10 +116,12 @@ struct InputStream
         p.clip=byte();p.reserve=byte();p.dressings=byte();p.kills=number();
         pile(p.bag.count);p.panel=Page(byte(int(Page::Guide)));
         p.site=byte(int(land.sites.size()))-1;p.target=byte()-1;
+        p.clinic=byte(int(land.sites.size()))-1;
+        if(p.clinic>=0 && land.sites[p.clinic].kind!=Site::Clinic) ok=false;
         pile(p.contents);p.noteTime=fine();p.note=text(256);
     }
 };
-constexpr int WireVersion=4;
+constexpr int WireVersion=5;
 }
 Bytes encode(const State& state,int owner)
 {
@@ -150,8 +152,9 @@ Bytes encode(const State& state,int owner)
     out.byte(255);
     for(const auto& d:state.drops)
     {
-        if(d.load.empty() || (d.owner<0 && !close(d.at))) continue;
-        out.byte(d.owner+1);out.point(d.at);out.pile(d.load.count);
+        if(!d.active() || (!d.sealed && !close(d.at))) continue;
+        out.byte(d.owner+1);out.point(location(state,d));out.byte(d.sealed);out.byte(d.carrier+1);
+        if(!d.sealed || d.owner==owner) out.pile(d.load.count);
     }
     out.byte(255);
     for(const auto& e:state.effects)
@@ -204,7 +207,15 @@ bool decode(std::span<const std::uint8_t> data,const Land& land,Frame& out)
         if(key==255) break;
         if(key>CrewSize) return false;
         Pickup d;
-        d.owner=key-1;d.at=in.point();in.pile(d.load.count);
+        d.owner=key-1;d.at=in.point();d.sealed=in.byte(1)!=0;d.carrier=in.byte(CrewSize)-1;
+        if(!in.ok) return false;
+        if(d.carrier>=0 && (!d.sealed || d.carrier==d.owner || !s.crew[d.carrier].here ||
+            carriedBy(s,d.carrier)>=0)) return false;
+        if(!d.sealed || d.owner==local.owner)
+        {
+            in.pile(d.load.count);
+            if(d.load.empty()) return false;
+        }
         s.drops.push_back(d);
     }
     while(in.ok)

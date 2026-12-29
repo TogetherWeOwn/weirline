@@ -139,21 +139,6 @@ int patient(const State& state,const Land& land,int id)
     }
     return -1;
 }
-int parcel(const State& state,const Land& land,Vec p)
-{
-    int index=-1;
-    float best=Interact;
-    for(int k=0;k<int(state.drops.size());++k)
-    {
-        const auto& d=state.drops[k];
-        if(!d.load.empty() && distance(p,d.at)<=best && land.visible(p,d.at))
-        {
-            index=k;
-            best=distance(p,d.at);
-        }
-    }
-    return index;
-}
 bool lamplighterAlive(const Land& land,const State& state)
 {
     for(int i=0;i<int(land.spawns.size());++i)
@@ -260,17 +245,13 @@ int Game::join()
     }
     return -1;
 }
-void Game::drop(const Bag& bag,Vec at,int owner)
-{
-    if(bag.empty()) return;
-    for(auto& d:state.drops) if(d.load.empty()) { d={at,bag,owner};return; }
-    state.drops.push_back({at,bag,owner});
-}
 void Game::leave(int id)
 {
     if(!valid(id)) return;
     auto& p=state.crew[id];
-    drop(p.bag,p.at,id);
+    setDown(id);
+    drop(p.bag,p.at,id,p.hp<=0);
+    for(auto& d:state.drops) if(d.owner==id) d.owner=-1;
     p={};
     orders[id]={};
 }
@@ -319,11 +300,26 @@ bool Game::store(Camp next)
 bool Game::spend(int id,Deal op,int item,int revision)
 {
     auto& p=state.crew[id];
-    const Result verdict=transact(state.camp,p.bag,save,{revision,op,item,id+1});
+    const int cargo=op==Deal::Bank || op==Deal::SignalRescue ? carriedBy(state,id) : -1;
+    Bag joint;
+    if(cargo>=0)
+    {
+        if(op==Deal::SignalRescue && !p.bag.count[Flare]) return false;
+        joint=p.bag;
+        for(int i=0;i<Goods;++i) joint.count[i]+=state.drops[cargo].load.count[i];
+    }
+    const Result verdict=transact(state.camp,cargo>=0?joint:p.bag,save,{revision,op,item,id+1});
     if(verdict!=Result::Good)
     {
         p.message(report(verdict));
         return false;
+    }
+    if(cargo>=0)
+    {
+        const int recipient=state.drops[cargo].owner;
+        if(valid(recipient)) state.crew[recipient].message("Your pack arrived at the home locker",6);
+        state.drops[cargo]={};
+        p.bag={};
     }
     effect(Cue::Trade,p.at,p.at,id);
     switch(op)
@@ -354,22 +350,10 @@ bool Game::use(int id)
     auto& p=state.crew[id];
     const int friendId=patient(state,land,id);
     if(friendId>=0) return begin(p,Task::Revive,friendId,state.camp.trained(Skill::Triage)?1.2f:1.9f);
-    const int index=parcel(state,land,p.at);
+    const int index=parcel(state,land,p.at,id);
     const int site=closest(land,p.at);
-    if(index>=0 && (site<0 || distance(state.drops[index].at,p.at)<=distance(land.sites[site].at,p.at)+.05f))
-    {
-        auto& loot=state.drops[index].load;
-        bool picked=false;
-        for(int i=0;i<Goods;++i)
-            while(loot.count[i]>0 && p.bag.put(i,1,state.camp))
-            {
-                --loot.count[i];
-                picked=true;
-            }
-        p.message(loot.empty()?"Pack recovered":picked?"Some items still on the ground":"Make space in your pack");
-        if(picked) effect(Cue::Collect,p.at,p.at,id);
-        return picked;
-    }
+    if(index>=0 && (site<0 || distance(location(state,state.drops[index]),p.at)<=distance(land.sites[site].at,p.at)+.05f))
+        return retrieve(id,index);
     if(site<0) return false;
     const auto& s=land.sites[site];
     const Camp& c=state.camp;
@@ -530,7 +514,7 @@ void Game::finish(int id)
         effect(Cue::Collect,p.at,p.at,id);
         break;
     case Task::Extract:
-        if(!p.bag.empty() && !spend(id,Deal::Bank,0,state.camp.revision)) return;
+        if((!p.bag.empty() || carriedBy(state,id)>=0) && !spend(id,Deal::Bank,0,state.camp.revision)) return;
         p.at=Home;
         restore(p);
         p.message("Ropewalk   /   Cargo safe",4);
@@ -633,7 +617,12 @@ bool Game::act(int id,Button key,int arg,int revision)
     Runner& p=state.crew[id];
     if(!ready(p))
     {
-        if(key==Button::Recall) { p.fallen=Tick; return true; }
+        if(key==Button::Recall && (arg==0 || arg==1))
+        {
+            if(arg==1) p.clinic=-1;
+            p.fallen=Tick;
+            return true;
+        }
         return false;
     }
     if(key==Button::Close)
@@ -655,6 +644,7 @@ bool Game::act(int id,Button key,int arg,int revision)
     if(key==Button::Guide) return toggle(Page::Guide);
     if(key==Button::Use) return p.panel==Page::Field && use(id);
     if(key==Button::TakeAll) return claim(id,-1);
+    if(key==Button::SetDown && p.panel==Page::Bag && arg==0) return setDown(id);
     if(arg<0 || arg>=Goods) return false;
     if(key==Button::Take) return claim(id,arg);
     if(key==Button::Treat || (key==Button::Consume && p.panel==Page::Bag))
@@ -739,11 +729,16 @@ bool Game::act(int id,Button key,int arg,int revision)
                 {
                     p.message("Bring everyone home and bank all bags");return false;
                 }
+            for(const auto& d:state.drops) if(d.carrier>=0)
+            {
+                p.message("Deliver the rescued pack to the locker first");return false;
+            }
             if(!spend(id,Deal::Rest,0,revision)) return false;
             populate();
             for(auto& mate:state.crew) if(mate.here)
             {
                 close(mate);
+                mate.clinic=-1;
                 restore(mate);
                 mate.message("Shift "+std::to_string(state.camp.day)+"   /   "+weather(state.camp.day));
             }
@@ -784,6 +779,14 @@ bool Game::act(int id,Button key,int arg,int revision)
         if(key==Button::Travel && unlocked(state.camp,arg)) return begin(p,Task::Return,arg,1.7f);
         break;
     case Page::Clinic:
+        if(land.sites[p.site].kind!=Site::Clinic) return false;
+        if(key==Button::Rally && !arg)
+        {
+            p.clinic=p.site;
+            p.message(std::string("Return set  /  ")+land.sites[p.site].name);
+            effect(Cue::Aid,p.at,p.at,id);
+            return true;
+        }
         if(key==Button::Heal)
         {
             restore(p);
