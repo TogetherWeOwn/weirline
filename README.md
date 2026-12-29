@@ -20,6 +20,14 @@ Clear a route north from the glacial well before you start the pump. You have 17
 
 After the charge, take the summit tram to approach the Auger from the north. Step across its line before the ice breaks. Collect its battery at the drill spindle and extract. If the battery is lost, the refrigerated case nearby holds one spare per shift.
 
+## Tollwater
+
+Deliver the cold cell to open South Quay at the slipway. Pack a porcelain fuse to disconnect each breaker in one second. On the chart, select **Passages** to mark the canal, arcade and freight breakers. The **All rails safe** indicator appears when the third breaker goes dark.
+
+At the weighbridge, step back from the Weighmaster's three impact marks. Defeat it and take the freight seal from the bonded safe. Head south to the Dispatch hoist. Deliver the banked seal under **Freight release** to open East Dispatch.
+
+If you lose the seal, check the crew and their packs first. A new shift clears abandoned packs. If the safe is empty and nobody has the seal, bring everyone home and bank all cargo. At the home locker, open **Shift** and confirm **Next shift**. The safe refills, all three rails turn on and the Weighmaster returns.
+
 ## Fieldwork
 
 Open the contract board and choose Fieldwork. The crew earns pay for surveying, emptying cases and hunting. Pick a line to track its area. Each job pays once per shift. The field pack shows the same progress while away. Stand still at a survey tripod to record a reading. The sound draws nearby patrols. If you move or take a hit, try again.
@@ -28,6 +36,6 @@ The Training tab at a board shows which lessons your renown has unlocked. Spend 
 
 ## Build and test
 
-Run `python -B Tools/check.py` in a clean checkout with Python 3.11 or later and a current C++20 compiler. The checks include a trip from an empty locker through both machine rooms, the headland and the high basin with regular movement and inventory commands. Losing a pack, leaving a crew and interrupted saves have separate checks. Use `--sanitize` with Clang on Linux. See [Setup](Docs/Setup.md) for Windows builds and private art.
+Run `python -B Tools/check.py` in a clean checkout with Python 3.11 or later and a current C++20 compiler. The checks take a new character from Ropewalk through both machine rooms, the headland, High Basin and Tollwater. Separate tests cover lost packs, crew departures and interrupted saves. Use `--sanitize` with Clang on Linux. See [Setup](Docs/Setup.md) for Windows builds and private art.
 
 Field tests with local processes check the shared simulation and the network protocol. Public hosting, account identity and long-distance connections need separate verification.
