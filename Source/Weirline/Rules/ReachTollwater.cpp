@@ -75,7 +75,7 @@ void Land::tollwater()
     stop("Tide office",Site::Orders,15,79,36);
     stop("Quay transfer",Site::Ferry,9,85,MarketArt+42);
     stop("Quay boat",Site::Mooring,17,85,34);
-    stop("Canal infirmary",Site::Clinic,23,79,25);
+    stop("Canal infirmary",Site::Clinic,20,79,25);
     supply("Rail fitter's roll",33,79,20);
     supply("Quay provisions",25,88,21);
 
