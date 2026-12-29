@@ -176,6 +176,7 @@ bool decode(std::span<const std::uint8_t> data,const Land& land,Frame& out)
     Frame local;
     local.owner=in.byte(CrewSize-1);
     auto& s=local.state;
+    s.allCargoVisible=false;
     s.frame=in.number();
     s.time=in.word();
     s.heat.pressure=in.word();

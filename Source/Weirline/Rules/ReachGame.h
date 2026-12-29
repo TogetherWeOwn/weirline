@@ -138,6 +138,7 @@ struct State
     std::vector<Pickup> drops;
     std::vector<Effect> effects;
     int frame=0, time=0;
+    bool allCargoVisible=true;
 };
 int closest(const Land& land,Vec p);
 struct SiteAction

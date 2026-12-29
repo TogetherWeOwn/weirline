@@ -60,10 +60,19 @@ float travel(Vec a,Vec b,bool span)
 struct Directions
 {
     const Land& land;
-    const Camp& camp;
+    const State& state;
     const Runner& p;
     Zone area;
-    const Heat& heat;
+    const Camp& camp=state.camp;
+    bool contains(int index,int material) const
+    {
+        const auto& t=land.sites[index];
+        if(t.kind!=Site::Cache || camp.visited.test(index)) return false;
+        if(material<0) return true;
+        if(!cacheSupply(t.group,material)) return false;
+        auto it=camp.partial.find(index);
+        return it==camp.partial.end() || it->second[material]>0;
+    }
     int nearest(Site kind,int group=-1,int material=-1) const
     {
         float best=1e6f;
@@ -74,14 +83,8 @@ struct Directions
             if(t.kind!=kind || zone(t.at)!=area || (group>=0 && t.group!=group)) continue;
             if(kind==Site::Survey && camp.visited.test(i)) continue;
             if(kind==Site::Cache && t.group==24 && group!=24 && (liveCount(land,camp) || weigherAlive(land,camp))) continue;
-            if(kind==Site::Cache && (camp.visited.test(i) ||
-               (material>=0 && !cacheSupply(t.group,material)) ||
+            if(kind==Site::Cache && (!contains(i,material) ||
                (t.group==10 && !(camp.signal&bit(6))) || (t.group==13 && !(camp.signal&bit(11))) || (t.group==19 && !(camp.signal&bit(13))))) continue;
-            if(material>=0)
-            {
-                auto search=camp.partial.find(i);
-                if(search!=camp.partial.end() && !search->second[material]) continue;
-            }
             const float length=travel(p.at,t.at,camp.has(Winch));
             if(length<best) {best=length;choice=i;}
         }
@@ -96,7 +99,7 @@ struct Directions
             return camp.done(13)?nearest(Site::Ferry):headland();
         }
         if(p.bag.count[Battery]) return hoist();
-        if(!(camp.signal&bit(12))) return nearest(heat.pressure?Site::MastHead:Site::Source);
+        if(!(camp.signal&bit(12))) return nearest(state.heat.pressure?Site::MastHead:Site::Source);
         if(!(camp.signal&bit(13))) return nearest(Site::Engine);
         int chest=nearest(Site::Cache,19,Battery);
         return chest>=0?chest:hoist();
@@ -219,7 +222,15 @@ struct Directions
             if(camp.stock[part.kind]<part.amount) return supplies(part.kind);
         return area==Zone::Lowlands?nearest(Site::Workbench):hoist();
     }
-    int contract(int j) const
+    bool exhausted(int item) const
+    {
+        if(item==Key) return !matronAlive(land,state);
+        if(item!=Core && item!=Helix && item!=Battery && item!=FreightSeal) return false;
+        for(int i=0;i<int(land.sites.size());++i)
+            if(contains(i,item)) return false;
+        return true;
+    }
+    Route contract(int j) const
     {
         auto need=jobs()[j].delivery;
         if(camp.stock[need.kind]>=need.amount) return area==Zone::Lowlands?nearest(Site::Orders):hoist();
@@ -227,17 +238,36 @@ struct Directions
         if(p.bag.count[need.kind]) return hoist();
         if(need.kind==Coat || need.kind==Heater || need.kind==Gauge || need.kind==Flare || need.kind==Boots || need.kind==Ration)
             return assembly(need.kind);
+        if(area==Zone::Lowlands)
+        {
+            int item=need.kind;
+            if(item==Helix && camp.done(12) && !(camp.signal&bit(7)) && !camp.stock[Key])
+            {
+                if(p.bag.count[Key]) return hoist();
+                item=Key;
+            }
+            if(exhausted(item))
+            {
+                const int locker=nearest(Site::Store);
+                if(!state.allCargoVisible) return {locker,RouteHint::CheckCrew};
+                for(const auto& mate:state.crew)
+                    if(mate.here && mate.bag.count[item]) return {locker,RouteHint::CheckCrew};
+                for(const auto& drop:state.drops)
+                    if(drop.load.count[item]) return {locker,RouteHint::CheckCrew};
+                return {locker,RouteHint::NextShift};
+            }
+        }
         return supplies(need.kind);
     }
 };
 }
 
-int objective(const Land& land,const State& s,int who,Focus focus)
+Route guidance(const Land& land,const State& s,int who,Focus focus)
 {
     const Camp& c=s.camp;
     const auto& p=s.crew[who];
     const auto area=zone(p.at);
-    const Directions d{land,c,p,area,s.heat};
+    const Directions d{land,s,p,area};
     if(area==Zone::Glacier && s.heat.pressure) return d.summit();
     if(focus.active(s))
     {
@@ -267,11 +297,9 @@ int objective(const Land& land,const State& s,int who,Focus focus)
     for(int j=0;j<int(jobs().size());++j)
         if(c.signedUp(j)) return d.contract(j);
     for(int i=Cable;i<=Chip;++i) if(p.bag.count[i]) return d.hoist();
-    if(!c.done(12) && c.has(Dynamo) && !(c.signal&bit(6))) return d.deeper();
+    if(!c.done(12) && c.has(Dynamo)) return d.contract(12);
     if(!c.done(12)) return d.nearest(Site::Orders);
-    if(!c.done(13)) return c.stock[Helix]?d.nearest(Site::Orders):d.headland();
-    if(!c.done(18)) return c.stock[Battery]?d.nearest(Site::Orders):d.summit();
-    if(!c.done(22)) return c.stock[FreightSeal]?d.nearest(Site::Orders):d.freight();
+    for(int j:{13,18,22}) if(!c.done(j)) return d.contract(j);
     for(int k=1;k<=3;++k) if(!unlocked(c,k)) return d.nearest(Site::Beacon,k);
     return -1;
 }
