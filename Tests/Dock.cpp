@@ -173,6 +173,34 @@ void pump()
     assert(std::string_view(dockCargo(g.land,g.state,1,Bay::West))=="STORED");
 }
 
+void suppliesBesidePump()
+{
+    Disk disk;
+    Game g(disk,legacy());
+    clearYard(g);
+    auto& p=g.state.crew[g.join()];
+    const int east=indexOf(g.land,"East drain");
+    p.at=g.land.sites[east].at;
+    const auto& c=g.state.camp;
+    while(p.bag.put(Scrap,1,c)) {}
+    const auto full=p.bag;
+    Pickup supplies;
+    supplies.at=p.at;
+    supplies.load.count[Scrap]=2;
+    g.state.drops.push_back(supplies);
+    assert(g.act(0,Button::Use));
+    assert(p.task==Task::Divert && p.bag==full);
+    assert(g.state.drops[0].load.count[Scrap]==2);
+    advance(g);
+    assert(c.rig.drained==Bay::East);
+    --p.bag.count[Scrap];
+    assert(g.act(0,Button::Use));
+    assert(p.bag==full && g.state.drops[0].load.count[Scrap]==1);
+    p.bag={};
+    assert(g.act(0,Button::Use));
+    assert(!g.state.drops[0].active() && p.bag.count[Scrap]==1);
+}
+
 void press()
 {
     Disk disk;
@@ -413,6 +441,7 @@ int main()
     records();
     passage();
     pump();
+    suppliesBesidePump();
     press();
     movement();
     lostAfterBank();

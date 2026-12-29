@@ -15,7 +15,7 @@ struct Record final : Register
     }
 };
 
-void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pause=0,Record out={},int kit=-1)
+void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pause=0,Record out={},int kit=-1,bool suppliesAtPump=false)
 {
     const bool fromDock=journey==checks::Itinerary::Dock || journey==checks::Itinerary::SplitDock;
     const bool dock=fromDock || journey==checks::Itinerary::Complete;
@@ -60,6 +60,15 @@ void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pau
         {
             ++rises;
             const std::string_view view=order.sample;
+            if(suppliesAtPump && view=="eastflood")
+            {
+                Pickup loose;
+                for(const auto& site:g.land.sites)
+                    if(site.kind==Site::Pump && site.group==int(Bay::East)) loose.at=site.at;
+                assert(zone(loose.at)==Zone::Dock && g.land.open(loose.at,true));
+                loose.load.count[Scrap]=1;
+                g.state.drops.push_back(loose);
+            }
             if(view=="westflood" || view=="westfloor" || view=="eastflood" || view=="eastfloor")
             {
                 const bool flooded=view.ends_with("flood");
@@ -161,6 +170,7 @@ void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pau
                         drive(0,checks::Itinerary::Dock,7,out);
                         drive(29,checks::Itinerary::SplitDock,0,out);
                         drive(81,checks::Itinerary::SplitDock,2,out);
+                        drive(0,checks::Itinerary::SplitDock,0,out,-1,true);
                         drive(0,checks::Itinerary::Dock,27,out,((Automatic-Carbine)<<16)|fittingBit(Automatic,Stock));
                     }
                 }
