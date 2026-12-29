@@ -285,7 +285,16 @@ static void cargo()
     assert(g.act(1,Button::Submit,22,c.revision));
     assert(!g.act(1,Button::Submit,22,c.revision));
     assert(c.done(22) && !c.stock[FreightSeal] && unlocked(c,9));
-    assert(guidance(g.land,g.state,0).hint==RouteHint::None);
+    const int board=indexOf(g.land,Site::Orders,0,Zone::Lowlands);
+    for(int seat:{0,1})
+    {
+        assert(decode(encode(g.state,seat),g.land,client));
+        for(const auto* state:{&g.state,&client.state})
+        {
+            const Route next=guidance(g.land,*state,seat);
+            assert(next.site==board && next.hint==RouteHint::LiftContract);
+        }
+    }
     const auto latest=unpack(disk.last);
     assert(latest && unlocked(*latest,9));
     Bag bag;

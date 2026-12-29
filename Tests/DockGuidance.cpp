@@ -106,6 +106,7 @@ int main()
     c.stock[Regulator]=0;
     c.finished|=bit(LiftJob);
     c.accepted=0;
+    assert(guidance(land,s,0).site<0 && guidance(land,s,0).hint==RouteHint::None);
     p.panel=Page::Store;
     const auto locker=menu(land,s,0,2,{});
     assert(locker.rows.at(1).icon==Regulator && locker.rows.at(1).status=="FITTED");
