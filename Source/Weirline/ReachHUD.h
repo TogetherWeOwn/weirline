@@ -36,6 +36,7 @@ public:
     virtual void DrawHUD() override;
     bool Pick(bool bAlt,bool bHover);
     Weirline::Reach::Vec MouseAim(float X,float Y) const;
+    void ReportSound() const;
     bool Ready() const { return bLoaded; }
 private:
     UPROPERTY()

@@ -1,0 +1,240 @@
+#pragma once
+
+#include "../Rules/ReachMenu.h"
+#include <algorithm>
+#include <optional>
+#include <string_view>
+
+namespace Weirline::Reach::checks
+{
+struct Position
+{
+    int tab,row;
+    bool alternate;
+    bool confirm;
+};
+inline std::optional<Position> findOption(const Land& land,const State& state,int owner,Button b,int id)
+{
+    int count=1;
+    for(int tab=0;tab<count;++tab)
+    {
+        const auto page=menu(land,state,owner,tab,{});
+        count=int(page.tabs.size());
+        for(int i=0;i<int(page.rows.size());++i)
+        {
+            const auto& row=page.rows[i];
+            for(auto* op:{&row.primary,&row.secondary})
+                if(op->kind==Local::Action && op->button==b && op->arg==id)
+                    return Position{tab,i,op==&row.secondary,op->confirm};
+        }
+    }
+    return {};
+}
+
+enum class Status { Move, Press, Capture, Failed, Done };
+struct Order
+{
+    Status status=Status::Move;
+    Input steer{};
+    Button key=Button::Close;
+    int value=0;
+    const char* sample="";
+};
+inline Order key(Button b,int id=0) { return {Status::Press,{},b,id}; }
+inline Order image(const char* label) { return {Status::Capture,{},Button::Close,0,label}; }
+inline Order fail(const char* why) { return {Status::Failed,{},Button::Close,0,why}; }
+
+class Voyage
+{
+    enum class Kind { Visit, Push, Photo };
+    struct Stop
+    {
+        Kind kind;
+        const char* label;
+        Button button=Button::Use;
+        int id=0;
+    };
+    std::vector<Stop> schedule;
+    std::vector<Vec> route;
+    int leg=0;
+    int started=0;
+    int target=-1;
+    bool arrival=false;
+    bool ambush=false;
+    bool fight=false;
+    bool crossing=false;
+
+    void go(const char* name) { schedule.push_back({Kind::Visit,name}); }
+    void photo(const char* name) { schedule.push_back({Kind::Photo,name}); }
+    void push(Button b,int id) { schedule.push_back({Kind::Push,"",b,id}); }
+    void craft(int item) { go("Machine bench");push(Button::Make,item); }
+    void load(const char* cache,const char* lift="Ropewalk hoist")
+    {
+        go(cache);
+        push(Button::TakeAll,0);
+        go(lift);
+    }
+    void onward(int frame)
+    {
+        ++step;
+        target=-1;
+        route.clear();
+        leg=0;
+        arrival=false;
+        started=frame;
+    }
+
+    std::optional<Order> defend(const Land& land,const State& s,const Runner& p)
+    {
+        int enemy=-1;
+        float range=weapon(p.gun).range-1;
+        for(int i=0;i<int(s.threats.size());++i)
+        {
+            const auto& f=s.threats[i];
+            float d=distance(f.at,p.at);
+            if(f.hp>0 && d<range && land.visible(p.at,f.at)) {range=d;enemy=i;}
+        }
+        if(enemy<0)
+        {
+            if(p.hp<72 && (p.dressings || p.bag.count[Wrap])) return key(Button::Treat);
+            return {};
+        }
+        Vec aim=(s.threats[enemy].at-p.at).unit();
+        if(p.clip+p.reserve+p.bag.count[weapon(p.gun).ammo]==0)
+        {
+            if(range>1.8f) return Order{Status::Move,{aim,aim,true,false,false}};
+            if(p.cooldown>0 || p.reload>0 || p.recovery>0) return Order{Status::Move,{{},aim}};
+            auto melee=key(Button::Melee);melee.steer.aim=aim;return melee;
+        }
+        Vec dodge{};
+        for(int i=0;i<int(s.threats.size());++i)
+        {
+            const auto& f=s.threats[i];
+            if(f.stance!=Stance::Windup || !species(land.spawns[i].type).ranged || distance(p.at,f.marked)>2.7f) continue;
+            const Vec sidestep={-aim.y,aim.x};
+            for(Vec dir:{sidestep,sidestep*(-1.f),aim,aim*(-1.f)})
+                if(land.sweep(p.at,p.at+dir*2.85f,s.camp.has(Winch)) &&
+                   (p.at-f.marked).dot(dir)>=-.05f) {dodge=dir;break;}
+        }
+        Order o{Status::Move,{dodge,aim,false,true,dodge.size()==0}};
+        if(!ambush && p.confirmed>0 && zone(p.at)==Zone::Lowlands)
+        {
+            ambush=true;
+            o.status=Status::Capture;o.sample="skirmish";
+        }
+        else if(!fight && land.spawns[enemy].type==Hostile::Matron &&
+                s.threats[enemy].stance==Stance::Windup)
+        {
+            fight=true;
+            o.status=Status::Capture;o.sample="matron";
+        }
+        return o;
+    }
+public:
+    int step=0;
+    Voyage()
+    {
+        go("Contract board");photo("contracts");push(Button::Accept,0);
+        load("Line crew's trunk");
+        go("Contract board");push(Button::Submit,0);
+        craft(Winch);photo("winch");
+        load("Dredge lockbox");
+        load("Mooring locker");
+        load("Barge hold");
+        craft(Bench);
+        load("Timber rack","Marsh barge");
+        craft(Pack);
+        load("Porcelain cases","East ferry");
+        craft(Furnace);
+        load("Greenhouse chest","East ferry");
+        craft(Armor);
+        load("Furnace ash","East ferry");
+        load("Firebox","Canal skiff");
+        load("Foundry cache","East ferry");
+        craft(Automatic);photo("armory");
+        go("Home locker");push(Button::Equip,Automatic);
+        load("Railman's kit","Canal skiff");
+        go("Hoist to the condenser");photo("condenser");
+        go("Drain switch");go("Pressure switch");photo("switches");
+        go("Cooling tank");photo("valve");push(Button::TakeAll,0);
+        go("Service shaft");
+        craft(Dynamo);photo("dynamo");
+        for(int i=0;i<4;++i) push(Button::Make,RifleAmmo);
+        go("Home locker");push(Button::PackStack,RifleAmmo);push(Button::PackStack,RifleAmmo);
+        go("Contract board");push(Button::Accept,12);
+        go("Hoist to the condenser");
+        go("Pressure doors");photo("vault");
+        go("Main turbine");photo("turbine");
+        go("Emergency lift");photo("safe");
+        go("Contract board");push(Button::Submit,12);photo("complete");
+    }
+    Order next(const Land& land,const State& s,int me)
+    {
+        const auto& p=s.crew[me];
+        if(!p.here || p.hp<=0 || s.frame-started>3000) return fail("stalled");
+        if(p.task!=Task::Free) return {};
+        if(step>=int(schedule.size()))
+            return s.camp.done(12) && s.camp.has(Winch) && s.camp.stock[Key] && !matronAlive(land,s) ?
+                Order{Status::Done}:fail("outcome");
+        const auto& stop=schedule[step];
+        if(stop.kind==Kind::Push)
+        {
+            if(!findOption(land,s,me,stop.button,stop.id)) return fail("unavailable choice");
+            onward(s.frame);
+            return key(stop.button,stop.id);
+        }
+        if(stop.kind==Kind::Photo)
+        {
+            onward(s.frame);
+            return image(stop.label);
+        }
+        if(arrival)
+        {
+            const auto& item=land.sites[target];
+            if((item.kind==Site::Cache && p.panel!=Page::Loot) ||
+               (item.kind==Site::Mooring && (distance(Home,p.at)>1.f || !p.bag.empty())) ||
+               (item.kind==Site::Ladder && distance(p.at,item.to)>1.f) ||
+               (item.kind==Site::Beacon && !(s.camp.signal&bit(item.group))) ||
+               (item.kind==Site::Engine && !p.bag.count[Core]))
+                return fail(stop.label);
+            onward(s.frame);
+            return {};
+        }
+        if(p.panel!=Page::Field) return key(Button::Close);
+        const bool available=s.camp.has(Winch);
+        if(target<0)
+        {
+            for(int i=0;i<int(land.sites.size());++i)
+                if(std::string_view(stop.label)==land.sites[i].name) {target=i;break;}
+            if(target<0) return fail("unknown goal");
+            route=land.path(p.at,land.sites[target].at,available);
+            if(route.empty()) return fail(stop.label);
+        }
+        if(auto protection=defend(land,s,p)) return *protection;
+        while(leg<int(route.size()) && distance(route[leg],p.at)<.13f) ++leg;
+        if(leg<int(route.size()))
+        {
+            const Vec goal=route[leg];
+            Vec move=goal-p.at;
+            if(!land.sweep(p.at,goal,available))
+            {
+                auto detour=land.path(p.at,goal,available);
+                if(detour.empty()) return fail("detour");
+                move=detour.front()-p.at;
+            }
+            move=move.size()>.22f?move.unit():move*4.f;
+            Order o{Status::Move,{move,move,true,false,false}};
+            if(!crossing && p.at.x>78 && p.at.x<82 && p.at.y>81 && p.at.y<87)
+            {
+                o.status=Status::Capture;o.sample="span";
+                crossing=true;
+            }
+            return o;
+        }
+        if(p.cooldown>0 || p.reload>0) return {};
+        if(closest(land,p.at)!=target) return fail("wrong site");
+        arrival=true;
+        return key(Button::Use);
+    }
+};
+}

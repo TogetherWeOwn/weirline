@@ -18,7 +18,9 @@ struct FReachFeed
     TCircularQueue<Event> Play{128};
     TArray<TArray<int16>> Bank;
     std::atomic<int32> Bed{0};
-    std::atomic<int32> Samples{0};
+    std::atomic<int64> Samples{0};
+    std::atomic<int64> Audible{0};
+    std::atomic<int64> Panned{0};
     std::atomic<bool> Mute{false};
 };
 
@@ -60,6 +62,7 @@ public:
         }
         const int32 Bed=Sound->Bed.load();
         const float Goal=Sound->Mute.load()?0.f:.67f;
+        int32 Heard=0,Separate=0;
         for(int32 I=0;I+1<Count;I+=2)
         {
             float Air=0;
@@ -84,9 +87,13 @@ public:
             Master+=(Goal-Master)*.002f;
             Out[I]=FMath::Clamp(Left*Master,-.985f,.985f);
             Out[I+1]=FMath::Clamp(Right*Master,-.985f,.985f);
+            if(FMath::Abs(Out[I])+FMath::Abs(Out[I+1])>.001f) ++Heard;
+            if(FMath::Abs(Out[I]-Out[I+1])>.0001f) ++Separate;
         }
         if(Count%2) Out[Count-1]=0;
         Sound->Samples.fetch_add(Count/2);
+        Sound->Audible.fetch_add(Heard);
+        Sound->Panned.fetch_add(Separate);
         return Count;
     }
 };
@@ -130,7 +137,11 @@ bool UReachAudio::Open(const FString& Path)
     if(GetWorld()->AllowAudioPlayback()) Start();
     return true;
 }
-int32 UReachAudio::SamplesMixed() const { return Feed?Feed->Samples.load():0; }
+void UReachAudio::Report() const
+{
+    if(Feed) UE_LOG(LogTemp,Display,TEXT("Reach stereo frames=%lld active=%lld panned=%lld"),
+        Feed->Samples.load(),Feed->Audible.load(),Feed->Panned.load());
+}
 void UReachAudio::Listen(const R::State& Current,int32 Seat,bool bMuted)
 {
     if(!Feed) return;

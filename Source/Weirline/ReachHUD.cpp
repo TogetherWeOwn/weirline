@@ -21,6 +21,10 @@ void AReachHUD::BeginPlay()
     LoadAtlas();
     Landscape();
 }
+void AReachHUD::ReportSound() const
+{
+    if(Sound) Sound->Report();
+}
 void AReachHUD::LoadAtlas()
 {
     const FString Root=FPaths::ProjectDir()/TEXT("Local/Reach");

@@ -9,6 +9,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "ReachHUD.h"
+#include "Checks/ReachVoyage.h"
 #include "UnrealClient.h"
 
 namespace R=Weirline::Reach;
@@ -75,11 +76,15 @@ struct FReachDrive
         UE_LOG(LogTemp,Display,TEXT("Reach proof %s x=%.2f y=%.2f seat=%d screen=%d task=%d weight=%d delivered=%d cable=%d scrap=%d winch=%d revision=%d hp=%.1f events=%d"),
             Label,P.at.x,P.at.y,PC.Seat(),int(P.panel),int(P.task),P.bag.weight(),Camp.deliveries,
             Camp.stock[R::Cable],Camp.stock[R::Scrap],int(Camp.has(R::Winch)),Camp.revision,P.hp,Events);
+        UE_LOG(LogTemp,Display,TEXT("Reach state %s gun=%d hp=%.1f kills=%d built=%llu circuit=%llu completed=%llu coins=%d core=%d keys=%d frame=%d"),
+            Label,P.gun,P.hp,P.kills,uint64(Camp.built),uint64(Camp.signal),uint64(Camp.finished),Camp.coins,
+            P.bag.count[R::Core],Camp.stock[R::Key],PC.Snapshot()->frame);
         if(Images) FScreenshotRequest::RequestScreenshot(Folder/(FString(Label)+TEXT(".png")),false,false);
         Step();
     }
     void Exit(AReachController& PC,bool Pass)
     {
+        if(const auto* View=Cast<AReachHUD>(PC.GetHUD())) View->ReportSound();
         if(Pass)
         {
             UE_LOG(LogTemp,Display,TEXT("Reach drive complete %s phase=%d input=%d"),*Trial,Phase,Events);
@@ -93,11 +98,66 @@ struct FReachDrive
         Done=true;
         UKismetSystemLibrary::QuitGame(&PC,&PC,EQuitPreference::Quit,false);
     }
+    TUniquePtr<R::checks::Voyage> Course;
+    int32 SeenFrame=-1;
+    double LastPress=-1;
+    void SteerTrip(AReachController& PC)
+    {
+        if(!Course) Course=MakeUnique<R::checks::Voyage>();
+        const auto& S=*PC.Snapshot();
+        if(SeenFrame==S.frame) return;
+        SeenFrame=S.frame;
+        if(FPlatformTime::Seconds()-LastPress<.082) {PC.Transmit({});return;}
+        const auto Next=Course->next(PC.Geography(),S,PC.Seat());
+        using Status=R::checks::Status;
+        if(Next.status==Status::Done) {Exit(PC,true);return;}
+        if(Next.status==Status::Failed)
+        {
+            UE_LOG(LogTemp,Error,TEXT("Reach cannot finish step=%d reason=%s note=%s"),
+                Course->step,UTF8_TO_TCHAR(Next.sample),UTF8_TO_TCHAR(PC.Self()->note.c_str()));
+            Exit(PC,false);return;
+        }
+        PC.Transmit(Next.steer);
+        if(Next.status==Status::Capture) {Capture(PC,UTF8_TO_TCHAR(Next.sample));return;}
+        if(Next.status!=Status::Press) return;
+        LastPress=FPlatformTime::Seconds();
+        UE_LOG(LogTemp,Display,TEXT("Reach course step=%d action=%d id=%d revision=%d frame=%d"),
+            Course->step,int(Next.key),Next.value,S.camp.revision,S.frame);
+        switch(Next.key)
+        {
+        case R::Button::Use:Press(PC,EKeys::E,EKeys::Gamepad_FaceButton_Bottom);break;
+        case R::Button::Close:Press(PC,EKeys::Escape,EKeys::Gamepad_FaceButton_Right);break;
+        case R::Button::Melee:Press(PC,EKeys::V,EKeys::Gamepad_RightShoulder);break;
+        case R::Button::Treat:Press(PC,EKeys::C,EKeys::Gamepad_DPad_Left);break;
+        default:
+        {
+            const auto Place=R::checks::findOption(PC.Geography(),S,PC.Seat(),Next.key,Next.value);
+            if(!Place) {Exit(PC,false);return;}
+            for(int32 I=0;I<9 && PC.Pane!=Place->tab;++I)
+                Press(PC,EKeys::Right,EKeys::Gamepad_RightShoulder);
+            for(int32 I=0;I<128 && PC.Choice!=Place->row;++I)
+                Press(PC,EKeys::Down,EKeys::Gamepad_DPad_Down);
+            if(PC.Pane!=Place->tab || PC.Choice!=Place->row) {Exit(PC,false);return;}
+            for(int32 I=0;I<(Place->confirm?2:1);++I)
+            {
+                if(Place->alternate) Press(PC,EKeys::R,EKeys::Gamepad_FaceButton_Left);
+                else Press(PC,EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom);
+            }
+            break;
+        }
+        }
+    }
     void Advance(AReachController& PC,float Seconds)
     {
         if(Done) return;
         Age+=Seconds;
         Total+=Seconds;
+        if(Trial==TEXT("voyage") && Phase>0)
+        {
+            if(Total>1100) {Exit(PC,false);return;}
+            if(!FScreenshotRequest::IsScreenshotRequested()) SteerTrip(PC);
+            return;
+        }
         if(Total>68 || Age>15) {Exit(PC,false);return;}
         if(Age<.15f || FScreenshotRequest::IsScreenshotRequested()) return;
         auto& P=*PC.Self();
@@ -157,7 +217,7 @@ void AReachController::BeginDrive()
     FString Trial,Profile;
     if(!FParse::Value(FCommandLine::Get(),TEXT("ReachProof="),Trial) ||
        !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Profile) || !Profile.Contains(TEXT("ReachCheck-"))) return;
-    if(Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("resume")) return;
+    if(Trial!=TEXT("voyage") && Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("resume")) return;
     Drive=MakeShared<FReachDrive>();
     Drive->Trial=Trial;
     Drive->Pad=FParse::Param(FCommandLine::Get(),TEXT("ReachPad"));

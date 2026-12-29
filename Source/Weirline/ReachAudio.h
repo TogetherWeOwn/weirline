@@ -15,7 +15,7 @@ public:
     explicit UReachAudio(const FObjectInitializer& Initializer);
     bool Open(const FString& Path);
     void Listen(const Weirline::Reach::State& Current,int32 Seat,bool bMuted);
-    int32 SamplesMixed() const;
+    void Report() const;
 
 private:
     virtual bool Init(int32& SampleRate) override;
