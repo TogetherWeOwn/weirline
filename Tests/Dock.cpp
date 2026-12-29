@@ -367,7 +367,9 @@ float stride(bool dry,bool gaiters,bool carry,bool sling)
     Game g(disk,legacy());
     clearYard(g);
     auto& p=g.state.crew[g.join()];
-    p.at=DockOrigin+Vec{19,42};
+    p.at=g.land.sites[indexOf(g.land,"West cam cradle")].at;
+    assert(g.land.open(p.at) && g.land.sweep(p.at,p.at+Vec{5,0},false));
+    assert(g.state.camp.rig.wet(p.at) && g.state.camp.rig.wet(p.at+Vec{5,0}));
     if(carry)
     {
         auto& q=g.state.crew[g.join()];
@@ -393,7 +395,7 @@ void movement()
     const auto speed=stride(true,false,false,false);
     const auto wet=stride(false,false,false,false);
     const auto boots=stride(false,true,false,false);
-    assert(wet<.65f*speed && boots>.9f*speed && boots<speed);
+    assert(wet>0 && wet<.65f*speed && boots>.9f*speed && boots<speed);
     assert(stride(true,false,true,true)>1.1f*stride(true,false,true,false));
     Foe boss;
     boss.aim={1,0};
