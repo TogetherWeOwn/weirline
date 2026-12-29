@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -70,6 +71,7 @@ struct Locations
     bool operator==(const Locations&) const=default;
 };
 
+inline constexpr int RecordLimit=16384;
 struct Camp
 {
     int revision=0, coins=24, day=1, renown=0;
@@ -77,6 +79,7 @@ struct Camp
     std::uint64_t built=bit(Carbine);
     std::uint64_t accepted=0, finished=0, signal=0;
     Locations visited{}, cleared{};
+    std::map<int,Pile> partial;
     Pile stock{};
     std::array<int,Dynamo-Armor+1> makers{};
     bool has(int id) const { return kit(id) && (built&bit(id)); }

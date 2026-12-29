@@ -37,7 +37,7 @@ public:
         int64 Sequence=0;
         FString Text;
         if(Status!=Step::Row || !Last.GetColumnValueByIndex(0,Sequence) ||
-           !Last.GetColumnValueByIndex(1,Text) || Text.Len()>1400) return false;
+           !Last.GetColumnValueByIndex(1,Text) || Text.Len()>R::RecordLimit) return false;
         const auto Loaded=R::unpack(TCHAR_TO_UTF8(*Text));
         if(!Loaded || Sequence!=Loaded->revision || Text!=UTF8_TO_TCHAR(R::pack(*Loaded).c_str())) return false;
         Record=*Loaded;

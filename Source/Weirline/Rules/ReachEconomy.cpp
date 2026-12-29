@@ -137,7 +137,7 @@ bool Bag::put(int item,int qty,const Camp& c)
 
 std::string pack(const Camp& c)
 {
-    const bool extended=c.visited.extended() || c.cleared.extended() || c.signal>=bit(7);
+    const bool extended=!c.partial.empty() || c.visited.extended() || c.cleared.extended() || c.signal>=bit(7);
     std::string out=extended?"WL2/":"WL1/";
     auto emit=[&](auto v){out+=std::to_string(v); out+='/';};
     emit(c.revision); emit(c.coins); emit(c.day); emit(c.renown);
@@ -148,13 +148,23 @@ std::string pack(const Camp& c)
     if(extended)
         for(const auto* index:{&c.visited,&c.cleared})
             for(int i=1;i<4;++i) emit(index->segments[i]);
+    if(extended)
+    {
+        emit(c.partial.size());
+        for(const auto& [site,row]:c.partial)
+        {
+            emit(site);
+            for(int i=0;i<Goods;++i) if(row[i]) {emit(i);emit(row[i]);}
+            emit(Goods);
+        }
+    }
     return out;
 }
 
 std::optional<Camp> unpack(const std::string& data)
 {
     const bool extended=data.starts_with("WL2/");
-    if((!extended && !data.starts_with("WL1/")) || data.size()>1400) return {};
+    if((!extended && !data.starts_with("WL1/")) || data.size()>RecordLimit) return {};
     Camp c;
     auto p=data.data()+4;
     const auto end=data.data()+data.size();
@@ -179,6 +189,29 @@ std::optional<Camp> unpack(const std::string& data)
             for(int i=1;i<4;++i) if(!read(index->segments[i])) return {};
             if(index->segments[3]&bit(63)) return {};
         }
+    if(extended)
+    {
+        int count=0,last=-1;
+        if(!read(count) || count<0 || count>Locations::limit) return {};
+        for(int i=0;i<count;++i)
+        {
+            int site=0;
+            if(!read(site) || site<=last || site>=Locations::limit || c.visited.test(site)) return {};
+            last=site;
+            auto& row=c.partial[site];
+            int previous=-1,groups=0;
+            for(;;)
+            {
+                int item=0;
+                if(!read(item) || item<=previous || item>Goods) return {};
+                if(item==Goods) break;
+                if(++groups>4 || kit(item) || !good(item).grams || !read(row[item]) ||
+                   row[item]<1 || row[item]>99) return {};
+                previous=item;
+            }
+            if(!groups) return {};
+        }
+    }
     if(p!=end) return {};
     return c;
 }
@@ -278,6 +311,7 @@ Result propose(Camp& c,Bag& bag,Request r)
     case Deal::Rest:
         ++c.day;
         c.visited={};
+        c.partial.clear();
         c.cleared={};
         break;
     case Deal::Switch:

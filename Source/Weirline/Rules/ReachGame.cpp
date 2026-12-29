@@ -169,12 +169,14 @@ void Game::populate()
     for(int k=0;k<int(land.sites.size());++k)
     {
         const auto& station=land.sites[k];
-        if(station.kind!=Site::Cache || c.visited.test(k)) continue;
+        if(station.kind!=Site::Cache) continue;
         Pile& stock=caches[k];
         for(auto part:Supply[station.group]) stock[part.kind]=part.amount;
         constexpr int extras[]={Coal,RifleAmmo,Cloth,Spirit,Flask,Wrap,Resin,Shells,Lantern};
         int item=extras[int(random()*std::size(extras))];
         stock[item]+=item==RifleAmmo?9:item==Shells?4:1;
+        if(c.visited.test(k)) stock={};
+        else if(auto it=c.partial.find(k);it!=c.partial.end()) stock=it->second;
     }
     paths.assign(land.spawns.size(),{});
     state.threats.assign(land.spawns.size(),{});
@@ -445,12 +447,14 @@ bool Game::claim(int id,int item)
         }
     }
     if(bag==p.bag) {p.message("Make space in your pack");return false;}
-    if(!state.camp.visited.test(index))
+    Camp next=state.camp;
+    if(after==Pile{})
     {
-        Camp next=state.camp;
         next.visited.mark(index);
-        if(!store(next)) {p.message(report(Result::Offline));return false;}
+        next.partial.erase(index);
     }
+    else next.partial[index]=after;
+    if(!store(std::move(next))) {p.message(report(Result::Offline));return false;}
     p.bag=bag;
     caches[index]=after;
     refresh(index);

@@ -79,6 +79,11 @@ struct Directions
             if(kind==Site::Cache && (camp.visited.test(i) ||
                (material>=0 && !cacheSupply(t.group,material)) ||
                (t.group==10 && !(camp.signal&bit(6))))) continue;
+            if(material>=0)
+            {
+                auto search=camp.partial.find(i);
+                if(search!=camp.partial.end() && !search->second[material]) continue;
+            }
             const float length=travel(p.at,t.at,camp.has(Winch));
             if(length<best) {best=length;choice=i;}
         }
@@ -295,7 +300,7 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             const int cat=cache?1:site.kind==Site::Beacon || site.kind==Site::Engine || site.kind==Site::Ladder?2:0;
             if(tab!=cat) continue;
             add({cache?Pack:site.kind==Site::Mooring?Winch:Compass,site.name,
-                cache && c.visited.test(i)?"OPENED":to_string(int(distance(p.at,site.at)))+" m",
+                cache && c.visited.test(i)?"EMPTY":cache && c.partial.contains(i)?"PARTIAL":to_string(int(distance(p.at,site.at)))+" m",
                 district(site.at),pin(i)});
         }
         break;

@@ -172,7 +172,7 @@ bool decode(std::span<const std::uint8_t> data,const Land& land,Frame& out)
     auto& s=local.state;
     s.frame=in.number();
     s.time=in.word();
-    const auto c=unpack(in.text(1400));
+    const auto c=unpack(in.text(RecordLimit));
     if(!in.ok || !c || s.time>=32400) return false;
     s.camp=*c;
     for(int id=0;id<CrewSize;++id) in.runner(s.crew[id],id==local.owner,land);
