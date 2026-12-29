@@ -173,8 +173,8 @@ void Game::restore(Runner& p)
     p.bleeding=p.fallen=p.hurt=p.reload=p.cooldown=p.recovery=0;
     p.vest=state.camp.has(Armor)?65.f:0.f;
     p.dressings=state.camp.has(Cot)?3:1;
-    p.reserve=weapon(p.gun).start;
-    p.clip=magazine(state.camp,p.gun);
+    p.reserve=fieldReserve(state.camp,p);
+    p.clip=capacity(state.camp,p,p.gun);
 }
 void Game::populate()
 {
@@ -644,6 +644,7 @@ bool Game::act(int id,Button key,int arg,int revision)
     if(key==Button::Guide) return toggle(Page::Guide);
     if(key==Button::Use) return p.panel==Page::Field && use(id);
     if(key==Button::TakeAll) return claim(id,-1);
+    if(key==Button::Attach || key==Button::Detach || key==Button::LoadKit) return fit(id,key,arg);
     if(key==Button::SetDown && p.panel==Page::Bag && arg==0) return setDown(id);
     if(arg<0 || arg>=Goods) return false;
     if(key==Button::Take) return claim(id,arg);
@@ -690,8 +691,8 @@ bool Game::act(int id,Button key,int arg,int revision)
        sheltered(p.at) && arg>=Carbine && arg<=Longshot && state.camp.has(arg))
     {
         p.gun=arg;
-        p.clip=magazine(state.camp,p.gun);
-        p.reserve=weapon(p.gun).start;
+        p.clip=capacity(state.camp,p,p.gun);
+        p.reserve=fieldReserve(state.camp,p);
         p.reload=p.recovery=p.cooldown=0;
         p.message(std::string("Equipped  /  ")+good(arg).name);
         return true;
@@ -702,7 +703,7 @@ bool Game::act(int id,Button key,int arg,int revision)
         if(key==Button::Reload)
         {
             const auto& w=weapon(p.gun);
-            if(p.clip>=magazine(state.camp,p.gun)) return false;
+            if(p.clip>=capacity(state.camp,p,p.gun)) return false;
             if(!p.reserve && !p.bag.count[w.ammo]) {p.message("No matching rounds");return false;}
             p.reload=reloadSeconds(state.camp,p.gun);
             effect(Cue::Reload,p.at,p.at,id);

@@ -26,7 +26,7 @@ struct FReachDraw
     float Y;
     int32 Group,Index;
 };
-enum class EReachInk : uint8 { Surface, Hall, Vault, Span, Banks, Buildings, Cast, Items, Type, Light, Headland, Rangers, Littoral, Soundings, Glacier, Foundry, Frostkin, Count };
+enum class EReachInk : uint8 { Surface, Hall, Vault, Span, Banks, Buildings, Cast, Items, Type, Light, Headland, Rangers, Littoral, Soundings, Glacier, Foundry, Frostkin, Faces, Plates, Count };
 
 UCLASS()
 class AReachHUD : public AHUD

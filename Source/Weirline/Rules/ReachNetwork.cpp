@@ -48,7 +48,7 @@ struct Output
         fine(p.vest);fine(p.stamina);fine(p.water);fine(p.bleeding);
         fine(p.reload);fine(p.cooldown);fine(p.recovery);fine(p.confirmed);fine(p.invulnerable);
         byte(p.clip);byte(p.reserve);byte(p.dressings);number(p.kills);
-        pile(p.bag.count);byte(int(p.panel));byte(p.site+1);byte(p.target+1);byte(p.clinic+1);
+        pile(p.bag.count);byte(int(p.panel));byte(p.site+1);byte(p.target+1);byte(p.clinic+1);word(p.removed);
         pile(p.contents);fine(p.noteTime);text(p.noteTime>0?p.note:"");
     }
 };
@@ -117,11 +117,12 @@ struct InputStream
         pile(p.bag.count);p.panel=Page(byte(int(Page::Guide)));
         p.site=byte(int(land.sites.size()))-1;p.target=byte()-1;
         p.clinic=byte(int(land.sites.size()))-1;
+        p.removed=std::uint16_t(word());
         if(p.clinic>=0 && land.sites[p.clinic].kind!=Site::Clinic) ok=false;
         pile(p.contents);p.noteTime=fine();p.note=text(256);
     }
 };
-constexpr int WireVersion=5;
+constexpr int WireVersion=6;
 }
 Bytes encode(const State& state,int owner)
 {

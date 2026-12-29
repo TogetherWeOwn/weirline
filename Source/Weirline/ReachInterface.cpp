@@ -18,6 +18,26 @@ FString TimeOfDay(int32 Time)
     return FString::Printf(TEXT("%02d:%02d"),Minutes/60,Minutes%60);
 }
 FString ItemName(int32 Id) {return Words(R::good(Id).name);}
+int32 Attendant(const R::Runner& P)
+{
+    using Area=R::Zone;
+    const auto In=R::zone(P.at);
+    switch(P.panel)
+    {
+    case R::Page::Stall:
+        if(In==Area::Glacier) return 8;
+        if(In==Area::Headland) return 6;
+        return P.at.x>80?4:0;
+    case R::Page::Clinic:
+        if(In==Area::Glacier) return P.at.y<220?10:9;
+        if(In==Area::Headland) return 7;
+        return P.at.x>80?5:2;
+    case R::Page::Bench:return 1;
+    case R::Page::Travel:return 3;
+    case R::Page::Orders:return 11;
+    default:return -1;
+    }
+}
 }
 int32 AReachHUD::Mark() const
 {
@@ -197,7 +217,7 @@ void AReachHUD::Interface()
     Label(Number(P.clip),GunX+101,Y+34,34,P.clip?Milk:Vermilion,2);
     Label(TEXT("/  ")+Number(P.reserve+P.bag.count[Gun.ammo]),GunX+155,Y+45,20,Chalk,1,0,70);
     Label(P.reload>0?TEXT("LOADING"):Pad?TEXT("X  RELOAD"):TEXT("R  RELOAD"),GunX+302,Y+48,13,P.reload>0?Gold:Chalk,1,1);
-    int32 Capacity=R::magazine(C,P.gun);
+    int32 Capacity=R::capacity(C,P,P.gun);
     if(P.reload>0) Bar(GunX+101,Y+76,200,5,1-P.reload/R::reloadSeconds(C,P.gun),Gold);
     else for(int32 I=0;I<Capacity;++I)
         Fill(GunX+101.f+200.f*I/Capacity,Y+76,200.f/Capacity-2,5,I<P.clip?Gold:Ink(0x3B4D50));
@@ -365,9 +385,25 @@ void AReachHUD::Details(const R::Row& Item,float X,float Y,float Width,float Hei
     const float CenterX=X+Width*.5f;
     const float Diameter=Manual?102.f:128.f;
     float Top=Y+13;
-    Glow(CenterX,Top+Diameter*.5f,Diameter*.82f,Ink(0x6B927D,.26f),1);
-    Ring(CenterX,Top+Diameter*.5f,Diameter*.595f,1,1,Ink(0x8BABA0,.18f));
-    if(Item.primary.button==R::Button::Outfit)
+    const bool Gear=(P.panel==R::Page::Store || P.panel==R::Page::Bag) && Operator->Pane==1;
+    const bool Gun=Item.icon>=R::Carbine && Item.icon<=R::Longshot;
+    const bool Fitting=Item.icon>=R::Silencer && Item.icon<=R::Stock;
+    const bool Inspect=Gear && (Gun || Fitting);
+    const int32 Type=Gun?Item.icon:P.gun;
+    const int32 Mask=R::fittingMask(C,P,Type);
+    if(!Inspect)
+    {
+        Glow(CenterX,Top+Diameter*.5f,Diameter*.82f,Ink(0x6B927D,.26f),1);
+        Ring(CenterX,Top+Diameter*.5f,Diameter*.595f,1,1,Ink(0x8BABA0,.18f));
+    }
+    if(Inspect)
+    {
+        const float Span=Width-48;
+        Fill(X+18,Top,Width-36,Diameter,Ink(0x172D30));
+        for(int32 N=0;N<9;++N) Fill(X+26+N*(Width-52)/8,Top+Diameter-9,1,5,Ink(0x6B837A,.7f));
+        Tile(EReachInk::Plates,Mask*4+Type-R::Carbine,CenterX-Span*.5f,Top+Diameter*.5f-Span*.125f,Span,Span*.25f);
+    }
+    else if(Item.primary.button==R::Button::Outfit)
     {
         const int32 Facing=FMath::FloorToInt(Now*1.35f)%8;
         const int32 Id=(Item.primary.arg*4+P.gun-R::Carbine)*40+Facing*5;
@@ -386,7 +422,34 @@ void AReachHUD::Details(const R::Row& Item,float X,float Y,float Width,float Hei
         Label(Right,X+Width-31,Top+6,19,Color,1,1,130);
         Top+=38;
     };
-    if(Item.recipe>=0)
+    if(Inspect)
+    {
+        const auto& Data=R::weapon(Type);
+        const float Reach=Data.range*((Mask&4)?1.18f:1.f);
+        const int32 Impact=FMath::RoundToInt(Data.damage*(C.has(R::Tools)?1.12f:1.f));
+        const auto Metric=[&](int32 Column,const FString& Name,const FString& Value)
+        {
+            const float X0=X+30+Column*(Width-56)/3;
+            Label(Name,X0,Top,13,Chalk,1,0,124,1);
+            Label(Value,X0,Top+22,21,Gold,1,0,126);
+        };
+        Metric(0,TEXT("IMPACT"),Data.pellets>1?Number(Impact)+TEXT(" x ")+Number(Data.pellets):Number(Impact));
+        Metric(1,TEXT("RANGE"),Number(FMath::RoundToInt(Reach))+TEXT(" m"));
+        Metric(2,TEXT("CAPACITY"),Number(R::capacity(C,P,Type)));
+        Top+=62;
+        for(int32 I=0;I<4;++I)
+        {
+            const int32 Id=R::Silencer+I;
+            const float Left=X+29+(I%2)*(Width-50)/2;
+            const float High=Top+(I/2)*45;
+            const auto Shade=(Mask&(1<<I))?Aqua:C.has(Id)?Chalk:Ink(0x64807C);
+            Fill(Left,High,(Width-65)/2,40,Id==Item.icon?Ink(0x35534D):Ink(0x142C30));
+            Fill(Left,High,3,40,Shade);
+            Tile(EReachInk::Items,Id,Left+7,High+3,34,34);
+            Label(ItemName(Id),Left+46,High+12,16,Shade,1,0,(Width-65)/2-52);
+        }
+    }
+    else if(Item.recipe>=0)
     {
         const auto* Plan=R::plan(Item.recipe);
         if(Plan)
@@ -450,8 +513,15 @@ void AReachHUD::Window()
     Fill(0,0,W,H,Ink(0x031013,.59f));
     PaneBox(X,Y,Width,Height,.982f);
     Fill(X,Y,Width,4,Gold);
-    Label(TEXT("W E I R L I N E    /    ")+Words(R::district(Walker->at)).ToUpper(),Left,Y+21,13,Gold,1,0,412,1.7f);
-    Label(Words(Sheet.title),Left,Y+44,36,Milk,1,0,470);
+    const int32 Face=Attendant(*Walker);
+    if(Face>=0)
+    {
+        Fill(Left,Y+10,84,85,Ink(0x1C3737));
+        Tile(EReachInk::Faces,Face,Left-1,Y+9,86,86);
+    }
+    const float Indent=Face<0?0.f:103.f;
+    Label(TEXT("W E I R L I N E    /    ")+Words(R::district(Walker->at)).ToUpper(),Left+Indent,Y+21,13,Gold,1,0,435,1.7f);
+    Label(Words(Sheet.title),Left+Indent,Y+44,36,Milk,1,0,480);
     const auto& C=Snapshot->camp;
     Tile(EReachInk::Items,R::Token,X+Width-443,Y+43,31,31);
     Label(Number(C.coins)+TEXT(" mk"),X+Width-402,Y+50,20,Gold,1);

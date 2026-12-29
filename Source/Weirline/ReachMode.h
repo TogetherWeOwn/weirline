@@ -92,6 +92,8 @@ private:
     int32 Confirm=-1;
     Weirline::Reach::Option ConfirmedOption{};
     int32 WardrobeChoice=-1;
+    int32 PreferredKit=-1;
+    int32 ObservedKit=-1;
     bool bClothed=false;
     float ConfirmTime=0;
     Weirline::Reach::Page LastPage=Weirline::Reach::Page::Field;

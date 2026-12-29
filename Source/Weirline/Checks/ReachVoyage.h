@@ -95,7 +95,7 @@ class Voyage
     std::optional<Order> defend(const Land& land,const State& s,const Runner& p)
     {
         int enemy=-1;
-        float range=weapon(p.gun).range*(s.camp.has(Scope)?1.18f:1.f)-1;
+        float range=weapon(p.gun).range*(fitted(s.camp,p,Scope)?1.18f:1.f)-1;
         for(int i=0;i<int(s.threats.size());++i)
         {
             const auto& f=s.threats[i];

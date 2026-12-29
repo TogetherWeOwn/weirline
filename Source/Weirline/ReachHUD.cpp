@@ -36,7 +36,8 @@ void AReachHUD::LoadAtlas()
         {TEXT("cast"),2560,3072},{TEXT("goods"),1024,768},{TEXT("type"),960,1080},{TEXT("ink"),1024,1024},
         {TEXT("headland"),4096,3072},{TEXT("rangers"),2560,4096},
         {TEXT("littoral"),2560,1024},{TEXT("soundings"),2048,1536},
-        {TEXT("glacier"),4608,3584},{TEXT("foundry"),2048,1536},{TEXT("frostkin"),2560,1024}};
+        {TEXT("glacier"),4608,3584},{TEXT("foundry"),2048,1536},{TEXT("frostkin"),2560,1024},
+        {TEXT("faces"),1536,1152},{TEXT("plates"),3072,3072}};
     static_assert(UE_ARRAY_COUNT(ImagesToLoad)==int(EReachInk::Count));
     for(auto Item:ImagesToLoad)
     {
@@ -109,6 +110,8 @@ void AReachHUD::Tile(EReachInk Which,int32 Id,float X,float Y,float Width,float 
     case EReachInk::Rangers:Nx=20;Ny=32;break;
     case EReachInk::Foundry:case EReachInk::Soundings:case EReachInk::Banks:case EReachInk::Items:Nx=8;Ny=6;break;
     case EReachInk::Buildings:Nx=6;Ny=4;break;
+    case EReachInk::Faces:Nx=4;Ny=3;break;
+    case EReachInk::Plates:Nx=4;Ny=16;break;
     case EReachInk::Light:Nx=4;Ny=4;break;
     default:break;
     }

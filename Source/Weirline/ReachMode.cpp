@@ -220,7 +220,7 @@ void AReachController::ServerSteer_Implementation(int32 Step,int16 MoveX,int16 M
 void AReachController::ServerAction_Implementation(uint8 Which,int32 Value,int32 Revision)
 {
     auto* Host=Authority();
-    if(!Host || CrewId<0 || Which>uint8(R::Button::SetDown)) return;
+    if(!Host || CrewId<0 || Which>uint8(R::Button::LoadKit)) return;
     const double Now=FPlatformTime::Seconds();
     ActionBudget=FMath::Min(12.f,ActionBudget+float((Now-LastAction)*15));
     LastAction=Now;

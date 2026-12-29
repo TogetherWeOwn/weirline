@@ -13,7 +13,7 @@ enum class Button : std::uint8_t
 {
     Use, Close, Bag, Map, Guide, TakeAll, Take, Drop, Consume, Treat, Reload, Melee,
     Bank, Rest, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Equip, Heal, Travel, Recall, Outfit, CollectField, Train,
-    Rally, SetDown
+    Rally, SetDown, Attach, Detach, LoadKit
 };
 enum class Task : std::uint8_t { Free, Open, Extract, Descend, Revive, Return, Dress, Signal, Restart, Rescue, Survey, Stoke, Prime, Link };
 enum class Cue : std::uint8_t { Shot, Burst, Blast, Enemy, Hit, Fall, Alert, Lift, Trade, Collect, Reload, Aid, Step, Swing, Fracture, Steam, Ignite };
@@ -53,6 +53,7 @@ struct Runner
     float hp=100, vest=0, stamina=100, water=100, warmth=100, bleeding=0, fallen=0;
     float reload=0, cooldown=0, recovery=0, hurt=0, confirmed=0, stride=0, invulnerable=0;
     int gun=Carbine, clip=0, reserve=0, dressings=0, kills=0, outfit=0;
+    std::uint16_t removed=0;
     Bag bag{};
     Page panel=Page::Field;
     Task task=Task::Free;
@@ -63,6 +64,17 @@ struct Runner
     float noteTime=0;
     void message(const std::string& text,float time=3.0f);
 };
+constexpr int fittingBit(int gun,int part)
+{
+    return gun<Carbine || gun>Longshot || part<Silencer || part>Stock?0:1<<((gun-Carbine)*4+part-Silencer);
+}
+int fittingMask(const Camp& camp,const Runner& p,int gun);
+inline bool fitted(const Camp& camp,const Runner& p,int part)
+{
+    return camp.has(part) && !(p.removed & fittingBit(p.gun,part));
+}
+int capacity(const Camp& camp,const Runner& p,int gun);
+int fieldReserve(const Camp& camp,const Runner& p);
 enum class Stance : std::uint8_t { Roam, Listen, Chase, Windup, Recover, Dead };
 struct Foe
 {
@@ -156,7 +168,7 @@ private:
     {
         Input in{};
         int age=0;
-        bool exhausted=false;
+        bool exhausted=false, restored=false;
     };
     Register& save;
     std::array<Order,CrewSize> orders{};
@@ -173,6 +185,7 @@ private:
     void drop(const Bag& bag,Vec at,int owner,bool sealed=false);
     bool setDown(int id);
     bool retrieve(int id,int index);
+    bool fit(int id,Button key,int arg);
     void evacuate(int id);
     bool use(int id);
     bool begin(Runner& p,Task task,int index,float seconds);

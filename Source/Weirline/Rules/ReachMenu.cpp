@@ -287,7 +287,7 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
         {
             if(!c.has(i)) continue;
             const auto& w=weapon(i);
-            const string data=string(good(i).use)+". "+to_string(magazine(c,i))+" in the magazine. Uses "+
+            const string data=string(good(i).use)+". "+to_string(capacity(c,p,i))+" in the magazine. Uses "+
                 good(w.ammo).name+". Change weapons in a settlement.";
             add({i,good(i).name,i==p.gun?"EQUIPPED":"READY",data,
                 i!=p.gun && sheltered(p.at)?action("Equip",Button::Equip,i):Option{}});
@@ -299,8 +299,18 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             add({Armor,Outfits[i],i==p.outfit?"WORN":"OUTFIT",
                  "Change clothes in a settlement. Your protection comes from the fitted vest. The crew can see your choice.",change});
         }
-        for(int i=Armor;i<=Stock;++i)
-            if(c.has(i) && (i<Carbine || i>Longshot)) add({i,good(i).name,"FITTED",good(i).use});
+        for(int i=Silencer;i<=Stock;++i)
+        {
+            if(!c.has(i)) continue;
+            const bool put=fitted(c,p,i);
+            const string on=string(good(p.gun).name)+"  /  ";
+            const string detail=i==Magazine && p.gun==Scattergun?"Extra shells ride on the stock. Both barrels stay loaded.":
+                good(i).use;
+            add({i,good(i).name,put?"FITTED":"STOWED",on+detail+". Move to a shelter to change parts.",
+                sheltered(p.at)?action(put?"Remove":"Fit",put?Button::Detach:Button::Attach,i):Option{}});
+        }
+        for(int i=Armor;i<=Tools;++i)
+            if(c.has(i)) add({i,good(i).name,"FITTED",good(i).use});
     };
     auto contracts=[&](bool readonly)
     {
@@ -478,7 +488,7 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             add({Winch,"Restore the bridge","01","Walk east from Ropewalk. Search the line crew's trunk. Carry one line and two scrap to the hoist. Craft the winch west of the compass rose."});
             add({Ticket,"Take contracts","02","Accept work at any board. Deliver from the locker for marks, renown and supplies. Marks pay for provisions."});
             add({Compass,"Follow a job or recipe","ROUTE","At the bench, select Find parts. At the board or in your Journal, track a signed job. Choose the same route again to clear it."});
-            add({Bench,"Build the machine table","03","Look for gears in barge holds. Craft a machine table, then a salt kiln. Gear is fitted automatically. Choose a weapon from Equipment."});
+            add({Bench,"Build the machine table","03","Look for gears in barge holds. Craft a machine table, then a salt kiln. Use Equipment to choose your weapon. Fit or remove each upgrade in shelter."});
             add({Radio,"Open the skiff routes","04","Activate three surface relays. Leave from the skiff south of the lodge. A receiver reveals nearby patrols on your chart."});
             add({Valve,"Open the pressure doors","05","Ride the lift at Kiln Row. Activate both switches inside the condenser. Recover a valve. A service shaft takes you home."});
             add({Core,"Light the turbine","06","Build the dynamo, defeat the Matron below the condenser, then bring the turbine heart home. Sign Lights upstream at the board."});

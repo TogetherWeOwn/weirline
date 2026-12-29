@@ -74,8 +74,11 @@ void AReachController::ReloadSettings()
     if(!FFileHelper::LoadFileToString(Text,*ReachOptions())) return;
     TArray<FString> Fields;
     const int32 Count=Text.ParseIntoArray(Fields,TEXT(","),false);
-    if(Count==8 && Fields[0]==TEXT("W2"))
+    if((Count==8 && Fields[0]==TEXT("W2")) || (Count==9 && Fields[0]==TEXT("W3")))
+    {
         WardrobeChoice=FMath::Clamp(FCString::Atoi(*Fields[7]),-1,R::Wardrobe-1);
+        if(Count==9) PreferredKit=FMath::Clamp(FCString::Atoi(*Fields[8]),-1,(1<<18)-1);
+    }
     else if(Count!=7 || Fields[0]!=TEXT("W1")) return;
     bMirror=Fields[1]==TEXT("1");
     bToggleSprint=Fields[2]==TEXT("1");
@@ -88,8 +91,8 @@ void AReachController::SaveSettings() const
 {
     const auto Set=Settings();
     FString File=ReachOptions();
-    const FString Text=FString::Printf(TEXT("W2,%d,%d,%d,%d,%d,%d,%d"),int(Set.mirror),int(Set.sprint),
-        int(Set.assist),int(Set.silence),Set.dead,Set.zoom,WardrobeChoice);
+    const FString Text=FString::Printf(TEXT("W3,%d,%d,%d,%d,%d,%d,%d,%d"),int(Set.mirror),int(Set.sprint),
+        int(Set.assist),int(Set.silence),Set.dead,Set.zoom,WardrobeChoice,PreferredKit);
     auto& Files=IFileManager::Get();
     const FString Temp=File+TEXT(".tmp");
     if(!Files.MakeDirectory(*FPaths::GetPath(File),true) ||
@@ -296,10 +299,18 @@ void AReachController::PlayerTick(float DeltaSeconds)
 {
     Super::PlayerTick(DeltaSeconds);
     if(!IsLocalController() || !Self()) return;
+    const int32 CurrentKit=((Self()->gun-R::Carbine)<<16)|Self()->removed;
     if(!bClothed)
     {
         bClothed=true;
+        ObservedKit=CurrentKit;
         if(WardrobeChoice>=0 && WardrobeChoice!=Self()->outfit) Send(R::Button::Outfit,WardrobeChoice);
+        if(PreferredKit>=0 && PreferredKit!=CurrentKit) Send(R::Button::LoadKit,PreferredKit);
+    }
+    else if(CurrentKit!=ObservedKit)
+    {
+        PreferredKit=ObservedKit=CurrentKit;
+        SaveSettings();
     }
     const auto Page=Self()->panel;
     if(RouteFocus.method!=R::Local::None && !RouteFocus.active(*Snapshot())) RouteFocus={};

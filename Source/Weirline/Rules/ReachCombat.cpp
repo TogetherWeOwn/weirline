@@ -108,7 +108,7 @@ void Game::advance(int id)
         decay(p.reload);
         if(p.reload<=0)
         {
-            int need=magazine(c,p.gun)-p.clip;
+            int need=capacity(c,p,p.gun)-p.clip;
             int n=std::min(need,p.reserve);
             p.clip+=n;
             p.reserve-=n;
@@ -187,14 +187,14 @@ void Game::strike(int id,bool melee)
     const auto& c=state.camp;
     const auto& w=weapon(p.gun);
     const bool shotgun=p.gun==Scattergun;
-    const float reach=melee?1.95f:w.range*(c.has(Scope)?1.18f:1.f);
-    float spread=w.spread*(p.moving && !c.trained(Skill::SteadyHands)?1.45f:1.f)*(p.focus?.42f:1.f)*(c.has(Stock)?.72f:1.f);
+    const float reach=melee?1.95f:w.range*(fitted(c,p,Scope)?1.18f:1.f);
+    float spread=w.spread*(p.moving && !c.trained(Skill::SteadyHands)?1.45f:1.f)*(p.focus?.42f:1.f)*(fitted(c,p,Stock)?.72f:1.f);
     if(p.recovery>0) spread*=1.35f;
     if(shotgun) spread=std::max(.105f,spread);
     if(!melee) --p.clip;
     p.cooldown=melee?.56f:w.cycle;
-    p.recovery=melee?.27f:c.has(Stock)?.13f:.22f;
-    noise(p.at,melee?4.f:c.has(Silencer)?8.f:shotgun?28.f:21.f);
+    p.recovery=melee?.27f:fitted(c,p,Stock)?.13f:.22f;
+    noise(p.at,melee?4.f:fitted(c,p,Silencer)?8.f:shotgun?28.f:21.f);
     const int count=melee?1:w.pellets;
     for(int ray=0;ray<count;++ray)
     {
