@@ -80,6 +80,11 @@ void pairTrip(Ledger disk,int lag)
                     for(int id:{0,1})
                     {
                         const auto& now=g.state.crew[id];
+                        const Vec seen=view.state.crew[id].at;
+                        const Vec goal=pressTarget(g.land,view.state,seen);
+                        std::fprintf(stderr,"Host %.7f,%.7f open=%d client %.7f,%.7f open=%d target %.7f,%.7f open=%d\n",
+                            now.at.x,now.at.y,g.land.open(now.at,true),seen.x,seen.y,g.land.open(seen,true),
+                            goal.x,goal.y,g.land.open(goal,true));
                         std::fprintf(stderr,"Lag %d frame %d seat %d step %d at %.1f,%.1f hp %.1f, page %d, task %d, %s. %s\n",
                             lag,tick,id,seats[id].pilot.step,now.at.x,now.at.y,now.hp,int(now.panel),int(now.task),now.note.c_str(),op.sample);
                     }
