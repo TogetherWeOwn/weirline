@@ -143,6 +143,49 @@ static void stranded(const Camp& clear)
     assert(guidance(g.land,g.state,0).pack<0);
     assert(g.land.sites.at(objective(g.land,g.state,0)).kind==Site::Mooring);
 }
+static void otherGoods(const Camp& emptySafe)
+{
+    Ledger disk;
+    Game g(disk,emptySafe);
+    auto& p=g.state.crew[g.join()];
+    g.state.camp.accepted=bit(22);
+    const Focus freight{Local::TrackContract,22};
+    auto route=[&]{return guidance(g.land,g.state,0,freight);};
+    assert(route().hint==RouteHint::NextShift);
+    p.at=g.land.sites[indexOf(g.land,Site::Cache,24)].at;
+    assert(g.act(0,Button::Use));
+    advance(g,33);
+    assert(g.act(0,Button::Take,Spool));
+    if(p.panel==Page::Loot) assert(g.act(0,Button::Close));
+    assert(p.bag.count[Spool]>0 && !p.bag.count[FreightSeal]);
+    p.hp=0;
+    p.fallen=20;
+    assert(g.act(0,Button::Recall));
+    g.tick();
+    assert(p.hp==28 && openRescues(g.state)==1);
+    const auto pack=route();
+    assert(pack.pack==0 && pack.passage==8 && pack.hint==RouteHint::None);
+    Frame client;
+    assert(decode(encode(g.state,0),g.land,client));
+    assert(guidance(g.land,client.state,0,freight).passage==8);
+    auto& drop=g.state.drops.front();
+    drop.owner=-1;
+    assert(route().hint==RouteHint::CheckCrew);
+    drop.sealed=false;
+    assert(route().hint==RouteHint::CheckCrew);
+    p.bag=drop.load;
+    drop={};
+    assert(g.land.sites.at(route().site).kind==Site::Mooring && route().hint==RouteHint::None);
+    auto& mate=g.state.crew[g.join()];
+    mate.bag=p.bag;
+    p.bag={};
+    assert(route().hint==RouteHint::CheckCrew);
+    mate.bag={};
+    mate.at=SouthQuay;
+    assert(route().hint==RouteHint::CheckCrew);
+    mate.at=Home;
+    assert(route().hint==RouteHint::NextShift);
+}
 static void cargo()
 {
     Ledger disk;
@@ -182,6 +225,7 @@ static void cargo()
     assert(!g.state.camp.partial.at(safe)[FreightSeal]);
     auto snapshot=unpack(disk.last);
     assert(snapshot->partial.at(safe)[Spool]==2);
+    otherGoods(*snapshot);
     Game copy(disk,*snapshot);
     auto& prior=copy.state.crew[copy.join()];
     const int locker=indexOf(copy.land,Site::Store,0,Zone::Lowlands);
