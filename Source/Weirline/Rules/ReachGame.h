@@ -15,7 +15,7 @@ enum class Button : std::uint8_t
     Bank, Rest, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Equip, Heal, Travel, Recall, Outfit, CollectField, Train,
     Rally, SetDown, Attach, Detach, LoadKit, Lift
 };
-enum class Task : std::uint8_t { Free, Open, Extract, Descend, Revive, Return, Dress, Signal, Restart, Rescue, Survey, Stoke, Prime, Link };
+enum class Task : std::uint8_t { Free, Open, Extract, Descend, Revive, Return, Dress, Signal, Restart, Rescue, Survey, Stoke, Prime, Link, Divert, Fit };
 enum class Cue : std::uint8_t { Shot, Burst, Blast, Enemy, Hit, Fall, Alert, Lift, Trade, Collect, Reload, Aid, Step, Swing, Fracture, Steam, Ignite, Clatter, Arc, Weight };
 constexpr int cueFrames(Cue cue) { return cue==Cue::Clatter?42:12; }
 struct Input
@@ -88,7 +88,7 @@ struct Foe
 };
 struct Blast
 {
-    std::array<Vec,3> centers{};
+    std::array<Vec,5> centers{};
     int count=0;
     float radius=0;
     bool hits(Vec p) const;
@@ -160,6 +160,10 @@ bool lamplighterAlive(const Land& land,const State& state);
 bool matronAlive(const Land& land,const State& state);
 bool augerAlive(const Land& land,const State& state);
 bool weigherAlive(const Land& land,const Camp& camp);
+bool riveterAlive(const Land& land,const Camp& camp);
+Vec pressTarget(const Land& land,const State& state,Vec from);
+SiteAction pumpAction(const State& state,int who,Bay target);
+SiteAction socketAction(const Land& land,const State& state,int who,int socket);
 struct Rail
 {
     Vec at,half;

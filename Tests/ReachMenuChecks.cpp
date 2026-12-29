@@ -23,10 +23,13 @@ int main()
         if(spot.kind==Site::Cache)
         {
             bool guarded=spot.group==10 || spot.group==13 || spot.group==19 || spot.group==24;
-            assert(guarded?(start.blocked && a=="Locked"):(!start.blocked && a=="Search"));
+            if(spot.group==WestCradle || spot.group==EastCrate) assert(start.blocked && a=="Flooded");
+            else if(spot.group==RegulatorCradle) assert(start.blocked && a=="Guarded");
+            else assert(guarded?(start.blocked && a=="Locked"):(!start.blocked && a=="Search"));
             assert(b=="Empty" && done.blocked);
             late.camp.visited={};
             for(int panel:l.isolators) late.camp.visited.mark(panel);
+            late.camp.rig={spot.group==WestCradle?Bay::West:Bay::East,{true,true}};
             auto access=actionAt(l,late,0,i);
             assert(std::string_view(access.label)=="Search" && !access.blocked);
         }
@@ -81,7 +84,7 @@ int main()
     }
     for(const auto& r:plans()) assert(recipes.at(r.product));
     p.panel=Page::Chart;
-    for(Vec at:{Sump,Deep,Harbour,Alpine,SouthQuay})
+    for(Vec at:{Sump,Deep,Harbour,Alpine,SouthQuay,DockEntry})
     {
         p.at=at;
         for(int tab=0;tab<3;++tab)

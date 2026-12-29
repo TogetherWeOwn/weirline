@@ -80,7 +80,15 @@ constexpr Good Catalog[]={
     {"Pitch block",360,31,"Binder for rubber overboots. Salvage at the quay or a rail depot.",4},
     {"Rubber overboots",880,119,"Carry in the pack to cut the damage from live rails by three quarters.",1},
     {"Tin clacker",210,29,"Toss in the direction you face. The noise draws nearby idle patrols.",3},
-    {"Cured fish",180,38,"Recover 22 health and all stamina. Costs 10 water.",4}
+    {"Cured fish",180,38,"Recover 22 health and all stamina. Costs 10 water.",4},
+    {"Bronze cam",1350,0,"Drain the west bay. Fit this cam to the left socket at the north press.",1},
+    {"Drive spindle",1820,0,"Drain the east bay. Fit this spindle to the right socket at the north press.",1},
+    {"Lift regulator",2450,0,"Extract and deliver for A faster lift. Every hoist runs 0.8 seconds faster.",1},
+    {"Cork block",180,28,"Buoyant stock from the dock. Cut into gaiters at a bench.",5},
+    {"Seal grease",255,46,"Pack two tins into an oiler to quiet the pump.",4},
+    {"Cork gaiters",540,138,"Carry to wade nearly at walking speed and muffle splashes.",1},
+    {"Pump oiler",390,145,"Carry to drain a bay quietly in one second.",1},
+    {"Rescue sling",460,130,"Carry to move faster with a wounded partner or sealed pack.",1}
 };
 static_assert(std::size(Catalog)==Goods);
 constexpr Recipe Blueprints[]={
@@ -125,6 +133,9 @@ constexpr Recipe Blueprints[]={
     {Boots,{Pitch,2},{Lining,1},Bench},
     {Rattle,{Spool,1},{Scrap,1},-1,2},
     {Ration,{Salt,1},{Fish,1},-1,2},
+    {Gaiters,{Cork,3},{Cloth,1}},
+    {Oiler,{Grease,2},{Scrap,1}},
+    {Sling,{Cork,2},{Cable,1}},
     {Fuse,{Ceramic,1},{Copper,1},Bench,2}
 };
 constexpr Job Board[]={
@@ -153,8 +164,12 @@ constexpr Job Board[]={
     {"Freight release","Trip all three breakers in Tollwater. Stop the Weighmaster and bring the seal home.",{FreightSeal,1},725,{Spool,3}},
     {"Late service","Recover magnet wire from tram stores and the market.",{Spool,4},250,{Fuse,4}},
     {"Night rations","Cure fish with salt from the cold stores.",{Ration,4},226,{Rattle,3}},
-    {"Dry crossing","Make overboots from pitch and insulated lining.",{Boots,2},385,{Tonic,5}}
+    {"Dry crossing","Make overboots from pitch and insulated lining.",{Boots,2},385,{Tonic,5}},
+    {"A faster lift","Take the steps at East Dispatch. Drain each bay, defeat the Riveter and fit both parts at the north press.",{Regulator,1},875,{Sling,1}},
+    {"Quiet shift","Make two pump oilers with grease from the dock chests.",{Oiler,2},312,{Gaiters,1}},
+    {"Carry team","Weave two rescue slings from cork and cable.",{Sling,2},284,{Grease,3}}
 };
+static_assert(Board[LiftJob].delivery.kind==Regulator);
 constexpr int JobCount=int(std::size(Board));
 constexpr int Limit=1000000000;
 }
@@ -200,12 +215,13 @@ std::string pack(const Camp& c)
         return contains(c.stock) ||
             std::any_of(c.partial.begin(),c.partial.end(),[&](const auto& pair){return contains(pair.second);});
     };
-    const bool market=c.paid>=bit(18) || (c.accepted|c.finished)>=bit(22) || suppliesFrom(FreightSeal);
+    const bool dock=c.rig!=DockRig{} || c.paid>=bit(22) || (c.accepted|c.finished)>=bit(LiftJob) || suppliesFrom(Cam);
+    const bool market=dock || c.paid>=bit(18) || (c.accepted|c.finished)>=bit(22) || suppliesFrom(FreightSeal);
     const bool winter=market || c.signal>=bit(12) || c.paid>=bit(14) || (c.accepted|c.finished)>=bit(18) || suppliesFrom(Coat);
     const bool training=winter || c.paid || c.skills;
     const bool coastal=training || suppliesFrom(Helm);
-    const int count=market?Goods:winter?FreightSeal:coastal?Coat:Helm;
-    std::string out=market?"WL6/":winter?"WL5/":training?"WL4/":coastal?"WL3/":extended?"WL2/":"WL1/";
+    const int count=dock?Goods:market?Cam:winter?FreightSeal:coastal?Coat:Helm;
+    std::string out=dock?"WL7/":market?"WL6/":winter?"WL5/":training?"WL4/":coastal?"WL3/":extended?"WL2/":"WL1/";
     auto emit=[&](auto v){out+=std::to_string(v); out+='/';};
     emit(c.revision); emit(c.coins); emit(c.day); emit(c.renown);
     emit(c.deliveries); emit(c.downs); emit(c.built); emit(c.accepted);
@@ -227,12 +243,20 @@ std::string pack(const Camp& c)
         }
     }
     if(training) {emit(c.paid);emit(c.skills);}
+    if(dock)
+    {
+        emit(int(c.rig.drained));
+        emit(int(c.rig.fitted[0])+2*int(c.rig.fitted[1]));
+        const auto& dawn=c.rig.bankedAtDawn;
+        emit(int(dawn[0])+2*int(dawn[1])+4*int(dawn[2]));
+    }
     return out;
 }
 
 std::optional<Camp> unpack(const std::string& data)
 {
-    const bool market=data.starts_with("WL6/");
+    const bool dock=data.starts_with("WL7/");
+    const bool market=dock || data.starts_with("WL6/");
     const bool winter=market || data.starts_with("WL5/");
     const bool training=winter || data.starts_with("WL4/");
     const bool coastal=training || data.starts_with("WL3/");
@@ -253,7 +277,7 @@ std::optional<Camp> unpack(const std::string& data)
     for(auto* mask:{&c.built,&c.accepted,&c.finished,&c.visited.segments[0],&c.cleared.segments[0],&c.signal})
         if(!read(*mask)) return {};
     if(!c.has(Carbine) || c.day==0 || c.built>=bit(Dynamo+1) || (c.built&(bit(Armor)-1)) ||
-       (c.accepted|c.finished)>=bit(market?JobCount:winter?22:18) || (c.accepted&c.finished) ||
+       (c.accepted|c.finished)>=bit(dock?JobCount:market?LiftJob:winter?22:18) || (c.accepted&c.finished) ||
        c.signal>=bit(winter?14:extended?12:7)) return {};
     auto supplies=[&](int begin,int endItem)
     {
@@ -262,7 +286,7 @@ std::optional<Camp> unpack(const std::string& data)
     };
     if(!supplies(0,Helm)) return {};
     for(int& n:c.makers) if(!read(n) || n<0 || n>Limit) return {};
-    const int endOfPile=market?Goods:winter?FreightSeal:coastal?Coat:Helm;
+    const int endOfPile=dock?Goods:market?Cam:winter?FreightSeal:coastal?Coat:Helm;
     if(!supplies(Helm,endOfPile)) return {};
     if(extended)
         for(auto* index:{&c.visited,&c.cleared})
@@ -293,8 +317,15 @@ std::optional<Camp> unpack(const std::string& data)
             if(!groups) return {};
         }
     }
-    if(training && (!read(c.paid) || !read(c.skills) || c.paid>=bit(market?FieldCount:winter?18:14) ||
+    if(training && (!read(c.paid) || !read(c.skills) || c.paid>=bit(dock?FieldCount:market?22:winter?18:14) ||
        c.skills>=bit(int(Skill::Count)) || !(winter || c.paid || c.skills))) return {};
+    if(dock)
+    {
+        unsigned bay=0,parts=0,dawn=0;
+        if(!read(bay) || bay>unsigned(Bay::East) || !read(parts) || parts>3 || !read(dawn) || dawn>7) return {};
+        c.rig={Bay(bay),{(parts&1)!=0,(parts&2)!=0},{(dawn&1)!=0,(dawn&2)!=0,(dawn&4)!=0}};
+        if(c.rig!=DockRig{} && !c.dispatchOpen()) return {};
+    }
     if(p!=end) return {};
     return c;
 }
@@ -400,9 +431,28 @@ Result propose(Camp& c,Bag& bag,Request r)
         ++c.day;
         c.visited={};
         c.paid=0;
+        c.rig.drained=Bay::None;
+        c.rig.bankedAtDawn={pile[Cam]>0,pile[Spindle]>0,pile[Regulator]>0};
         c.partial.clear();
         c.cleared={};
         break;
+    case Deal::Drain:
+        if(id!=int(Bay::West) && id!=int(Bay::East)) return Result::Invalid;
+        if(!c.dispatchOpen()) return Result::Locked;
+        if(c.rig.drained==Bay(id)) return Result::Known;
+        c.rig.drained=Bay(id);
+        break;
+    case Deal::FitPart:
+    {
+        if(id!=0 && id!=1) return Result::Invalid;
+        if(!c.dispatchOpen()) return Result::Locked;
+        if(c.rig.fitted[id]) return Result::Known;
+        const int part=id==0?Cam:Spindle;
+        if(!bag.count[part]) return Result::Short;
+        --bag.count[part];
+        c.rig.fitted[id]=true;
+        break;
+    }
     case Deal::Switch:
         if(id<1 || id==6 || id>11) return Result::Invalid;
         if(c.signal&bit(id)) return Result::Known;

@@ -37,9 +37,13 @@ constexpr Species Fauna[]={
     {"Flood dog",68,5.1f,4.6f,19,.75f,1.21f,13,false},
     {"Yard scout",111,2.6f,17,28,1.22f,1.86f,19,true},
     {"Gate breaker",194,2.3f,3.4f,33,1.15f,1.85f,14,false},
-    {"The Weighmaster",940,1.78f,21,42,1.55f,1.73f,23,true}
+    {"The Weighmaster",940,1.78f,21,42,1.55f,1.73f,23,true},
+    {"Tow rat",64,5.6f,3.8f,16,.68f,1.2f,12,false},
+    {"Torch hand",116,2.4f,11,26,1.26f,1.76f,17,true},
+    {"Hull guard",214,2.36f,6.1f,32,1.31f,2.1f,15,false},
+    {"The Riveter",990,1.85f,21,44,1.68f,1.72f,24,true}
 };
-static_assert(std::size(Fauna)==int(Hostile::Weighmaster)+1);
+static_assert(std::size(Fauna)==int(Hostile::Riveter)+1);
 constexpr Part Supply[][3]={
     {{Cable,2},{Scrap,3},{Cloth,1}},
     {{Copper,2},{Cell,1},{Scrap,2}},
@@ -65,8 +69,13 @@ constexpr Part Supply[][3]={
     {{Salt,2},{Fish,2},{Ration,1}},
     {{Pitch,2},{Rattle,1},{RifleAmmo,24}},
     {{Fuse,2},{Tonic,1},{HeavyAmmo,8}},
-    {{FreightSeal,1},{Spool,2},{Tonic,2}}
+    {{FreightSeal,1},{Spool,2},{Tonic,2}},
+    {{Cam,1},{Cork,2},{Wrap,2}},
+    {{Spindle,1},{Grease,2},{RifleAmmo,24}},
+    {{Cork,2},{Grease,1},{Wrap,1}},
+    {{Regulator,1},{Grease,2},{Tonic,2}}
 };
+static_assert(std::size(Supply)==RegulatorCradle+1);
 bool inRange(int id,std::size_t n) { return id>=0 && std::size_t(id)<n; }
 bool ready(const Runner& p) { return p.here && p.hp>0; }
 }
@@ -102,6 +111,8 @@ const char* activity(Task task)
     case Task::Stoke:return "Lighting stove";
     case Task::Prime:return "Pumping steam";
     case Task::Link:return "Charging High Signal";
+    case Task::Divert:return "Diverting water";
+    case Task::Fit:return "Fitting part";
     case Task::Survey:return "Working at station";
     case Task::Rescue:return "Calling the rescue skiff";
     default:return "";
@@ -122,7 +133,7 @@ float sunlight(int frame,int day)
 bool unlocked(const Camp& camp,int destination)
 {
     if(destination==8) return camp.done(18);
-    if(destination==9) return camp.done(18) && camp.done(22);
+    if(destination==9) return camp.dispatchOpen();
     if(destination==6) return camp.done(13);
     if(destination==7) return camp.done(13) && (camp.signal&bit(12));
     if(destination==4) return (camp.signal&bit(7))!=0;
@@ -133,6 +144,7 @@ Vec landing(int destination) { return Landings[destination]; }
 const char* landingName(int destination) { return Destinations[destination]; }
 int nearestLanding(const Camp& camp,Vec target)
 {
+    if(zone(target)==Zone::Dock && unlocked(camp,9)) return 9;
     int best=-1;
     for(int i=0;i<int(std::size(Landings));++i)
         if(zone(landing(i))==zone(target) && unlocked(camp,i) &&
@@ -220,6 +232,8 @@ void Game::populate()
     populateRegion(Zone::Glacier);
     dice=std::uint32_t(c.day)*0x168D31u;
     populateRegion(Zone::Tollwater);
+    dice=std::uint32_t(c.day)*0x65b431u;
+    populateRegion(Zone::Dock);
     dice=checkpoint;
 }
 void Game::populateRegion(Zone territory)
@@ -242,6 +256,8 @@ void Game::populateRegion(Zone territory)
         stock[item]+=item==RifleAmmo?9:item==Shells?4:1;
         if(c.visited.test(k)) stock={};
         else if(auto it=c.partial.find(k);it!=c.partial.end()) stock=it->second;
+        for(int part:{Cam,Spindle,Regulator})
+            if(c.reserved(part)) stock[part]=0;
     }
     for(int k=0;k<int(land.spawns.size());++k)
     {
@@ -356,13 +372,19 @@ bool Game::spend(int id,Deal op,int item,int revision)
         state.drops[cargo]={};
         p.bag={};
     }
-    effect(Cue::Trade,p.at,p.at,id);
+    effect(op==Deal::Drain?Cue::Steam:op==Deal::FitPart?Cue::Weight:Cue::Trade,p.at,p.at,id);
     switch(op)
     {
     case Deal::Link:p.message("High Signal charged. Summit route unlocked",5);break;
     case Deal::ReleaseCell:p.message("Cold cell released. Take it to a tram",5);break;
     case Deal::Make: p.message(std::string("Made  /  ")+good(item).name);break;
-    case Deal::Submit:p.message("Delivered  +"+std::to_string(jobs()[item].reward)+" marks");break;
+    case Deal::Submit:
+        if(item==LiftJob)
+        {
+            for(auto& mate:state.crew) if(mate.here) mate.message("Regulator online  /  +875 marks  /  All hoists 0.8 s faster",6);
+        }
+        else p.message("Delivered  +"+std::to_string(jobs()[item].reward)+" marks");
+        break;
     case Deal::Accept:p.message("Added to field journal");break;
     case Deal::Bank:p.message("Pack secured in the home locker");break;
     case Deal::Switch:
@@ -376,6 +398,14 @@ bool Game::spend(int id,Deal op,int item,int revision)
     case Deal::PackStack:p.message("Moved a stack into the pack");break;
     case Deal::Withdraw:p.message("Packed one");break;
     case Deal::Rest:p.message("New shift");break;
+    case Deal::Drain:case Deal::FitPart:
+    {
+        const char* text=op==Deal::Drain?(item==int(Bay::West)?"West dry  /  East flooded":"East dry  /  West flooded"):
+            state.camp.rig.assembled()?"Press ready. Take the regulator from the cradle":
+            item==0?"Cam installed. Bring the spindle":"Spindle installed. Bring the cam";
+        for(auto& mate:state.crew) if(mate.here && zone(mate.at)==Zone::Dock) mate.message(text,4);
+        break;
+    }
     }
     return true;
 }
@@ -393,11 +423,28 @@ SiteAction actionAt(const Land& land,const State& state,int who,int site)
     case Site::Clinic:return {"Recover"};
     case Site::Mooring:return {"Extract"};
     case Site::Ferry:return {"Take skiff"};
+    case Site::Pump:return pumpAction(state,who,Bay(s.group));
+    case Site::Socket:return socketAction(land,state,who,s.group);
     case Site::Ladder:
+        if(s.group==2)
+        {
+            if(!c.dispatchOpen()) return {"Locked","Deliver the battery and freight seal to open East Dispatch"};
+            return {"Enter dock"};
+        }
+        if(s.group==3) return {"To Dispatch"};
         if(s.group==1 && (c.signal&48)!=48) return {"Locked","Set both switches in Condenser Hall"};
         return {"Ride lift"};
     case Site::Cache:
         if(c.visited.test(site)) return {"Empty","Empty this shift"};
+        if(s.group==WestCradle && c.rig.drained!=Bay::West)
+            return {"Flooded","Use the west drain on the central walkway"};
+        if(s.group==EastCrate && c.rig.drained!=Bay::East)
+            return {"Flooded","Use the east drain on the central walkway"};
+        if(s.group==RegulatorCradle)
+        {
+            if(riveterAlive(land,c)) return {"Guarded","Stop the Riveter before using the press"};
+            if(!c.rig.assembled()) return {"Incomplete","Fit the bronze cam and drive spindle at the sockets"};
+        }
         if(s.group==24)
         {
             if(liveCount(land,c)) return {"Locked","Disconnect the three rail breakers this shift"};
@@ -481,6 +528,10 @@ bool Game::use(int id)
     }
     switch(s.kind)
     {
+    case Site::Pump:
+        if(!p.bag.count[Oiler]) noise(p.at,21.f);
+        return begin(p,Task::Divert,site,p.bag.count[Oiler]?1.f:2.6f);
+    case Site::Socket:return begin(p,Task::Fit,site,1.6f);
     case Site::Stove:return begin(p,Task::Stoke,site,1.2f);
     case Site::Source:
         noise(p.at,20);
@@ -503,7 +554,7 @@ bool Game::use(int id)
     case Site::Clinic:p.panel=Page::Clinic;break;
     case Site::Workbench:p.panel=Page::Bench;break;
     case Site::Ferry:p.panel=Page::Travel;break;
-    case Site::Mooring:return begin(p,Task::Extract,site,c.trained(Skill::BoatDrill)?2.f:2.7f);
+    case Site::Mooring:return begin(p,Task::Extract,site,c.liftSeconds());
     case Site::Ladder:return begin(p,Task::Descend,site,1.25f);
     case Site::Beacon:return begin(p,Task::Signal,site,1.2f);
     case Site::Engine:
@@ -543,6 +594,12 @@ void Game::finish(int id)
     const auto& s=land.sites[site];
     switch(task)
     {
+    case Task::Divert:case Task::Fit:
+    {
+        if(auto reason=actionAt(land,state,id,site).blocked) {p.message(reason);break;}
+        spend(id,task==Task::Divert?Deal::Drain:Deal::FitPart,s.group,state.camp.revision);
+        break;
+    }
     case Task::Stoke:
         if(state.heat.fires[s.group] || !p.bag.count[Coal]) break;
         --p.bag.count[Coal];
@@ -581,6 +638,7 @@ void Game::finish(int id)
     }
     case Task::Open:
         if(caches[site]==Pile{}) { p.message("Already cleared");break; }
+        if(auto reason=actionAt(land,state,id,site).blocked) {p.message(reason);break;}
         p.panel=Page::Loot;
         p.site=site;
         p.contents=caches[site];
@@ -629,6 +687,7 @@ bool Game::claim(int id,int item)
     int index=p.site;
     if(p.panel!=Page::Loot || item< -1 || item>=Goods || !inRange(index,caches.size()) ||
        !near(land,p.at,land.sites[index].at)) return false;
+    if(auto reason=actionAt(land,state,id,index).blocked) {close(p);p.message(reason);return false;}
     Pile after=caches[index];
     Bag bag=p.bag;
     for(int i=0;i<Goods;++i)

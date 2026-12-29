@@ -40,7 +40,7 @@ struct Focus
     bool matches(const Option& o) const {return method==o.kind && method!=Local::None && id==o.arg;}
     bool active(const State& s) const;
 };
-enum class RouteHint { None, NextShift, CheckCrew };
+enum class RouteHint { None, NextShift, CheckCrew, PackCam, PackSpindle, Challenge, TakeSteps, LiftContract };
 struct Route
 {
     int site;

@@ -15,11 +15,16 @@ inline CargoView cargoView(const Land& land,const State& state,int owner,int sit
 {
     const int group=land.sites[site].group;
     const auto& c=state.camp;
-    const int base=group<20?group:64+(group-20)*3;
+    const int base=group<20?group:group<WestCradle?64+(group-20)*3:80+(group-WestCradle)*3;
     const int step=group<20?20:1;
     if(c.visited.test(site)) return {base+2*step};
     if(actionAt(land,state,owner,site).blocked)
+    {
+        if(group==WestCradle) return {92};
+        if(group==EastCrate) return {93};
+        if(group==RegulatorCradle) return {94};
         return {group==10?60:group==13?61:group==19?62:79};
+    }
     const auto& p=state.crew[owner];
     const auto partial=c.partial.find(site);
     const bool searching=p.panel==Page::Loot && p.site==site;

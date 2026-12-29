@@ -107,7 +107,7 @@ struct InputStream
         p.at=point();p.aim=unit();
         p.moving=byte(1)!=0;p.sprint=byte(1)!=0;p.focus=byte(1)!=0;
         p.hp=fine();p.warmth=fine();p.fallen=fine();p.hurt=fine();p.stride=fine();
-        p.gun=byte(Longshot);p.outfit=byte(Wardrobe-1);p.task=Task(byte(int(Task::Link)));
+        p.gun=byte(Longshot);p.outfit=byte(Wardrobe-1);p.task=Task(byte(int(Task::Fit)));
         p.remaining=fine();p.duration=fine();p.rescuer=byte(CrewSize)-1;
         if(p.gun<Carbine || p.hp>100 || p.warmth>100) ok=false;
         if(!self) {p.visibleParts=byte(15);return;}
@@ -122,7 +122,7 @@ struct InputStream
         pile(p.contents);p.noteTime=fine();p.note=text(256);
     }
 };
-constexpr int WireVersion=9;
+constexpr int WireVersion=10;
 }
 Bytes encode(const State& state,int owner)
 {
