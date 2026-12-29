@@ -105,6 +105,8 @@ static void cargo()
     assert(initial.land.sites.at(objective(initial.land,initial.state,0)).kind==Site::Survey);
 
     Camp clear=initial.state.camp;
+    clear.built|=bit(Winch);
+    clear.finished|=bit(12)|bit(13);
     for(int n:initial.land.isolators) clear.visited.mark(n);
     for(int n=0;n<int(initial.land.spawns.size());++n) clear.cleared.mark(n);
     Game g(disk,clear);
@@ -129,10 +131,21 @@ static void cargo()
     assert(snapshot->partial.at(safe)[Spool]==2);
     Game copy(disk,*snapshot);
     auto& prior=copy.state.crew[copy.join()];
+    const int locker=indexOf(copy.land,Site::Store,0,Zone::Lowlands);
+    const int ferry=indexOf(copy.land,Site::Ferry,0,Zone::Lowlands);
+    assert(prior.at==Home && prior.bag.empty());
+    assert(objective(copy.land,copy.state,0)==locker);
+    assert(objective(copy.land,copy.state,0,{Local::Pin,ferry})==ferry);
+    copy.state.camp.accepted=bit(22);
+    assert(objective(copy.land,copy.state,0,{Local::TrackContract,22})==locker);
     prior.at=g.land.sites[safe].at;
     assert(copy.act(0,Button::Use));
     advance(copy,32);
     assert(!prior.contents[FreightSeal] && prior.contents[Spool]==2);
+    assert(copy.act(0,Button::Close));
+    prior.at=copy.land.sites[locker].at;
+    assert(copy.act(0,Button::Use) && copy.act(0,Button::Rest,0,copy.state.camp.revision));
+    assert(objective(copy.land,copy.state,0)==ferry && liveCount(copy.land,copy.state.camp)==3);
     q.at=g.land.sites[indexOf(g.land,Site::Mooring)].at;
     disk.online=false;
     assert(g.act(1,Button::Use));
