@@ -304,6 +304,7 @@ void AReachController::PlayerTick(float DeltaSeconds)
 {
     Super::PlayerTick(DeltaSeconds);
     if(!IsLocalController() || !Self()) return;
+    if(auto* Panel=Cast<AReachHUD>(GetHUD())) Panel->PrepareView(DeltaSeconds);
     const int32 CurrentKit=((Self()->gun-R::Carbine)<<16)|Self()->removed;
     if(!bClothed)
     {

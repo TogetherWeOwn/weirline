@@ -54,6 +54,7 @@ struct Runner
     float reload=0, cooldown=0, recovery=0, hurt=0, confirmed=0, stride=0, invulnerable=0;
     int gun=Carbine, clip=0, reserve=0, dressings=0, kills=0, outfit=0;
     std::uint16_t removed=0;
+    int visibleParts=-1;
     Bag bag{};
     Page panel=Page::Field;
     Task task=Task::Free;

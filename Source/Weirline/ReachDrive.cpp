@@ -174,6 +174,61 @@ struct FReachDrive
         }
         }
     }
+    void Armory(AReachController& PC)
+    {
+        const auto& P=*PC.Self();
+        const auto& C=PC.Snapshot()->camp;
+        if(Phase==1) {Press(PC,EKeys::M,EKeys::Gamepad_Special_Left);Step();return;}
+        if(Phase==2)
+        {
+            if(P.panel==R::Page::Chart) Capture(PC,TEXT("chart"));
+            return;
+        }
+        if(Phase==3) {Press(PC,EKeys::Escape,EKeys::Gamepad_FaceButton_Right);Step();return;}
+        const int32 Index=(Phase-4)/8;
+        if(Index>=R::Wardrobe) {Exit(PC,P.panel==R::Page::Field);return;}
+        const int32 Gun=R::Carbine+Index;
+        auto Select=[&](int32 Row)
+        {
+            for(int32 I=0;I<5 && PC.Pane!=1;++I) Press(PC,EKeys::Right,EKeys::Gamepad_RightShoulder);
+            for(int32 I=0;I<32 && PC.Choice!=Row;++I) Press(PC,EKeys::Down,EKeys::Gamepad_DPad_Down);
+            return PC.Pane==1 && PC.Choice==Row;
+        };
+        auto Photo=[&](const TCHAR* Name)
+        {
+            Capture(PC,*FString::Printf(TEXT("%s-%d"),Name,Index));
+        };
+        switch((Phase-4)%8)
+        {
+        case 0:
+            if(P.panel!=R::Page::Field) return;
+            Press(PC,EKeys::Tab,EKeys::Gamepad_FaceButton_Top);Step();break;
+        case 1:
+            if(P.panel!=R::Page::Bag) return;
+            if(!C.has(Gun) || !Select(Index)) {Exit(PC,false);return;}
+            if(P.gun!=Gun) Press(PC,EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom);
+            Step();break;
+        case 2:
+            if(P.gun==Gun && R::fittingMask(C,P,Gun)==15) Photo(TEXT("plate"));
+            break;
+        case 3:
+            if(!Select(4+Index)) {Exit(PC,false);return;}
+            if(P.outfit!=Index) Press(PC,EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom);
+            Step();break;
+        case 4:
+            if(P.outfit==Index) Photo(TEXT("coat"));
+            break;
+        case 5:
+            if(!Select(8+Index)) {Exit(PC,false);return;}
+            Press(PC,EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom);Step();break;
+        case 6:
+            if(R::fittingMask(C,P,Gun)!=(15^(1<<Index))) return;
+            Press(PC,EKeys::Escape,EKeys::Gamepad_FaceButton_Right);Step();break;
+        case 7:
+            if(P.panel==R::Page::Field && P.outfit==Index && P.gun==Gun) Photo(TEXT("field"));
+            break;
+        }
+    }
     void Advance(AReachController& PC,float Seconds)
     {
         if(Done) return;
@@ -201,6 +256,7 @@ struct FReachDrive
             Capture(PC,TEXT("home"));
             return;
         }
+        if(Trial==TEXT("armory")) {Armory(PC);return;}
         if(Trial==TEXT("boot")) {Exit(PC,true);return;}
         if(Trial==TEXT("resume"))
         {
@@ -246,7 +302,7 @@ void AReachController::BeginDrive()
        !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Profile) || !Profile.Contains(TEXT("ReachCheck-"))) return;
     const int32 Count=Trial==TEXT("quartet")?4:
         (Trial==TEXT("pair") || Trial==TEXT("rescue") || Trial==TEXT("retrieve"))?2:0;
-    if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("coast") && Trial!=TEXT("field") && Trial!=TEXT("winter") && Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("resume")) return;
+    if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("coast") && Trial!=TEXT("field") && Trial!=TEXT("winter") && Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("armory") && Trial!=TEXT("resume")) return;
     Drive=MakeShared<FReachDrive>();
     Drive->Trial=Trial;
     Drive->CrewCount=Count;

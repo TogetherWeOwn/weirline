@@ -7,6 +7,7 @@
 #include "ReachHUD.generated.h"
 
 class AReachController;
+class AReachStage;
 class UReachAudio;
 class UTexture2D;
 struct FReachHit
@@ -14,12 +15,6 @@ struct FReachHit
     float X,Y,W,H;
     int32 Row;
     int32 Element;
-};
-struct FReachScenery
-{
-    Weirline::Reach::Vec At;
-    int32 Art;
-    float Size;
 };
 struct FReachDraw
 {
@@ -35,18 +30,21 @@ class AReachHUD : public AHUD
 public:
     virtual void BeginPlay() override;
     virtual void DrawHUD() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    void PrepareView(float Seconds);
     bool Pick(bool bAlt,bool bHover);
     Weirline::Reach::Vec MouseAim(float X,float Y) const;
     void ReportSound() const;
-    bool Ready() const { return bLoaded; }
+    bool Ready() const { return bLoaded && LastZone>=0; }
 private:
     UPROPERTY()
     TArray<TObjectPtr<UTexture2D>> Atlas;
     UPROPERTY()
     TObjectPtr<UReachAudio> Sound;
+    UPROPERTY()
+    TObjectPtr<AReachStage> Stage;
     TArray<uint8> Advances;
     TArray<FReachHit> Hits;
-    TArray<FReachScenery> Scenery;
     TArray<FReachDraw> Depth;
     TWeakObjectPtr<AReachController> Operator;
     const Weirline::Reach::Runner* Walker=nullptr;
@@ -64,7 +62,6 @@ private:
     FString Problem;
     TArray<Weirline::Reach::Vec> Route;
     void LoadAtlas();
-    void Landscape();
     void Place(Weirline::Reach::Vec V,float& X,float& Y) const;
     void World();
     EReachInk Terrain() const;

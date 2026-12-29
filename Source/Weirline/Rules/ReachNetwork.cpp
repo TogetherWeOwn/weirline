@@ -35,7 +35,7 @@ struct Output
         word(int(str.size()));
         data.insert(data.end(),str.begin(),str.end());
     }
-    void runner(const Runner& p,bool self)
+    void runner(const Runner& p,bool self,const Camp& camp)
     {
         byte(p.here);
         if(!p.here) return;
@@ -44,7 +44,7 @@ struct Output
         fine(p.hp);fine(p.warmth);fine(p.fallen);fine(p.hurt);stride(p.stride);
         byte(p.gun);byte(p.outfit);byte(int(p.task));
         fine(p.remaining);fine(p.duration);byte(p.rescuer+1);
-        if(!self) return;
+        if(!self) {byte(fittingMask(camp,p,p.gun));return;}
         fine(p.vest);fine(p.stamina);fine(p.water);fine(p.bleeding);
         fine(p.reload);fine(p.cooldown);fine(p.recovery);fine(p.confirmed);fine(p.invulnerable);
         byte(p.clip);byte(p.reserve);byte(p.dressings);number(p.kills);
@@ -110,7 +110,7 @@ struct InputStream
         p.gun=byte(Longshot);p.outfit=byte(Wardrobe-1);p.task=Task(byte(int(Task::Link)));
         p.remaining=fine();p.duration=fine();p.rescuer=byte(CrewSize)-1;
         if(p.gun<Carbine || p.hp>100 || p.warmth>100) ok=false;
-        if(!self) return;
+        if(!self) {p.visibleParts=byte(15);return;}
         p.vest=fine();p.stamina=fine();p.water=fine();p.bleeding=fine();
         p.reload=fine();p.cooldown=fine();p.recovery=fine();p.confirmed=fine();p.invulnerable=fine();
         p.clip=byte();p.reserve=byte();p.dressings=byte();p.kills=number();
@@ -122,7 +122,7 @@ struct InputStream
         pile(p.contents);p.noteTime=fine();p.note=text(256);
     }
 };
-constexpr int WireVersion=7;
+constexpr int WireVersion=8;
 }
 Bytes encode(const State& state,int owner)
 {
@@ -141,7 +141,7 @@ Bytes encode(const State& state,int owner)
     {
         return zone(at)==zone(player.at) && distance(at,player.at)<48;
     };
-    for(int id=0;id<CrewSize;++id) out.runner(state.crew[id],id==owner);
+    for(int id=0;id<CrewSize;++id) out.runner(state.crew[id],id==owner,state.camp);
     for(int id=0;id<int(state.threats.size());++id)
     {
         const Foe& f=state.threats[id];

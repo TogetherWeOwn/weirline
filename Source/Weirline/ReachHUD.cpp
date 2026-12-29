@@ -6,6 +6,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "ReachAudio.h"
+#include "ReachStage.h"
+#include "Engine/World.h"
 #include "ReachMode.h"
 #include "Rules/ReachView.h"
 #include "ReachPalette.h"
@@ -20,7 +22,19 @@ void AReachHUD::BeginPlay()
     if(!Operator.IsValid()) return;
     Land=&Operator->LocalLand;
     LoadAtlas();
-    Landscape();
+    if(!bLoaded) return;
+    Stage=GetWorld()->SpawnActor<AReachStage>();
+    if(!Stage || !Stage->Open(Atlas[int32(EReachInk::Span)]))
+    {
+        bLoaded=false;
+        Problem=TEXT("Check the installed crew models and lighting.");
+        UE_LOG(LogTemp,Error,TEXT("Weirline stage failed to open"));
+    }
+}
+void AReachHUD::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if(IsValid(Stage)) Stage->Destroy();
+    Super::EndPlay(Reason);
 }
 void AReachHUD::ReportSound() const
 {
@@ -31,13 +45,13 @@ void AReachHUD::LoadAtlas()
     const FString Root=FPaths::ProjectDir()/TEXT("Local/Reach");
     struct Layer {const TCHAR* Name;int32 Width,Height;};
     const Layer ImagesToLoad[]={
-        {TEXT("surface"),5120,3840},{TEXT("hall"),2048,2048},{TEXT("vault"),2048,2048},
-        {TEXT("bridge"),512,192},{TEXT("banks"),2048,1536},{TEXT("structures"),3072,2048},
-        {TEXT("cast"),2560,3072},{TEXT("goods"),1024,768},{TEXT("type"),960,1080},{TEXT("ink"),1024,1024},
-        {TEXT("headland"),4096,3072},{TEXT("rangers"),2560,4096},
-        {TEXT("littoral"),2560,1024},{TEXT("soundings"),2048,1536},
-        {TEXT("glacier"),4608,3584},{TEXT("foundry"),2048,1536},{TEXT("frostkin"),2560,1024},
-        {TEXT("faces"),1536,1152},{TEXT("plates"),3072,3072}};
+        {TEXT("chart-surface"),1920,1440},{TEXT("chart-hall"),768,768},{TEXT("chart-vault"),768,768},
+        {TEXT("bridge"),1280,480},{TEXT("banks"),4096,3072},{TEXT("structures"),4608,3072},
+        {TEXT("cast"),3840,4608},{TEXT("goods"),4096,4096},{TEXT("type"),1920,2160},{TEXT("ink"),2048,2048},
+        {TEXT("chart-headland"),1536,1152},{TEXT("rangers"),3840,6144},
+        {TEXT("littoral"),3840,1536},{TEXT("soundings"),4096,3072},
+        {TEXT("chart-glacier"),1728,1344},{TEXT("foundry"),4096,3072},{TEXT("frostkin"),3840,1536},
+        {TEXT("faces"),2048,1536},{TEXT("plates"),4096,2048}};
     static_assert(UE_ARRAY_COUNT(ImagesToLoad)==int(EReachInk::Count));
     for(auto Item:ImagesToLoad)
     {
@@ -96,11 +110,12 @@ void AReachHUD::Ring(float X,float Y,float Radius,float Squish,float Fraction,FL
 void AReachHUD::Tile(EReachInk Which,int32 Id,float X,float Y,float Width,float Height,FLinearColor Tint,float Yaw)
 {
     if(X>W || Y>H || X+Width<0 || Y+Height<0 || Tint.A<=0) return;
-    if(Which==EReachInk::Items && Id>=R::Helm)
+    if(Which==EReachInk::Items && Id>=R::Carbine && Id<=R::Longshot && Walker && Snapshot)
     {
-        const bool bWinter=Id>=R::Coat;
-        Which=bWinter?EReachInk::Foundry:EReachInk::Soundings;
-        Id=32+Id-(bWinter?R::Coat:R::Helm);
+        Id=R::weaponModel(Snapshot->camp,*Walker,Id);
+        Which=EReachInk::Plates;
+        Y+=Height*.25f;
+        Height*=.5f;
     }
     int32 Nx=1,Ny=1;
     switch(Which)
@@ -108,10 +123,10 @@ void AReachHUD::Tile(EReachInk Which,int32 Id,float X,float Y,float Width,float 
     case EReachInk::Cast:Nx=20;Ny=24;break;
     case EReachInk::Frostkin:case EReachInk::Littoral:Nx=20;Ny=8;break;
     case EReachInk::Rangers:Nx=20;Ny=32;break;
-    case EReachInk::Foundry:case EReachInk::Soundings:case EReachInk::Banks:case EReachInk::Items:Nx=8;Ny=6;break;
+    case EReachInk::Foundry:case EReachInk::Soundings:case EReachInk::Banks:Nx=8;Ny=6;break;
     case EReachInk::Buildings:Nx=6;Ny=4;break;
     case EReachInk::Faces:Nx=4;Ny=3;break;
-    case EReachInk::Plates:Nx=4;Ny=16;break;
+    case EReachInk::Items:case EReachInk::Plates:Nx=8;Ny=8;break;
     case EReachInk::Light:Nx=4;Ny=4;break;
     default:break;
     }
@@ -176,46 +191,69 @@ float AReachHUD::Wrap(const FString& Value,float X,float Y,float Pixels,FLinearC
 }
 void AReachHUD::PaneBox(float X,float Y,float Width,float Height,float Alpha)
 {
-    Fill(X+3,Y+5,Width,Height,Ink(0x061013,.33f));
-    Fill(X,Y,Width,Height,Ink(0x0C1C20,Alpha));
+    Fill(X+3,Y+5,Width,Height,Ink(0x020303,.42f));
+    Fill(X,Y,Width,Height,Ink(0x111416,Alpha));
     Fill(X,Y,Width,1.3f,PaleLine);
-    Fill(X,Y+Height-1,Width,1,Ink(0x3B4D48,.65f));
+    Fill(X,Y+Height-1,Width,1,Ink(0xA7A499,.22f));
 }
 void AReachHUD::Bar(float X,float Y,float Width,float Height,float Amount,FLinearColor Tint)
 {
-    Fill(X,Y,Width,Height,Ink(0x405353,.7f));
+    Fill(X,Y,Width,Height,Ink(0x535550,.7f));
     Fill(X,Y,Width*FMath::Clamp(Amount,0.f,1.f),Height,Tint);
 }
-void AReachHUD::DrawHUD()
+void AReachHUD::PrepareView(float Seconds)
 {
-    Super::DrawHUD();
-    if(!Canvas || !Operator.IsValid()) {Visuals.reset();return;}
+    if(!bLoaded || !Operator.IsValid() || !Stage) return;
     Snapshot=Operator->Snapshot();
     Walker=Operator->Self();
-    if(!Snapshot || !Walker || !bLoaded)
+    if(!Snapshot || !Walker)
     {
         Visuals.reset();
-        DrawRect(Ink(0x112326),0,0,float(Canvas->SizeX),float(Canvas->SizeY));
-        DrawText(Problem.IsEmpty()?TEXT("WEIRLINE    /    Opening the canal..."):Problem,Milk,48,48,nullptr,1.6f);
+        LastZone=-1;
         return;
     }
     MySeat=Operator->Seat();
-    Visuals.update(*Land,*Snapshot,MySeat,GetWorld()->GetDeltaSeconds());
-    K=FMath::Max(.1f,FMath::Min(Canvas->SizeX/1440.f,Canvas->SizeY/810.f));
-    W=Canvas->SizeX/K;
-    H=Canvas->SizeY/K;
-    PPM=36.f*Operator->Scale*(Walker->focus?.85f:1.f);
-    Now=Snapshot->frame*R::Tick;
-    Sky=R::sunlight(Snapshot->time,Snapshot->camp.day);
+    int32 SX=0,SY=0;
+    Operator->GetViewportSize(SX,SY);
+    if(SX<=0 || SY<=0) return;
+    Visuals.update(*Land,*Snapshot,MySeat,Seconds);
+    K=FMath::Max(.1f,FMath::Min(SX/1440.f,SY/810.f));
+    W=SX/K;
+    H=SY/K;
+    PPM=45.f*Operator->Scale*(Walker->focus?.85f:1.f);
     const int32 Area=int32(R::zone(Walker->at));
     const auto Lead=Walker->aim*(Walker->focus?5.8f:1.55f);
-    const auto Goal=R::constrainCamera(R::extent(R::zone(Walker->at)),{W/PPM,H/(PPM*.72f)},Walker->at,Walker->at+Lead);
+    const auto Goal=R::constrainCamera(R::extent(R::zone(Walker->at)),{W/PPM,H/(PPM*R::tilt)},Walker->at,Walker->at+Lead);
     const auto Gap=Goal-Center;
     if(LastZone!=Area || Gap.size()>11) Center=Goal;
-    else Center=Center+Gap*FMath::Clamp(GetWorld()->GetDeltaSeconds()*13.f,.04f,1.f);
+    else Center=Center+Gap*FMath::Clamp(Seconds*13.f,.04f,1.f);
+    if(!Stage->Follow(*Snapshot,Visuals,MySeat,Center,W/PPM,H/PPM))
+    {
+        Problem=TEXT("Check the installed landscape and equipment.");
+        UE_LOG(LogTemp,Error,TEXT("Weirline stage load failed area=%d frame=%d"),Area,Snapshot->frame);
+        bLoaded=false;
+        return;
+    }
     LastZone=Area;
+    if(Operator->GetViewTarget()!=Stage.Get()) Operator->SetViewTarget(Stage.Get());
     Place(Walker->at,AnchorX,AnchorY);
     AnchorY-=PPM*.85f;
+}
+
+void AReachHUD::DrawHUD()
+{
+    Super::DrawHUD();
+    if(!Canvas || !Operator.IsValid()) return;
+    Snapshot=Operator->Snapshot();
+    Walker=Operator->Self();
+    if(!Snapshot || !Walker || !Ready() || LastZone!=int32(R::zone(Walker->at)))
+    {
+        DrawRect(Ink(0x121618),0,0,float(Canvas->SizeX),float(Canvas->SizeY));
+        DrawText(Problem.IsEmpty()?TEXT("WEIRLINE    /    Opening the canal..."):Problem,Milk,48,48,nullptr,1.6f);
+        return;
+    }
+    Now=Snapshot->frame*R::Tick;
+    Sky=R::sunlight(Snapshot->time,Snapshot->camp.day);
     Hits.Reset();
     Sound->Listen(*Snapshot,*Land,MySeat,Operator->bSilence);
     World();

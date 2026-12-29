@@ -8,7 +8,7 @@ public class Weirline : ModuleRules
         bUseUnity = false;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore" });
         PrivateDependencyModuleNames.AddRange(new[] {
-            "AudioMixer", "SQLiteCore", "Slate", "SlateCore", "ApplicationCore"
+            "ProceduralMeshComponent", "AudioMixer", "SQLiteCore", "Slate", "SlateCore", "ApplicationCore"
         });
     }
 }

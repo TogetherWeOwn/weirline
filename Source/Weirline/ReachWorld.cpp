@@ -1,6 +1,6 @@
 #include "ReachHUD.h"
 
-#include "Math/RandomStream.h"
+#include "ReachStage.h"
 #include "ReachMode.h"
 #include "ReachPalette.h"
 
@@ -41,111 +41,6 @@ float ObjectWidth(int32 Id)
 }
 float Foot(int32 Id) {return Id<6?.79f:Id==40 || Id==41 || Id==43 || Id==13?.665f:.778f;}
 }
-void AReachHUD::Landscape()
-{
-    FRandomStream Stream(151051);
-    auto Range=[&](float Low,float High){return float(Stream.FRandRange(Low,High));};
-    auto Push=[&](R::Vec At,int32 Art,float Size){Scenery.Add({At,Art,Size});};
-    auto Room=[&](R::Vec Point,float Radius)
-    {
-        if(!Land->open(Point,true)) return false;
-        for(const auto& Body:Land->walls)
-            if(FMath::Abs(Point.x-Body.at.x)<Body.half.x+Radius &&
-               FMath::Abs(Point.y-Body.at.y)<Body.half.y+Radius) return false;
-        for(const auto& Spot:Land->sites)
-            if(R::distance(Spot.at,Point)<Radius+1) return false;
-        return true;
-    };
-    for(int32 I=0;I<3400;++I)
-    {
-        R::Vec At{Range(.8f,159),Range(.8f,119)};
-        if(R::sheltered(At) || !Room(At,.34f)) continue;
-        const bool Wet=FMath::Abs(At.x-80)<9.f && (At.y<16 || (At.y>24 && At.y<80) || (At.y>88 && At.y<103) || At.y>111);
-        if(At.x>89 && At.y<80 && Stream.FRand()<.67f) continue;
-        int32 Art=Wet?Stream.RandRange(8,10):Stream.RandRange(10,15);
-        const float Size=Art==13?Range(.7f,1.65f):Range(.38f,1.19f);
-        Push(At,Art,Size);
-    }
-    for(int32 I=0;I<420;++I)
-    {
-        R::Vec At{Range(.7f,159.3f),Range(.7f,119.3f)};
-        const bool West=At.x<74;
-        const bool Edge=At.x<5 || At.y<6 || At.y>115 || At.x>156;
-        if(!Edge && ((!West && At.y<80) || R::sheltered(At) || (At.x<49 && At.y>72))) continue;
-        if(!Room(At,1.65f)) continue;
-        if(!Edge && West && At.y>33 && Stream.FRand()<.4f) continue;
-        const int32 Art=West && At.y<38?Stream.RandRange(0,3):Stream.RandRange(2,7);
-        Push(At,Art,Art>5?Range(1.7f,2.7f):Range(4.3f,7.3f));
-        for(int32 J=0;J<6;++J)
-        {
-            R::Vec Side=At+R::Vec{Range(-1.6f,1.6f),Range(-1.4f,1.4f)};
-            if(Room(Side,.43f)) Push(Side,Stream.RandRange(10,14),Range(.68f,2.4f));
-        }
-    }
-    for(int32 I=0;I<235;++I)
-    {
-        R::Vec At{(I%2?73.84f:86.16f)+Range(-.4f,.4f),Range(.6f,119.4f)};
-        if(FMath::Abs(At.y-20)<3.8f || FMath::Abs(At.y-84)<3.8f || FMath::Abs(At.y-107)<3.8f) continue;
-        Push(At,Stream.RandRange(8,9),Range(1,2.25f));
-    }
-    for(R::Vec V:std::initializer_list<R::Vec>{{24,87},{39,87},{44,91},{25,99},{37,99},{10,44},{91,24},{72,24},
-        {96,102},{87,80},{72,80},{135,68},{128,79},{137,81},{121,28},{150,92},{91,103},{73,103},
-        {186,24},{203,22},{231,27},{233,57},{268,26},{285,33},{312,19},{316,55}})
-        Push(V,32,3.8f);
-    for(R::Vec V:std::initializer_list<R::Vec>{{16,92},{46,99},{47,83},{7,52},{58,49},
-        {119,88},{112,39},{99,32},{141,102},{125,79},{146,77},{35,21}})
-        Push(V,45,4.75f);
-    Push({27.2f,102.8f},9,1.88f);Push({32.4f,108.7f},8,2.1f);
-    Push({90.7f,34.8f},8,1.7f);Push({.6f,44.1f},9,1.8f);
-    Push({19,91},27,2.4f);Push({21,89},30,2.3f);
-    Push({25,94},25,1.3f);Push({39,89},27,1.4f);Push({30,82},26,1.38f);
-    Push({29,84},12,1.47f);Push({36,83},12,1.37f);Push({38,84},11,1.22f);
-    Push({129,75},46,3.5f);Push({131,75},26,1.69f);
-    Push({66,59},44,1.6f);Push({69,59},44,1.6f);
-    for(int32 I=0;I<1280;++I)
-    {
-        R::Vec At{Range(340.4f,467.6f),Range(.5f,87.6f)};
-        if(!Room(At,.39f) || R::sheltered(At)) continue;
-        const float Channel=FMath::Abs(At.x-398.f);
-        if(Channel<6 || (At.x>418 && At.x<438 && At.y<30)) continue;
-        const bool Edge=At.x<344 || At.y<4 || At.x>464;
-        if(Edge && Stream.FRand()<.31f && Room(At,1.3f))
-            Push(At,R::LittoralArt+(At.x<392?18:19),Range(3.1f,5.3f));
-        else if(At.y>80 || Channel<9 || Stream.FRand()<.41f)
-            Push(At,R::LittoralArt+17,Range(.7f,1.97f));
-        else if(At.y>39 && At.y<60 && At.x<390)
-            Push(At,R::LittoralArt+42,Range(.53f,1.23f));
-        else Push(At,R::LittoralArt+(Stream.FRand()<.54f?20:16),Range(.67f,1.97f));
-    }
-    for(R::Vec At:std::initializer_list<R::Vec>{{352,91},{450,91}})
-        Push(At,R::LittoralArt+44,5.7f);
-    for(R::Vec At:std::initializer_list<R::Vec>{{346,76},{444,75},{419,54},{451,15},{393,68},{403,32}})
-        Push(At,R::LittoralArt+47,3.54f);
-    for(R::Vec At:std::initializer_list<R::Vec>{{351,79},{445,83},{409,71},{389,71},{386,35},{406,35},{443,21},{429,19},{418,57}})
-        Push(At,32,3.7f);
-    Push({422,22},R::LittoralArt+41,4.35f);
-    Push({434,22},R::LittoralArt+41,4.35f);
-    for(int32 I=0;I<1050;++I)
-    {
-        const R::Vec At{Range(.44f,143.5f),R::GlacierY+Range(.6f,111.4f)};
-        if((At.x>44 && At.x<57) || (At.x>92 && At.x<107) || !Room(At,.47f)) continue;
-        const bool Edge=At.x<4 || At.x>140 || At.y<R::GlacierY+4 || At.y>R::GlacierY+108;
-        if(Edge && Stream.FRand()<.58f && Room(At,1.25f))
-            Push(At,R::AlpineArt+Stream.RandRange(16,19),Range(3.2f,5.6f));
-        else if(Stream.FRand()<.073f) Push(At,R::AlpineArt+20,Range(.9f,1.74f));
-        else Push(At,R::AlpineArt+Stream.RandRange(21,22),Range(.65f,1.54f));
-    }
-    for(R::Vec At:std::initializer_list<R::Vec>{{45,25},{56,25},{45,72},{56,72},{93,42},{106,42},{93,85},{106,85}})
-        Push(At+R::Vec{0,R::GlacierY},R::AlpineArt+45,3.8f);
-    for(R::Vec At:std::initializer_list<R::Vec>{{42,29},{37,77},{108,47},{110,91},{72,67},{18,99},{130,16}})
-        Push(At+R::Vec{0,R::GlacierY},R::AlpineArt+23,2.1f);
-    for(int32 X=0;X<11;++X)
-    {
-        if(X<5 || X>6)
-            Push({float(14+X*3),107.f+Range(0,3)},Stream.RandRange(0,5),Range(4,6.6f));
-        if(X<5) Push({13.7f,85.f+X*3.f},Stream.RandRange(0,4),Range(4,5.8f));
-    }
-}
 EReachInk AReachHUD::Terrain() const
 {
     switch(R::zone(Walker->at))
@@ -160,7 +55,6 @@ EReachInk AReachHUD::Terrain() const
 }
 void AReachHUD::Ground()
 {
-    Fill(0,0,W,H,Coal);
     const auto Area=R::zone(Walker->at);
     const auto Bounds=R::extent(Area);
     float X,Y,U,V;
@@ -176,12 +70,6 @@ void AReachHUD::Ground()
             DrawTexture(Atlas[int32(Kind)],PosX*K,PosY*K,(U-X)*K,(V-Y)*K,
                 I?1.f:0.f,J?1.f:0.f,I?-1.f:1.f,J?-1.f:1.f,Ink(0x47535B),BLEND_Translucent);
         }
-    Tile(Kind,0,X,Y,U-X,V-Y);
-    if(Outside && Snapshot->camp.has(R::Winch))
-    {
-        Place({72,81},X,Y);Place({88,87},U,V);
-        Tile(EReachInk::Span,0,X,Y,U-X,V-Y);
-    }
     if(Outside && FMath::Abs(Center.x-80)<W/PPM*.5f+6)
     {
         for(int32 I=0;I<154;++I)
@@ -272,10 +160,8 @@ void AReachHUD::Avatar(R::Vec V,R::Vec Facing,int32 Type,float Size,float Pace,b
     float X,Y;Place(V,X,Y);
     const float Side=PPM*Size;
     if(X< -Side || X>W+Side || Y< -Side || Y>H+Side) return;
-    const float Angle=FMath::Atan2(Facing.x,-Facing.y);
-    int32 Direction=(FMath::RoundToInt(Angle*4.f/PI)+8)%8;
-    constexpr int32 Steps[]={1,2,3,2};
-    const int32 Pose=bStrike?4:bWalk?Steps[FMath::FloorToInt(Pace*2.1f)%4]:0;
+    const int32 Direction=R::heading(Facing);
+    const int32 Pose=R::gait(bWalk,Pace,bStrike);
     const int32 Cell=(8*Type+Direction)*5+Pose;
     const float Bounce=bWalk?FMath::Sin(Pace*6.59f)*Side*.014f:FMath::Sin(Now*2.f+V.x)*Side*.009f;
     Glow(X,Y+2,Side*.4f,Ink(0x061214,.88f),1,.41f);
@@ -295,36 +181,12 @@ void AReachHUD::Sprites()
            FMath::Abs(At.y-Center.y)>H/(PPM*.72f)*.55f+Extra*1.35f) return;
         Depth.Add({At.y,Group,Id});
     };
-    for(int32 I=0;I<Scenery.Num();++I)
-    {
-        const auto& Piece=Scenery[I];
-        Queue(Piece.At,0,I,Piece.Size);
-    }
     for(int32 I=0;I<int32(Land->walls.size());++I)
     {
         const auto& Block=Land->walls[I];
-        if(Block.art==R::Bank || Block.art==R::Drawbridge) continue;
-        if(Block.art==R::Bulkhead)
-        {
-            if(R::zone(Block.at)!=R::zone(Walker->at)) continue;
-            float X,Y,U,V;
-            Place(Block.at-Block.half,X,Y);
-            Place(Block.at+Block.half,U,V);
-            if(U<0 || X>W || V<0 || Y>H+30) continue;
-            const float Lip=.55f*PPM;
-            Fill(X+4,Y+3,U-X+7,V-Y+6,Ink(0x020E12,.63f));
-            Fill(X,Y,U-X,V-Y,Ink(0x102529));
-            Fill(X,Y-Lip,U-X,V-Y,Ink(0x435762));
-            Fill(X,Y-Lip,U-X,3,Ink(0x8B9A8E));
-            Fill(X,Y-Lip,2,V-Y,Ink(0x95AEAA));
-            Fill(X+3,V-Lip+1,U-X-6,3,Ink(0xC59555));
-            for(float Pos=X+9;Pos<U;Pos+=PPM*.8f)
-                Fill(Pos,V-Lip+5,4,Lip-7,Ink(0x324142));
-            for(float Pos=Y+7;Pos<V;Pos+=PPM*.72f)
-                Fill(X+4,Pos-Lip,U-X-8,2,Ink(0x233640));
-            continue;
-        }
-        Queue({Block.at.x,Block.at.y+Block.half.y},1,I,Block.width);
+        if(Block.art==112 || Block.art==118 || Block.art==119 ||
+            Block.art==R::LittoralArt+4 || Block.art==R::AlpineArt+4)
+            Queue({Block.at.x,Block.at.y+Block.half.y},1,I,Block.width);
     }
     for(int32 I=0;I<int32(Land->sites.size());++I)
     {
@@ -355,12 +217,6 @@ void AReachHUD::Sprites()
         float X,Y;
         switch(Part.Group)
         {
-        case 0:
-        {
-            const auto& P=Scenery[I];
-            FieldArt(P.Art,P.At,P.Size);
-            break;
-        }
         case 1:
         {
             const auto& Body=Land->walls[I];
@@ -368,7 +224,12 @@ void AReachHUD::Sprites()
             At.y+=Body.half.y;
             const bool bPowered=(Body.art==R::LittoralArt+4 && (Snapshot->camp.signal&R::bit(11))) ||
                 (Body.art==R::AlpineArt+4 && (Snapshot->heat.pressure || (Snapshot->camp.signal&R::bit(12))));
-            FieldArt(Body.art+int32(bPowered),At,Body.width);
+            if(bPowered)
+            {
+                Place(At,X,Y);
+                const float Pulse=.31f+.065f*FMath::Sin(4.f*Now);
+                Glow(X,Y-Body.width*PPM*.49f,PPM*1.95f,Ink(Body.art==R::AlpineArt+4?0xFFB05D:0x9CC8D7,Pulse));
+            }
             if(Body.art==112 || Body.art==118 || Body.art==119)
             {
                 Place(At,X,Y);
@@ -403,14 +264,23 @@ void AReachHUD::Sprites()
             const bool bEngaged=(Site.kind==R::Site::Source && (Snapshot->heat.pressure || bLinked)) ||
                 (Site.kind==R::Site::MastHead && bLinked) ||
                 (Site.kind==R::Site::Engine && Site.group==2 && (Snapshot->camp.signal&R::bit(13)));
-            const int32 Sprite=bLift?120:Site.art+int32(bSwitch || (bCoastal && bCache && bTaken) || bHot || bEngaged);
+            int32 Sprite=bLift?120:Site.art+int32(bSwitch || (bCoastal && bCache && bTaken) || bHot || bEngaged);
+            if(bCoastal && Site.kind==R::Site::Orders) Sprite=36;
+            if(bCoastal && Site.kind==R::Site::Trader) Sprite=38;
+            if(bCoastal && Site.kind==R::Site::Clinic) Sprite=25;
             if(bHot)
             {
                 Place(Site.at,X,Y);
                 Glow(X,Y,PPM*5.f,Ink(0xFF993C,.46f),0,.72f);
                 Ring(X,Y,PPM*5.f,.72f,float(Snapshot->heat.fires[Site.group])/R::Heat::burn,Ink(0xFFDC94,.63f),1.6f,60);
             }
-            FieldArt(Sprite,Location,Size,bTaken?.65f:1.f);
+            if(Site.kind!=R::Site::Source)
+                FieldArt(Sprite,Location,Size,bTaken?.63f:1.f);
+            else if(bEngaged)
+            {
+                Place(Site.at,X,Y);
+                Glow(X,Y-PPM,PPM*1.56f,Ink(0xF4A256,.16f+.065f*FMath::Sin(Now*6.f)));
+            }
             Place(Site.at,X,Y);
             const float P=Y-PPM*Size*.68f;
             if(!bTaken)
@@ -442,8 +312,8 @@ void AReachHUD::Sprites()
             const bool bFrost=Kind>=R::Hostile::Lynx;
             const bool bBoss=Kind==R::Hostile::Matron || Kind==R::Hostile::Lamplighter || Kind==R::Hostile::Auger;
             const bool bWarn=F.stance==R::Stance::Windup;
-            const float Size=bBoss?5.1f:Kind==R::Hostile::Ox?4.1f:(Kind==R::Hostile::Brute || Kind==R::Hostile::Rockback)?3.7f:
-                Kind==R::Hostile::Skitter?2.45f:3.1f;
+            const float Size=bBoss?4.45f:Kind==R::Hostile::Ox?3.9f:(Kind==R::Hostile::Brute || Kind==R::Hostile::Rockback)?3.25f:
+                Kind==R::Hostile::Skitter?1.95f:2.55f;
             const int32 Offset=bFrost?int32(R::Hostile::Lynx):bShore?int32(R::Hostile::Hound):0;
             const auto At=*Visuals.threat(I);
             Avatar(At,F.aim,int32(Kind)-Offset,Size,F.stride,F.moving,bWarn,F.hurt,
@@ -475,14 +345,22 @@ void AReachHUD::Sprites()
             const auto At=*Visuals.crew(I);
             Place(At,X,Y);
             const bool bMe=I==MySeat;
-            Ring(X,Y,PPM*.53f,.52f,1,bMe?Ink(0xF9D990,.72f):Aqua,1.5f,24);
-            Avatar(At,P.aim,P.outfit*4+(P.gun-R::Carbine),3.15f,P.stride,P.moving,P.recovery>.035f,P.hurt,P.hp<=0,EReachInk::Rangers);
+            if(!bMe || P.hp<=0)
+                Ring(X,Y,PPM*.53f,.52f,1,P.hp<=0?Vermilion:Aqua,1.5f,24);
+            if(!Stage->Showing(I))
+                Avatar(At,P.aim,P.outfit*4+(P.gun-R::Carbine),R::rigSpan,P.stride,P.moving,
+                       P.recovery>.035f,P.hurt,P.hp<=0,EReachInk::Rangers);
+            else
+            {
+                Glow(X+PPM*.14f,Y+2,PPM*.65f,Ink(0x101010,.42f),1,.38f);
+                if(P.hurt>0) Glow(X,Y-PPM*.91f,PPM,Ink(0xED6F41,.21f));
+            }
             const auto Passenger=R::wounded(*Snapshot,I);
             if(Passenger>=0)
             {
                 const auto& Mate=Snapshot->crew[Passenger];
                 Avatar(At+R::Vec{-.55f,-1.34f},P.aim,Mate.outfit*4+(Mate.gun-R::Carbine),
-                       2.95f,0,false,false,0,true,EReachInk::Rangers);
+                       R::rigSpan,0,false,false,0,true,EReachInk::Rangers);
                 Tile(EReachInk::Items,R::Trauma,X-PPM*1.35f,Y-PPM*2.7f,PPM*.9f,PPM*.9f);
             }
             if(R::carriedBy(*Snapshot,I)>=0)
@@ -515,7 +393,7 @@ void AReachHUD::Sprites()
             auto At=S.at+R::Vec{-1.18f,-.5f};
             int32 Type=S.kind==R::Site::Trader?7:S.kind==R::Site::Workbench?8:S.kind==R::Site::Clinic?9:10;
             const bool Near=R::distance(Walker->at,At)<5;
-            Avatar(At,Near?(Walker->at-At).unit():R::Vec{.3f,1},Type,3,Now,false,Near && FMath::Sin(Now*2)>0,0,false);
+            Avatar(At,Near?(Walker->at-At).unit():R::Vec{.3f,1},Type,2.52f,Now,false,Near && FMath::Sin(Now*2)>0,0,false);
             break;
         }
         case 6:
@@ -549,16 +427,8 @@ void AReachHUD::Weather()
     const bool bStorm=bSalt && R::squall(Snapshot->time).pulse>=0;
     const bool bSnow=R::zone(Walker->at)==R::Zone::Glacier;
     const bool Outside=LastZone==0 || bSalt || bSnow;
-    float Shade=Outside?FMath::Min(.59f,(1-Sky)*.71f+(bStorm?.22f:0.f)):.21f;
+    float Shade=Outside?FMath::Min(.34f,(1-Sky)*.37f+(bStorm?.14f:0.f)):.09f;
     Fill(0,0,W,H,Ink(Outside?0x0C2035:LastZone==1?0x061924:0x31171A,Shade));
-    for(auto Item:Depth)
-    {
-        if(Item.Group!=0 || Scenery[Item.Index].Art!=32) continue;
-        float X,Y;Place(Scenery[Item.Index].At,X,Y);
-        const float Size=PPM*Scenery[Item.Index].Size;
-        Glow(X+Size*.11f,Y-Size*.51f,Size*.52f,Ink(0xFFD590,.2f+Shade*.56f));
-        Glow(X+Size*.12f,Y,Size*.89f,Ink(0xFFC375,.08f+Shade*.22f),0,.53f);
-    }
     if(!Outside || Shade>.25f || Walker->bag.count[R::Lantern] || Walker->bag.count[R::Gimbal])
     {
         float Size=PPM*(Walker->bag.count[R::Gimbal]?12.f:Walker->bag.count[R::Lantern]?8.f:4.7f);

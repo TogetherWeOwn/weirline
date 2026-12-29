@@ -1,4 +1,5 @@
 #include "ReachHUD.h"
+#include "Rules/ReachAppearance.h"
 
 #include "ReachMode.h"
 #include "ReachPalette.h"
@@ -55,7 +56,7 @@ void AReachHUD::Compass()
     const float SX=Bounds.high.x-Bounds.low.x,SY=Bounds.high.y-Bounds.low.y;
     auto Surface=Terrain();
     DrawTexture(Atlas[int32(Surface)],X*K,Y*K,Size*K,Size*K,(LowX-Bounds.low.x)/SX,
-        (LowY-Bounds.low.y)/SY,2*Radius/SX,2*Radius/SY,Ink(0xB3C9C1),BLEND_Translucent);
+        (LowY-Bounds.low.y)/SY,2*Radius/SX,2*Radius/SY,Ink(0xE2E1DB),BLEND_Translucent);
     float Factor=Size/(2*Radius);
     auto In=[&](R::Vec P,float& U,float& V)
     {
@@ -63,13 +64,6 @@ void AReachHUD::Compass()
         return U>X+4 && U<X+Size-4 && V>Y+4 && V<Y+Size-4;
     };
     float U,V;
-    for(const auto& Body:Land->walls)
-        if(((Body.art>=100 && Body.art<R::Bank) || Body.art>=R::LittoralArt) && In(Body.at,U,V))
-        {
-            float DX=FMath::Min(Body.half.x*Factor,FMath::Min(U-X,Size+X-U));
-            float DY=FMath::Min(Body.half.y*Factor,FMath::Min(V-Y,Size+Y-V));
-            Fill(U-DX,V-DY,2*DX,2*DY,Ink(0x102329,.91f));
-        }
     for(int32 I=0;I<int32(Land->sites.size());++I)
     {
         const auto& Site=Land->sites[I];
@@ -209,18 +203,20 @@ void AReachHUD::Interface()
     Bar(X+53,Y+74,112,5,P.stamina*.01f,Gold);
     Label(TEXT("WATER"),X+180,Y+70,13,Chalk,1);
     Bar(X+237,Y+74,88,5,P.water*.01f,Aqua);
-    const float GunX=W-344;
+    const float GunX=W-427;
     const auto& Gun=R::weapon(P.gun);
-    PaneBox(GunX,Y,318,97);
-    Tile(EReachInk::Items,P.gun,GunX+11,Y+6,76,76);
-    Label(ItemName(P.gun).ToUpper(),GunX+101,Y+13,16,Gold,1,0,200,1.1f);
-    Label(Number(P.clip),GunX+101,Y+34,34,P.clip?Milk:Vermilion,2);
-    Label(TEXT("/  ")+Number(P.reserve+P.bag.count[Gun.ammo]),GunX+155,Y+45,20,Chalk,1,0,70);
-    Label(P.reload>0?TEXT("LOADING"):Pad?TEXT("X  RELOAD"):TEXT("R  RELOAD"),GunX+302,Y+48,13,P.reload>0?Gold:Chalk,1,1);
-    int32 Capacity=R::capacity(C,P,P.gun);
-    if(P.reload>0) Bar(GunX+101,Y+76,200,5,1-P.reload/R::reloadSeconds(C,P.gun),Gold);
+    const float Readout=GunX+195;
+    PaneBox(GunX,Y,401,97);
+    Fill(GunX+11,Y+8,173,81,Ink(0x42484B,.72f));
+    Tile(EReachInk::Plates,R::weaponModel(C,P,P.gun),GunX+10,Y+5,176,88);
+    Label(ItemName(P.gun).ToUpper(),Readout,Y+13,16,Gold,1,0,191,1.1f);
+    Label(Number(P.clip),Readout,Y+34,34,P.clip?Milk:Vermilion,2);
+    Label(TEXT("/  ")+Number(P.reserve+P.bag.count[Gun.ammo]),Readout+51,Y+45,20,Chalk,1,0,62);
+    Label(P.reload>0?TEXT("LOADING"):Pad?TEXT("X  RELOAD"):TEXT("R  RELOAD"),GunX+386,Y+48,13,P.reload>0?Gold:Chalk,1,1,74);
+    const int32 Capacity=R::capacity(C,P,P.gun);
+    if(P.reload>0) Bar(Readout,Y+76,191,5,1-P.reload/R::reloadSeconds(C,P.gun),Gold);
     else for(int32 I=0;I<Capacity;++I)
-        Fill(GunX+101.f+200.f*I/Capacity,Y+76,200.f/Capacity-2,5,I<P.clip?Gold:Ink(0x3B4D50));
+        Fill(Readout+191.f*I/Capacity,Y+76,191.f/Capacity-2,5,I<P.clip?Gold:Ink(0x484D51));
     PaneBox(Mid-231,Baseline-40,462,40,.87f);
     Label(Pad?TEXT("Y    PACK       VIEW    CHART       A    USE       MENU    HELP"):
         TEXT("TAB    PACK       M    CHART       E    USE       F1    HELP"),
@@ -324,16 +320,9 @@ void AReachHUD::Chart(const R::Menu& Sheet,int32 Selected,float X,float Y,float 
     const float A=X+(Width-Span.x*Factor)*.5f,B=Y+7;
     const auto Relative=[&](R::Vec V){ return (V-Bounds.low)*Factor+R::Vec{A,B}; };
     const auto Layer=Terrain();
-    Tile(Layer,0,A,B,Span.x*Factor,Span.y*Factor,Ink(0xB9CCBE));
+    Tile(Layer,0,A,B,Span.x*Factor,Span.y*Factor,Ink(0xE9E7DF));
     if(!LastZone && Snapshot->camp.has(R::Winch))
         Tile(EReachInk::Span,0,A+72*Factor,B+81*Factor,16*Factor,6*Factor);
-    for(const auto& Body:Land->walls)
-    {
-        if(Body.art==R::Bank || Body.art==R::Drawbridge || R::zone(Body.at)!=R::zone(Walker->at)) continue;
-        auto V=Relative(Body.at-Body.half);
-        Fill(V.x,V.y,2*Factor*Body.half.x,2*Factor*Body.half.y,Ink(0x09161A,.85f));
-        Fill(V.x,V.y,2*Factor*Body.half.x,1,Ink(0x91A898,.74f));
-    }
     const auto& Action=Sheet.rows[Selected].primary;
     const int32 Focus=Action.kind==R::Local::Pin?Action.arg:-1;
     for(int32 I=0;I<int32(Land->sites.size());++I)
@@ -409,10 +398,10 @@ void AReachHUD::Details(const R::Row& Item,float X,float Y,float Width,float Hei
     }
     if(Inspect)
     {
-        const float Span=Width-48;
-        Fill(X+18,Top,Width-36,Diameter,Ink(0x172D30));
+        const float Span=FMath::Min(Width-48,Diameter*2.35f);
+        Fill(X+18,Top,Width-36,Diameter,Ink(0x333C40));
         for(int32 N=0;N<9;++N) Fill(X+26+N*(Width-52)/8,Top+Diameter-9,1,5,Ink(0x6B837A,.7f));
-        Tile(EReachInk::Plates,Mask*4+Type-R::Carbine,CenterX-Span*.5f,Top+Diameter*.5f-Span*.125f,Span,Span*.25f);
+        Tile(EReachInk::Plates,R::weaponModel(C,P,Type),CenterX-Span*.5f,Top+Diameter*.5f-Span*.25f,Span,Span*.5f);
     }
     else if(Item.primary.button==R::Button::Outfit)
     {
