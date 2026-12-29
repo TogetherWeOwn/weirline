@@ -388,7 +388,7 @@ void AReachHUD::Sprites()
                 if(R::distance(Site.at,Walker->at)<13 && !bCache && !R::near(*Land,Walker->at,Site.at) &&
                    Site.kind!=R::Site::Beacon)
                 {
-                    FString Tag=Words(R::verb(Site.kind)).ToUpper();
+                    FString Tag=Words(R::verb(*Land,Snapshot->camp,I)).ToUpper();
                     const float Length=Measure(Tag,13,1,1.1f);
                     Fill(X-Length*.5f-5,T-27,Length+10,19,Ink(0x102123,.87f));
                     Label(Tag,X,T-24,13,Milk,1,.5f,0,1.1f);

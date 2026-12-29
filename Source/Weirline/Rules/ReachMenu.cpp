@@ -28,9 +28,10 @@ int findSite(const Land& land,Site kind,int group=-1)
     return -1;
 }
 }
-const char* verb(Site kind)
+const char* verb(const Land& land,const Camp& camp,int index)
 {
-    switch(kind)
+    const auto& site=land.sites[index];
+    switch(site.kind)
     {
     case Site::Store:return "Open locker";
     case Site::Workbench:return "Craft";
@@ -39,11 +40,15 @@ const char* verb(Site kind)
     case Site::Clinic:return "Recover";
     case Site::Mooring:return "Extract";
     case Site::Ladder:return "Ride lift";
-    case Site::Cache:return "Search";
-    case Site::Beacon:return "Inspect";
+    case Site::Cache:return camp.visited.test(index)?"Empty":camp.partial.contains(index)?"Reopen":"Search";
+    case Site::Beacon:
+        if(!site.group) return camp.has(Winch)?"Span open":"Inspect";
+        return (camp.signal&bit(site.group))?"Active":"Activate";
     case Site::Ferry:return "Take skiff";
-    case Site::Engine:return "Restart";
-    case Site::Survey:return "Record";
+    case Site::Engine:
+        if(site.group==1) return (camp.signal&bit(11))?"Aligned":"Align";
+        return (camp.signal&bit(6))?"Running":"Restart";
+    case Site::Survey:return camp.visited.test(index)?"Recorded":"Record";
     }
     return "";
 }

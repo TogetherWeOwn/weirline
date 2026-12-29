@@ -41,5 +41,5 @@ struct Focus
     bool active(const State& s) const;
 };
 int objective(const Land& land,const State& s,int who,Focus focus={});
-const char* verb(Site kind);
+const char* verb(const Land& land,const Camp& camp,int index);
 }

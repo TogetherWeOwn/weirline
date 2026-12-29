@@ -197,7 +197,7 @@ void AReachHUD::Interface()
     else if(PlaceId>=0)
     {
         const auto& S=Land->sites[PlaceId];
-        Prompt=Words(R::verb(S.kind))+TEXT("    /    ")+Words(S.name);
+        Prompt=Words(R::verb(*Land,C,PlaceId))+TEXT("    /    ")+Words(S.name);
     }
     if(P.task!=R::Task::Free)
     {

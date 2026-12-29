@@ -1,11 +1,26 @@
 #include "ReachMenu.h"
 #include <cassert>
+#include <string_view>
 #include <cstdio>
 
 using namespace Weirline::Reach;
 int main()
 {
     Land l;
+    Camp early,late;
+    late.signal=bit(12)-1;
+    for(int i=0;i<int(l.sites.size());++i)
+    {
+        const auto& spot=l.sites[i];
+        late.visited.mark(i);
+        std::string_view a=verb(l,early,i),b=verb(l,late,i);
+        assert(!a.empty() && !b.empty());
+        if(spot.kind==Site::Cache) assert(a=="Search" && b=="Empty");
+        if(spot.kind==Site::Survey) assert(a=="Record" && b=="Recorded");
+        if(spot.kind==Site::Beacon && spot.group) assert(a=="Activate" && b=="Active");
+        if(spot.kind==Site::Engine)
+            assert(spot.group==1?(a=="Align" && b=="Aligned"):(a=="Restart" && b=="Running"));
+    }
     State s;
     auto& p=s.crew[0];
     p.here=true;
