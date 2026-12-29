@@ -95,6 +95,15 @@ void AReachHUD::Ground()
     Place(Bounds.low,X,Y);Place(Bounds.high,U,V);
     const bool Outside=Area==R::Zone::Lowlands;
     const auto Kind=Outside?EReachInk::Surface:Area==R::Zone::Condenser?EReachInk::Hall:EReachInk::Vault;
+    for(int32 I=-1;I<=1;++I)
+        for(int32 J=-1;J<=1;++J)
+        {
+            if(!I && !J) continue;
+            const float PosX=X+I*(U-X),PosY=Y+J*(V-Y);
+            if(PosX>W || PosY>H || PosX+U-X<0 || PosY+V-Y<0) continue;
+            DrawTexture(Atlas[int32(Kind)],PosX*K,PosY*K,(U-X)*K,(V-Y)*K,
+                I?1.f:0.f,J?1.f:0.f,I?-1.f:1.f,J?-1.f:1.f,Ink(0x47535B),BLEND_Translucent);
+        }
     Tile(Kind,0,X,Y,U-X,V-Y);
     if(Outside && Snapshot->camp.has(R::Winch))
     {
@@ -118,6 +127,18 @@ void AReachHUD::Ground()
     float EdgeX,EdgeY,FarX,FarY;
     Place(Bounds.low,EdgeX,EdgeY);Place(Bounds.high,FarX,FarY);
     const float Fade=PPM*2.7f;
+    if(!Outside)
+    {
+        const float Frame=PPM*.7f;
+        Fill(EdgeX-Frame,EdgeY-Frame,Frame,FarY-EdgeY+Frame*2,Ink(0x172327));
+        Fill(FarX,EdgeY-Frame,Frame,FarY-EdgeY+Frame*2,Ink(0x172327));
+        Fill(EdgeX,EdgeY-Frame,FarX-EdgeX,Frame,Ink(0x172327));
+        Fill(EdgeX,FarY,FarX-EdgeX,Frame,Ink(0x172327));
+        for(float DX=EdgeX;DX<FarX;DX+=PPM*2)
+            for(float DY:{EdgeY-Frame,FarY}) Fill(DX,DY,2,Frame,Ink(0x536666));
+        for(float DY=EdgeY;DY<FarY;DY+=PPM*1.44f)
+            for(float DX:{EdgeX-Frame,FarX}) Fill(DX,DY,Frame,2,Ink(0x536666));
+    }
     if(EdgeY> -Fade) Tile(EReachInk::Light,10,EdgeX,EdgeY,FarX-EdgeX,Fade,Ink(0x091518,.83f));
     if(FarY<H+Fade) Tile(EReachInk::Light,10,EdgeX,FarY-Fade,FarX-EdgeX,Fade,Ink(0x091518,.83f),180);
     for(int32 I=0;I<32;++I)

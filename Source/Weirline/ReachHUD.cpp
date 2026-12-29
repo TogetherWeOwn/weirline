@@ -7,6 +7,7 @@
 #include "Misc/Paths.h"
 #include "ReachAudio.h"
 #include "ReachMode.h"
+#include "Rules/ReachView.h"
 #include "ReachPalette.h"
 
 namespace R=Weirline::Reach;
@@ -192,7 +193,7 @@ void AReachHUD::DrawHUD()
     Sky=R::sunlight(Snapshot->time,Snapshot->camp.day);
     const int32 Area=int32(R::zone(Walker->at));
     const auto Lead=Walker->aim*(Walker->focus?5.8f:1.55f);
-    const auto Goal=Walker->at+Lead;
+    const auto Goal=R::constrainCamera(R::extent(R::zone(Walker->at)),{W/PPM,H/(PPM*.72f)},Walker->at,Walker->at+Lead);
     const auto Gap=Goal-Center;
     if(LastZone!=Area || Gap.size()>11) Center=Goal;
     else Center=Center+Gap*FMath::Clamp(GetWorld()->GetDeltaSeconds()*13.f,.04f,1.f);
