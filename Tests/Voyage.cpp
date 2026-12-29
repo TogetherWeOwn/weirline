@@ -15,13 +15,18 @@ struct Record final : Register
     }
 };
 
-void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pause=0,Record out={})
+void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pause=0,Record out={},int kit=-1)
 {
     const bool carry=journey==checks::Itinerary::Market;
     Game g(out,carry?*unpack(out.last):Camp{});
     const int me=g.join();
     const auto& p=g.state.crew[me];
     const auto& c=g.state.camp;
+    if(kit>=0)
+    {
+        assert(carry && g.act(me,Button::LoadKit,kit,c.revision));
+        assert(p.gun==Automatic && !fitted(c,p,Stock));
+    }
     const bool freight=journey==checks::Itinerary::Tollwater || carry;
     const bool winter=journey==checks::Itinerary::Winter || freight;
     const bool coast=journey==checks::Itinerary::Coast || winter;
@@ -101,13 +106,17 @@ void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pau
             assert(!augerAlive(again.land,again.state) && unlocked(again.state.camp,7));
             if(freight)
             {
+                assert(p.gun==Automatic && fitted(c,p,Stock));
                 assert(c.done(22) && !c.stock[FreightSeal] && !p.bag.count[FreightSeal]);
                 assert(c.deliveries>=16 && c.stock[Spool]>=3 && unlocked(again.state.camp,9));
                 assert(!liveCount(again.land,again.state.camp) && !weigherAlive(again.land,again.state.camp));
                 assert(distance(p.at,landing(9))<1.f);
             }
             else if(skip==0 && pause==0)
+            {
                 drive(0,checks::Itinerary::Market,7,out);
+                drive(0,checks::Itinerary::Market,27,out,((Automatic-Carbine)<<16)|fittingBit(Automatic,Stock));
+            }
         }
     }
     assert(c.deliveries>=13 && shots>(carry?20:200) && rises>=10 && menuActions>=25);

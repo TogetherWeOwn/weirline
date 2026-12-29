@@ -90,7 +90,12 @@ class Voyage
         craft(RifleAmmo);
         for(int i=1;i<16;++i) push(Button::Make,RifleAmmo);
         go("Home locker");
-        if(journey==Itinerary::Market) push(Button::Equip,Automatic);
+        if(journey==Itinerary::Market)
+        {
+            push(Button::Equip,Automatic);
+            push(Button::Attach,Stock);
+            photo("restored");
+        }
         push(Button::Withdraw,Helm);
         for(int i=0;i<8;++i) push(Button::PackStack,RifleAmmo);
         push(Button::PackStack,Trauma);
@@ -343,6 +348,13 @@ public:
         const auto& stop=schedule[step];
         if(stop.kind==Kind::Push)
         {
+            if(journey==Itinerary::Market && p.panel==Page::Store &&
+               ((stop.button==Button::Equip && p.gun==stop.id) ||
+                (stop.button==Button::Attach && fitted(s.camp,p,stop.id))))
+            {
+                onward(s.frame);
+                return {};
+            }
             if(!findOption(land,s,me,stop.button,stop.id)) return fail("unavailable choice");
             onward(s.frame);
             return key(stop.button,stop.id);
