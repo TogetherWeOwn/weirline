@@ -59,8 +59,8 @@ public:
                 return press(button,id);
             }
             const auto goal=land.sites[target].at;
-            if(distance(goal,p.at)>.65f) return walk(land,p,goal);
-            if(assist || p.moving || p.cooldown>0 || p.reload>0 || closest(land,p.at)!=target) return Order{};
+            if(distance(goal,p.at)>.65f || closest(land,p.at)!=target) return walk(land,p,goal);
+            if(assist || p.moving || p.cooldown>0 || p.reload>0) return Order{};
             return press(Button::Use);
         };
         const int rounds=4*good(RifleAmmo).stack;
