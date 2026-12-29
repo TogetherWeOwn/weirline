@@ -381,7 +381,7 @@ bool Game::spend(int id,Deal op,int item,int revision)
     case Deal::Submit:
         if(item==LiftJob)
         {
-            for(auto& mate:state.crew) if(mate.here) mate.message("Regulator online  /  +875 marks  /  All hoists 0.8 s faster",6);
+            for(auto& member:state.crew) if(member.here) member.message("Regulator online  /  +875 marks  /  All hoists 0.8 s faster",6);
         }
         else p.message("Delivered  +"+std::to_string(jobs()[item].reward)+" marks");
         break;
@@ -403,7 +403,7 @@ bool Game::spend(int id,Deal op,int item,int revision)
         const char* text=op==Deal::Drain?(item==int(Bay::West)?"West dry  /  East flooded":"East dry  /  West flooded"):
             state.camp.rig.assembled()?"Press ready. Take the regulator from the cradle":
             item==0?"Cam installed. Bring the spindle":"Spindle installed. Bring the cam";
-        for(auto& mate:state.crew) if(mate.here && zone(mate.at)==Zone::Dock) mate.message(text,4);
+        for(auto& member:state.crew) if(member.here && zone(member.at)==Zone::Dock) member.message(text,4);
         break;
     }
     }

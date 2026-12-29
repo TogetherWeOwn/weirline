@@ -11,6 +11,7 @@
 #include "ReachHUD.h"
 #include "Checks/ReachCrewTrip.h"
 #include "Checks/ReachRescueTrip.h"
+#include "Checks/ReachDockCrew.h"
 #include "UnrealClient.h"
 
 namespace R=Weirline::Reach;
@@ -121,6 +122,7 @@ struct FReachDrive
     }
     TUniquePtr<R::checks::Voyage> Course;
     TUniquePtr<R::checks::CrewTrip> Relay;
+    TUniquePtr<R::checks::DockCrew> Duo;
     TUniquePtr<R::checks::RescueTrip> Rescue;
     int32 CrewCount=0;
     int32 SeenFrame=-1;
@@ -129,7 +131,8 @@ struct FReachDrive
     {
         if((Trial==TEXT("rescue") || Trial==TEXT("retrieve")) && !Rescue)
             Rescue=MakeUnique<R::checks::RescueTrip>();
-        if(CrewCount && !Rescue && !Relay) Relay=MakeUnique<R::checks::CrewTrip>();
+        if(Trial==TEXT("dockcrew") && !Duo) Duo=MakeUnique<R::checks::DockCrew>();
+        if(CrewCount && !Duo && !Rescue && !Relay) Relay=MakeUnique<R::checks::CrewTrip>();
         if(!CrewCount && !Course)
         {
             using Route=R::checks::Itinerary;
@@ -142,9 +145,10 @@ struct FReachDrive
         if(SeenFrame==S.frame) return;
         SeenFrame=S.frame;
         if(FPlatformTime::Seconds()-LastPress<.082) {PC.Transmit({});return;}
-        const auto Next=Rescue?Rescue->next(PC.Geography(),S,PC.Seat(),Trial==TEXT("retrieve")):
+        const auto Next=Duo?Duo->next(PC.Geography(),S,PC.Seat()):
+            Rescue?Rescue->next(PC.Geography(),S,PC.Seat(),Trial==TEXT("retrieve")):
             Relay?Relay->next(PC.Geography(),S,PC.Seat(),CrewCount):Course->next(PC.Geography(),S,PC.Seat());
-        const int32 Progress=CrewCount?Phase:Course->step;
+        const int32 Progress=Duo?Duo->step:CrewCount?Phase:Course->step;
         using Status=R::checks::Status;
         if(Next.status==Status::Done) {Exit(PC,true);return;}
         if(Next.status==Status::Failed)
@@ -253,7 +257,7 @@ struct FReachDrive
            Trial==TEXT("tollwater") || Trial==TEXT("market") || Trial==TEXT("complete") ||
            Trial==TEXT("dock") || Trial==TEXT("splitdock") || CrewCount) && Phase>0)
         {
-            if(Total>(CrewCount?110.f:Trial==TEXT("complete")?1500.f:1100.f)) {Exit(PC,false);return;}
+            if(Total>(Trial==TEXT("dockcrew")?650.f:CrewCount?110.f:Trial==TEXT("complete")?1500.f:1100.f)) {Exit(PC,false);return;}
             if(!FScreenshotRequest::IsScreenshotRequested()) SteerTrip(PC);
             return;
         }
@@ -373,7 +377,7 @@ void AReachController::BeginDrive()
     if(!FParse::Value(FCommandLine::Get(),TEXT("ReachProof="),Trial) ||
        !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Profile) || !Profile.Contains(TEXT("ReachCheck-"))) return;
     const int32 Count=Trial==TEXT("quartet")?4:
-        (Trial==TEXT("pair") || Trial==TEXT("rescue") || Trial==TEXT("retrieve"))?2:0;
+        (Trial==TEXT("pair") || Trial==TEXT("dockcrew") || Trial==TEXT("rescue") || Trial==TEXT("retrieve"))?2:0;
     if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("coast") && Trial!=TEXT("field") && Trial!=TEXT("winter") &&
        Trial!=TEXT("complete") && Trial!=TEXT("dock") && Trial!=TEXT("splitdock") &&
        Trial!=TEXT("tollwater") && Trial!=TEXT("market") && Trial!=TEXT("trip") && Trial!=TEXT("boot") &&
