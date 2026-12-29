@@ -150,6 +150,9 @@ void pump()
     assert(g.act(0,Button::Take,Cam) && p.bag.count[Cam]==1);
     assert(!g.act(0,Button::Take,Cam) && g.act(0,Button::Close));
     assert(c.partial.at(cam)[Cam]==0);
+    assert(p.note.find("press")!=std::string::npos && p.note.find("hoist")!=std::string::npos);
+    assert(std::string_view(dockCargo(g.land,g.state,0,Bay::West))=="IN PACK");
+    assert(std::string_view(dockCargo(g.land,g.state,1,Bay::West))=="CHECK CREW");
     p.hp=0;
     p.fallen=10;
     assert(!g.act(1,Button::Use));
@@ -159,12 +162,15 @@ void pump()
     assert(c.rig.drained==Bay::East && c.rig.wet(at(cam)));
     assert(decode(encode(g.state,1),g.land,client) && client.state.camp==c);
     assert(openRescues(g.state)==1 && g.state.drops[0].load.count[Cam]);
+    assert(client.state.drops[0].load.empty());
+    assert(std::string_view(dockCargo(g.land,client.state,1,Bay::West))=="CHECK CREW");
     q.at=at(cam);
     assert(g.act(1,Button::Use) && carriedBy(g.state,1)==0);
     q.at=g.land.sites[indexOf(g.land,"Latch hoist")].at;
     assert(g.act(1,Button::Use));
     advance(g);
     assert(c.stock[Cam]==1 && openRescues(g.state)==0 && unpack(disk.last)==c);
+    assert(std::string_view(dockCargo(g.land,g.state,1,Bay::West))=="STORED");
 }
 
 void press()
@@ -293,9 +299,16 @@ void carryover()
         Frame remote;
         assert(decode(encode(g.state,1),g.land,remote));
         assert(guidance(g.land,remote.state,1,tracking).hint==RouteHint::CheckCrew);
+        const Bay side=part==Cam?Bay::West:Bay::East;
+        if(part!=Regulator)
+        {
+            assert(remote.state.crew[0].bag.empty());
+            assert(std::string_view(dockCargo(g.land,remote.state,1,side))=="CHECK CREW");
+        }
         Game lost(disk,*unpack(disk.last));
         auto& survivor=lost.state.crew[lost.join()];
         assert(guidance(lost.land,lost.state,0,tracking).hint==RouteHint::NextShift);
+        if(part!=Regulator) assert(std::string_view(dockCargo(lost.land,lost.state,0,side))=="NEXT SHIFT");
         clearYard(lost);
         survivor.at=lost.land.sites[indexOf(lost.land,"Home locker")].at;
         assert(lost.act(0,Button::Use) && lost.act(0,Button::Rest,0,lost.state.camp.revision));

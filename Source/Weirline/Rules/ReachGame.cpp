@@ -689,6 +689,7 @@ bool Game::claim(int id,int item)
        !near(land,p.at,land.sites[index].at)) return false;
     if(auto reason=actionAt(land,state,id,index).blocked) {close(p);p.message(reason);return false;}
     Pile after=caches[index];
+    if(item>=0 && !after[item]) return false;
     Bag bag=p.bag;
     for(int i=0;i<Goods;++i)
     {
@@ -708,11 +709,17 @@ bool Game::claim(int id,int item)
     }
     else next.partial[index]=after;
     if(!store(std::move(next))) {p.message(report(Result::Offline));return false;}
+    int part=-1;
+    for(int k:{Cam,Spindle,Regulator})
+        if(bag.count[k]>p.bag.count[k]) part=k;
     p.bag=bag;
     caches[index]=after;
     refresh(index);
     effect(Cue::Collect,p.at,p.at,id);
-    p.message(after==Pile{}?"Packed. Reach a hoist to secure it":"Packed");
+    if(part==Cam || part==Spindle)
+        p.message(std::string(good(part).name)+"  /  Fit at the north press or bank at a hoist",5);
+    else if(part==Regulator) p.message("Regulator packed  /  Extract at the crane hoist, then visit the board",5);
+    else p.message(after==Pile{}?"Packed. Reach a hoist to secure it":"Packed");
     return true;
 }
 bool Game::consume(int id,int item)

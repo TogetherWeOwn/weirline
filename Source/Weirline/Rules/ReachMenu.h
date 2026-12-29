@@ -49,6 +49,7 @@ struct Route
     int passage=-1;
     Route(int destination,RouteHint reason=RouteHint::None):site(destination),hint(reason) {}
 };
+const char* dockCargo(const Land& land,const State& s,int who,Bay side);
 Route guidance(const Land& land,const State& s,int who,Focus focus={});
 inline int objective(const Land& land,const State& s,int who,Focus focus={})
 {

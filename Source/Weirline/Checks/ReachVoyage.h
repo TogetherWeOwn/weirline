@@ -47,7 +47,7 @@ inline Order fail(const char* why) { return {Status::Failed,{},Button::Close,0,w
 enum class Itinerary { Turbine, Coast, Field, Winter, Tollwater, Market, Dock, SplitDock, Complete };
 class Voyage
 {
-    enum class Kind { Visit, Push, Photo };
+    enum class Kind { Visit, Approach, Push, Photo };
     struct Stop
     {
         Kind kind;
@@ -67,6 +67,11 @@ class Voyage
     const Itinerary journey;
 
     void go(const char* name) { schedule.push_back({Kind::Visit,name}); }
+    void inspect(const char* name,const char* sample)
+    {
+        schedule.push_back({Kind::Approach,name});
+        photo(sample);
+    }
     void photo(const char* name) { schedule.push_back({Kind::Photo,name}); }
     void push(Button b,int id) { schedule.push_back({Kind::Push,"",b,id}); }
     void craft(int item) { go("Machine bench");push(Button::Make,item); }
@@ -125,7 +130,9 @@ class Voyage
         push(Button::PackStack,Trauma);
         go("Slipway");push(Button::Travel,9);photo("steps");
         go("Dock passage");photo("gate");
+        if(split) inspect("West cam cradle","westflood");
         go("West drain");photo("drywest");
+        if(split) inspect("West cam cradle","westfloor");
         go("West cam cradle");photo("camopen");push(Button::Take,Cam);
         if(split)
         {
@@ -144,7 +151,9 @@ class Voyage
             go("Slipway");push(Button::Travel,9);
             go("Dock passage");
         }
+        if(split) inspect("East spindle crate","eastflood");
         go("East drain");photo("dryeast");
+        if(split) inspect("East spindle crate","eastfloor");
         go("East spindle crate");photo("spindleopen");push(Button::Take,Spindle);
         go("Cam socket");photo("leftsocket");
         go("Spindle socket");photo("assembled");
@@ -490,6 +499,11 @@ public:
         }
         if(p.cooldown>0 || p.reload>0) return {};
         if(closest(land,p.at)!=target) return fail("wrong site");
+        if(stop.kind==Kind::Approach)
+        {
+            onward(s.frame);
+            return {};
+        }
         arrival=true;
         return key(Button::Use);
     }

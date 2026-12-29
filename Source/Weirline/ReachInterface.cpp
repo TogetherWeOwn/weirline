@@ -237,9 +237,8 @@ void AReachHUD::Interface()
             Label(FString(I?TEXT("EAST"):TEXT("WEST"))+(Dry?TEXT("   DRY"):Inside?TEXT("   WADING"):TEXT("   WET")),
                 Start+12,186,15,Paint,1,0,131,.92f);
             Tile(EReachInk::Items,Part,Start+9,204,32,32);
-            const auto State=C.rig.fitted[I]?TEXT("FITTED"):P.bag.count[Part]?TEXT("IN PACK"):
-                C.stock[Part]?TEXT("STORED"):I?TEXT("SPINDLE"):TEXT("CAM");
-            Label(State,Start+45,214,13,C.rig.fitted[I]?Aqua:Chalk,1,0,94,.85f);
+            const auto* Status=R::dockCargo(*Land,*Snapshot,MySeat,Side);
+            Label(UTF8_TO_TCHAR(Status),Start+45,214,13,C.rig.fitted[I]?Aqua:Chalk,1,0,94,.85f);
         }
     }
     if(R::zone(P.at)==R::Zone::Tollwater)

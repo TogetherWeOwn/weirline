@@ -36,6 +36,7 @@ void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pau
     checks::Voyage pilot(journey);
     int rises=0, shots=0, menuActions=0;
     bool arrived=false;
+    int seenBays=0;
     for(int i=0;i<(journey==checks::Itinerary::Complete?42000:32000);++i)
     {
         auto order=pilot.next(g.land,g.state,me);
@@ -55,7 +56,26 @@ void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pau
                         pilot.step,p.at.x,p.at.y,p.hp,int(p.panel),int(p.task),i,p.note.c_str(),order.sample);
             std::abort();
         }
-        if(order.status==checks::Status::Capture) ++rises;
+        if(order.status==checks::Status::Capture)
+        {
+            ++rises;
+            const std::string_view view=order.sample;
+            if(view=="westflood" || view=="westfloor" || view=="eastflood" || view=="eastfloor")
+            {
+                const bool flooded=view.ends_with("flood");
+                const bool west=view.starts_with("west");
+                const auto bay=west?Bay::West:Bay::East;
+                const int site=closest(g.land,p.at);
+                assert(site>=0 && g.land.sites[site].group==(west?WestCradle:EastCrate));
+                assert(bayAt(p.at)==bay && c.rig.wet(p.at)==flooded && p.panel==Page::Field);
+                const auto action=actionAt(g.land,g.state,me,site);
+                assert(bool(action.blocked)==flooded && std::string_view(action.label)==(flooded?"Flooded":"Search"));
+                if(!west) assert(p.bag.count[Gaiters] && p.bag.count[Oiler]);
+                const int index=(west?0:2)+(flooded?0:1);
+                assert(index==seenBays);
+                ++seenBays;
+            }
+        }
         if(order.status==checks::Status::Press)
         {
             if(p.panel!=Page::Field && order.key!=Button::Close)
@@ -91,6 +111,7 @@ void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pau
         assert(g.land.open(p.at,c.has(Winch)));
     }
     assert(arrived);
+    if(journey==checks::Itinerary::SplitDock) assert(seenBays==4);
     if(journey==checks::Itinerary::Field)
     {
         assert(c.done(0) && c.has(Winch) && c.paid==1 && c.trained(Skill::Wayfinding));

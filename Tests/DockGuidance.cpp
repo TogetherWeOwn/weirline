@@ -44,6 +44,8 @@ int main()
     go("East spindle crate");
     c.rig.drained=Bay::West;
     const auto box=go("West cam cradle");
+    assert(std::string_view(dockCargo(land,s,0,Bay::West))=="CAM");
+    assert(std::string_view(dockCargo(land,s,0,Bay::East))=="SPINDLE");
     p.bag.count[Cam]=1;
     c.partial[box][Wrap]=1;
     go("East drain");
@@ -64,6 +66,9 @@ int main()
     assert(guidance(land,s,0).pack==0);
     p.at=DockEntry;
     assert(guidance(land,s,0).pack==0 && guidance(land,s,0).site<0);
+    Frame cargo;
+    assert(decode(encode(s,0),land,cargo));
+    assert(std::string_view(dockCargo(land,cargo.state,0,Bay::West))=="RECOVER");
     s.drops.clear();
     p.bag=part;
     c.rig.drained=Bay::East;
@@ -91,6 +96,7 @@ int main()
     go("Cam socket");
     c.rig.fitted[0]=true;
     p.bag.count[Cam]=0;
+    assert(std::string_view(dockCargo(land,s,0,Bay::West))=="FITTED");
     go("Spindle socket");
     c.rig.fitted[1]=true;
     p.bag.count[Spindle]=0;
