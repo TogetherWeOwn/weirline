@@ -39,6 +39,8 @@ private:
     UPROPERTY()
     TObjectPtr<UProceduralMeshComponent> Deck;
     UPROPERTY()
+    TArray<TObjectPtr<UProceduralMeshComponent>> Water;
+    UPROPERTY()
     TArray<TObjectPtr<UTexture2D>> LightMaps;
     UPROPERTY()
     TObjectPtr<UTexture2D> GroundMap;
@@ -51,6 +53,7 @@ private:
     float Grip[5][12]{};
     int32 Current=-1;
     UProceduralMeshComponent* CreateModel(UTexture2D* Paint);
+    bool LoadBays();
     bool Travel(Weirline::Reach::Zone Area);
     bool Show(int32 Slot,const Weirline::Reach::Appearance& Kit);
     bool Fit(UProceduralMeshComponent* Mesh,int32 Model,int32 Cell,bool bTool,int32 Step);

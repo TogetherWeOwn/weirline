@@ -122,11 +122,39 @@ bool AReachStage::Open(UTexture2D* DeckMap)
     return true;
 }
 
+bool AReachStage::LoadBays()
+{
+    static constexpr const TCHAR* Keys[]={TEXT("wet-west"),TEXT("wet-east")};
+    const auto Box=R::extent(R::Zone::Dock);
+    const auto Hub=(Box.low+Box.high)*.5f;
+    while(Water.Num()<int32(UE_ARRAY_COUNT(Keys)))
+    {
+        const int32 Slot=Water.Num();
+        FReachShape Shape;
+        if(!Shape.Load(Keys[Slot])) return false;
+        UTexture2D* Light=Paint(Keys[Slot],1392,1008);
+        if(!Light) return false;
+        auto* Model=CreateModel(Light);
+        TArray<FVector2D> UV;
+        UV.Reserve(Shape.Vertices.Num());
+        for(const auto& V:Shape.Vertices)
+            UV.Emplace(.5+V.Y/2900.,.5-(V.X*R::tilt+(V.Z-23.)*R::rise)/2100.);
+        Model->CreateMeshSection(0,Shape.Vertices,Shape.Index,{},UV,{},{},false);
+        const auto Corner=R::bayCorner(Slot?R::Bay::East:R::Bay::West);
+        const auto Middle=Corner+R::Vec{R::BaySide*.5f,R::BaySide*.5f};
+        Model->SetWorldLocation(FVector((Hub.y-Middle.y)*100,(Middle.x-Hub.x)*100,0));
+        Water.Add(Model);
+    }
+    return true;
+}
+
 bool AReachStage::Travel(R::Zone Area)
 {
     const int32 Id=int32(Area);
     if(Id==Current) return true;
-    static constexpr const TCHAR* Names[]={TEXT("surface"),TEXT("hall"),TEXT("vault"),TEXT("headland"),TEXT("glacier"),TEXT("tollwater")};
+    static constexpr const TCHAR* Names[]={TEXT("surface"),TEXT("hall"),TEXT("vault"),TEXT("headland"),TEXT("glacier"),TEXT("tollwater"),TEXT("dock")};
+    static_assert(UE_ARRAY_COUNT(Names)==int(R::Zone::Dock)+1);
+    if(Area==R::Zone::Dock && !LoadBays()) return false;
     if(Id<0 || Id>=int32(UE_ARRAY_COUNT(Names))) return false;
     const FString Name=Names[Id];
     const R::Fence Bounds=R::extent(Area);
@@ -213,6 +241,8 @@ bool AReachStage::Follow(const R::State& Game,const R::Motion& Actors,int32 Owne
     const R::Fence Limits=R::extent(Area);
     const R::Vec Hub=(Limits.low+Limits.high)*.5f;
     const FVector TowardsEye(-R::rise,0,R::tilt);
+    for(int32 I=0;I<Water.Num();++I)
+        Water[I]->SetVisibility(Area==R::Zone::Dock && Game.camp.rig.drained!=(I?R::Bay::East:R::Bay::West));
     Deck->SetVisibility(Area==R::Zone::Lowlands && Game.camp.has(R::Winch));
     if(Deck->IsVisible())
         Deck->SetWorldLocation(FVector((Hub.y-84)*100,(80-Hub.x)*100,0)+TowardsEye*175);
