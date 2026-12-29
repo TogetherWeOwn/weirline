@@ -27,7 +27,9 @@ class DockCrew
             waypoint=path.front();
         }
         const Vec delta=waypoint-p.at;
-        return {Status::Move,{delta*(1.f/std::max(2.3f,delta.size())),delta.unit(),delta.size()>4.f}};
+        const Vec facing=delta.unit();
+        const float strength=std::clamp(delta.size()/2.3f,.25f,1.f);
+        return {Status::Move,{facing*strength,facing,delta.size()>4.f}};
     }
 
 public:

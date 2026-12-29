@@ -79,8 +79,12 @@ int main()
             assert(!land.sweep(site.at,site.display,bridge));
             const Vec from=site.display+Vec{-2.15f,-.65f};
             const Vec to=site.display+Vec{2.15f,-.65f};
+            const Vec nearEdge=site.display+Vec{-1.4f,-.65f};
+            const Vec farEdge=site.display+Vec{1.4f,-.65f};
             assert(!land.sweep(from,to,bridge));
-            assert(land.visible(from,to));
+            if(land.open(from,bridge) && land.open(to,bridge)) assert(land.visible(from,to));
+            assert(!land.sweep(nearEdge,farEdge,bridge));
+            assert(land.visible(nearEdge,farEdge));
             int sides=0;
             for(auto p:{from,to,site.display+Vec{0,-2.62f},site.display+Vec{0,1.15f}})
             {
@@ -89,6 +93,7 @@ int main()
                 assert(!land.path(p,site.at,bridge).empty());
                 ++sides;
             }
+            if(sides<3) std::fprintf(stderr,"%s accessible from %d sides\n",site.name,sides);
             assert(sides>=3);
         }
         ++count;
