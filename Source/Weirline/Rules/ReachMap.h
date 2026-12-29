@@ -26,16 +26,19 @@ inline constexpr Vec Deep{267,32};
 inline constexpr Vec Harbour{352,80};
 inline constexpr Vec Refuge{450,80};
 inline constexpr float CoastX=340;
-inline constexpr int LittoralArt=300;
+inline constexpr int LittoralArt=300, AlpineArt=400;
+inline constexpr float GlacierY=160;
+inline constexpr Vec Alpine{13,GlacierY+96}, Summit{135,GlacierY+16};
+inline constexpr Vec Well{74,GlacierY+61}, Mast{72,GlacierY+22};
 inline constexpr float Radius=.34f;
 inline constexpr int Bank=200, Drawbridge=201, Bulkhead=202;
 
-enum class Zone : std::uint8_t { Lowlands, Condenser, PressureVault, Headland };
+enum class Zone : std::uint8_t { Lowlands, Condenser, PressureVault, Headland, Glacier };
 enum class Site : std::uint8_t
 {
-    Store, Workbench, Orders, Trader, Clinic, Mooring, Ladder, Cache, Beacon, Ferry, Engine, Survey
+    Store, Workbench, Orders, Trader, Clinic, Mooring, Ladder, Cache, Beacon, Ferry, Engine, Survey, Stove, Source, MastHead
 };
-enum class Hostile : std::uint8_t { Forager, Rifle, Brute, Skitter, Warden, Smelter, Matron, Hound, Spear, Rockback, Lamplighter };
+enum class Hostile : std::uint8_t { Forager, Rifle, Brute, Skitter, Warden, Smelter, Matron, Hound, Spear, Rockback, Lamplighter, Lynx, Hunter, Ox, Auger };
 struct Station
 {
     const char* name;
@@ -54,12 +57,19 @@ struct Obstacle
     float width;
     bool sight;
 };
+constexpr float chargeRadius(Hostile kind)
+{
+    if(kind==Hostile::Ox) return 1.05f;
+    if(kind==Hostile::Lynx || kind==Hostile::Hound) return .74f;
+    return 0;
+}
 struct Nest { Vec at; Hostile type; int level; };
 struct Sign { Vec at; const char* label; };
 struct Fence { Vec low, high; };
-constexpr Zone zone(Vec p) { return p.x<170?Zone::Lowlands:p.x<250?Zone::Condenser:p.x<332?Zone::PressureVault:Zone::Headland; }
+constexpr Zone zone(Vec p) { return p.y>=140?Zone::Glacier:p.x<170?Zone::Lowlands:p.x<250?Zone::Condenser:p.x<332?Zone::PressureVault:Zone::Headland; }
 constexpr Fence extent(Zone z)
 {
+    if(z==Zone::Glacier) return {{0,GlacierY},{144,GlacierY+112}};
     if(z==Zone::Headland) return {{340,0},{468,96}};
     if(z==Zone::Condenser) return {{180,0},{244,64}};
     if(z==Zone::PressureVault) return {{260,0},{324,64}};
@@ -85,5 +95,6 @@ public:
     std::vector<Vec> path(Vec from,Vec to,bool bridge) const;
 private:
     void headland();
+    void glacier();
 };
 }

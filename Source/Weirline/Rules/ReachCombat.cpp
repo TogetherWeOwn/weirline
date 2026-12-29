@@ -29,6 +29,11 @@ bool Blast::hits(Vec p) const
 }
 Blast blast(Hostile kind,const Foe& f)
 {
+    if(kind==Hostile::Auger)
+    {
+        const auto axis=f.aim.unit()*3.75f;
+        return {{f.marked,f.marked-axis,f.marked+axis},3,2.1f};
+    }
     if(kind==Hostile::Lamplighter)
     {
         const Vec side=Vec{-f.aim.y,f.aim.x}.unit()*4.25f;
@@ -84,6 +89,11 @@ void Game::advance(int id)
         return;
     }
     const auto& c=state.camp;
+    if(zone(p.at)==Zone::Glacier)
+    {
+        temperature(id);
+        if(p.hp<=0) return;
+    }
     const bool safe=sheltered(p.at);
     if(!safe)
     {
@@ -209,8 +219,8 @@ void Game::strike(int id,bool melee)
             auto& f=state.threats[k];
             if(f.stance==Stance::Dead || zone(f.at)!=zone(p.at)) continue;
             const auto type=land.spawns[k].type;
-            const float radius=(type==Hostile::Matron || type==Hostile::Lamplighter)?1.22f:
-                (type==Hostile::Brute || type==Hostile::Rockback)?.74f:.57f;
+            const float radius=(type==Hostile::Matron || type==Hostile::Lamplighter || type==Hostile::Auger)?1.22f:
+                (type==Hostile::Brute || type==Hostile::Rockback || type==Hostile::Ox)?.74f:.57f;
             float contact=bodyDistance(p.at,aim,f.at,radius+(melee?.5f:0.f));
             if(contact<range && land.visible(p.at,f.at)) {hit=k;range=contact;}
         }
@@ -223,7 +233,7 @@ void Game::strike(int id,bool melee)
         effect(Cue::Hit,f.at,f.at,id);
         const bool shell=land.spawns[hit].type==Hostile::Rockback && f.stance!=Stance::Recover &&
                          f.aim.dot(aim)<-.35f;
-        const float damage=melee?27.f:w.damage*(c.has(Tools)?1.12f:1.f)*(shotgun?1.f-.45f*range/reach:1.f);
+        const float damage=melee?(p.bag.count[IceAxe]?54.f:27.f):w.damage*(c.has(Tools)?1.12f:1.f)*(shotgun?1.f-.45f*range/reach:1.f);
         f.hp-=damage*(shell?.42f:1.f);
         if(f.hp<=0) defeat(hit,id);
         else if(f.stance==Stance::Roam || f.stance==Stance::Listen)
@@ -263,6 +273,13 @@ void Game::defeat(int index,int by)
     case Hostile::Hound:prize.count[Fish]=2;prize.count[Resin]=1;break;
     case Hostile::Rockback:prize.count[Ceramic]=2;prize.count[Kelp]=2;break;
     case Hostile::Spear:prize.count[RifleAmmo]=20;prize.count[Flare]=1;break;
+    case Hostile::Lynx:prize.count[Cloth]=2;prize.count[Broth]=1;break;
+    case Hostile::Hunter:prize.count[RifleAmmo]=21;prize.count[Coal]=2;break;
+    case Hostile::Ox:prize.count[Quartz]=1;prize.count[Cloth]=3;break;
+    case Hostile::Auger:
+        prize.count[Insulator]=2;prize.count[Trauma]=2;prize.count[Heater]=1;
+        for(auto& p:state.crew) if(p.here) p.message("Auger down. Release the cell at the spindle",5);
+        break;
     case Hostile::Lamplighter:
         prize.count[Gimbal]=1;prize.count[Bearing]=2;prize.count[Trauma]=1;
         for(auto& p:state.crew) if(p.here) p.message("Lamplighter down. Align the three receivers and lens",6);
@@ -342,8 +359,9 @@ void Game::pursue(int index)
         const auto pattern=blast(nest.type,f);
         const Vec to=pattern.count?f.marked:f.at+f.aim*role.reach;
         const Vec end=f.at+(to-f.at)*land.ray(f.at,to,false,false);
+        const float rush=chargeRadius(nest.type);
         if(pattern.count)
-            for(int i=0;i<pattern.count;++i) effect(Cue::Enemy,f.at,pattern.centers[i],-1);
+            for(int i=0;i<pattern.count;++i) effect(nest.type==Hostile::Auger?Cue::Fracture:Cue::Enemy,f.at,pattern.centers[i],-1);
         else effect(role.ranged?Cue::Enemy:Cue::Swing,f.at,end,-1);
         for(int id=0;id<CrewSize;++id)
         {
@@ -353,12 +371,18 @@ void Game::pursue(int index)
             const Vec offset=p.at-f.at;
             bool hit=offset.size()<=role.reach && (offset.unit().dot(f.aim)>.25f || offset.size()<.5f);
             if(pattern.count) hit=pattern.hits(p.at);
-            else if(role.ranged || nest.type==Hostile::Hound)
-                hit=bodyDistance(f.at,f.aim,p.at,nest.type==Hostile::Hound?.74f:.48f)<=distance(f.at,end);
+            else if(role.ranged || rush>0)
+                hit=bodyDistance(f.at,f.aim,p.at,rush>0?rush:.48f)<=distance(f.at,end);
             if(!hit) continue;
             const bool tether=nest.type==Hostile::Spear;
             const bool helmet=tether && p.bag.count[Helm];
             harm(id,role.damage*(1.f+.10f*(nest.level-1))*(helmet?.5f:1.f),random()<.21f);
+            if(nest.type==Hostile::Hunter) p.warmth=std::max(0.f,p.warmth-18.f);
+            if(nest.type==Hostile::Ox && p.hp>0)
+            {
+                const auto goal=land.move(p.at,f.aim*2.7f,state.camp.has(Winch));
+                if(!sheltered(goal)) p.at=goal;
+            }
             if(tether && !helmet && p.hp>0)
             {
                 const Vec pull=offset.unit()*std::min(3.2f,std::max(0.f,offset.size()-1.25f));
@@ -366,7 +390,7 @@ void Game::pursue(int index)
                 if(land.sweep(p.at,goal,state.camp.has(Winch))) p.at=goal;
             }
         }
-        if(nest.type==Hostile::Hound)
+        if(rush>0)
         {
             const Vec goal=f.at+f.aim*std::min(role.reach,distance(f.at,f.marked));
             if(!sheltered(goal) && land.sweep(f.at,goal,state.camp.has(Winch)))
@@ -436,6 +460,7 @@ void Game::tick()
 {
     ++state.frame;
     state.time=(state.time+1)%32400;
+    state.heat.tick();
     std::erase_if(state.effects,[this](const Effect& e){return state.frame-e.born>12;});
     for(int k=0;k<CrewSize;++k) if(valid(k)) advance(k);
     for(int k=0;k<int(state.threats.size());++k) pursue(k);

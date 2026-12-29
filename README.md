@@ -8,9 +8,17 @@ The game uses Unreal Engine 5.9 for Windows. Game and dedicated server run the s
 
 Move with WASD or the left stick. Aim with the mouse or right stick. E or A uses the nearest service. The chart opens with M or View, the pack with Tab or Y. F1 or Menu opens controls and settings. Escape or B closes a panel or interrupts an action. Get the braided line and scrap east of the hoist. Bring them to the Ropewalk hoist and wait for the transfer. Spend the parts at the machine bench to open the crossing. Only secured goods stay in the locker when you leave.
 
-Use the field pack or locker to select an outfit and weapon in town. Track a signed job or recipe to follow its missing parts. A near-empty magazine can still get you home if you break line of sight. A flare calls a rescue skiff outdoors. Keep still for five seconds. Movement or injury interrupts the call and leaves the flare in your pack.
+Use the field pack or locker to select an outfit and weapon in town. Track a signed job or recipe to follow its missing parts. A near-empty magazine can still get you home if you break line of sight. A flare calls a rescue skiff in the lowlands or at the coast, outside shelter. Keep still for five seconds. Movement or injury interrupts the call and leaves the flare in your pack.
 
 The harbor lights tell you how many receivers are operating. The Lamplighter marks three danger circles. Cross the line between them before they fire. During squalls, clear the amber bands on the ground or shelter at a harbor. Keep a diving helmet in the pack to take less damage from harpoons and lightning.
+
+## High basin
+
+Deliver the amber coil for Mist clearance. At the machine bench sew a coat from three linen and one braided line. Pack it with charcoal, broth and extra ammunition. Board at the slipway. Tram stops shelter you from the cold. A lit stove warms the crew for 90 seconds. The pressure timer keeps running when you open a menu.
+
+Clear a route north from the glacial well before you start the pump. You have 17 seconds to finish charging the array at High Signal. Carry a heater for nine extra seconds. A crewmate can work the array even if the runner has to leave. If time runs out, try the pump again.
+
+After the charge, take the summit tram to approach the Auger from the north. Step across its line before the ice breaks. Collect its battery at the drill spindle and extract. If the battery is lost, the refrigerated case nearby holds one spare per shift.
 
 ## Fieldwork
 
@@ -20,6 +28,6 @@ The Training tab at a board shows which lessons your renown has unlocked. Spend 
 
 ## Build and test
 
-Run `python -B Tools/check.py` in a clean checkout with Python 3.11 or later and a current C++20 compiler. The checks include a trip from an empty locker through both machine rooms to the recovered amber coil using regular movement and inventory commands. Use `--sanitize` with Clang on Linux. See [Setup](Docs/Setup.md) for Windows builds and private art.
+Run `python -B Tools/check.py` in a clean checkout with Python 3.11 or later and a current C++20 compiler. The checks include a trip from an empty locker through both machine rooms, the headland and the high basin with regular movement and inventory commands. Losing a pack, leaving a crew and interrupted saves have separate checks. Use `--sanitize` with Clang on Linux. See [Setup](Docs/Setup.md) for Windows builds and private art.
 
 Field tests with local processes check the shared simulation and the network protocol. Public hosting, account identity and long-distance connections need separate verification.

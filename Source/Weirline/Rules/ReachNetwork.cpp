@@ -41,7 +41,7 @@ struct Output
         if(!p.here) return;
         point(p.at);unit(p.aim);
         byte(p.moving);byte(p.sprint);byte(p.focus);
-        fine(p.hp);fine(p.fallen);fine(p.hurt);stride(p.stride);
+        fine(p.hp);fine(p.warmth);fine(p.fallen);fine(p.hurt);stride(p.stride);
         byte(p.gun);byte(p.outfit);byte(int(p.task));
         fine(p.remaining);fine(p.duration);
         if(!self) return;
@@ -106,10 +106,10 @@ struct InputStream
         if(!p.here) return;
         p.at=point();p.aim=unit();
         p.moving=byte(1)!=0;p.sprint=byte(1)!=0;p.focus=byte(1)!=0;
-        p.hp=fine();p.fallen=fine();p.hurt=fine();p.stride=fine();
-        p.gun=byte(Longshot);p.outfit=byte(Wardrobe-1);p.task=Task(byte(int(Task::Survey)));
+        p.hp=fine();p.warmth=fine();p.fallen=fine();p.hurt=fine();p.stride=fine();
+        p.gun=byte(Longshot);p.outfit=byte(Wardrobe-1);p.task=Task(byte(int(Task::Link)));
         p.remaining=fine();p.duration=fine();
-        if(p.gun<Carbine || p.hp>100) ok=false;
+        if(p.gun<Carbine || p.hp>100 || p.warmth>100) ok=false;
         if(!self) return;
         p.vest=fine();p.stamina=fine();p.water=fine();p.bleeding=fine();
         p.reload=fine();p.cooldown=fine();p.recovery=fine();p.confirmed=fine();p.invulnerable=fine();
@@ -119,7 +119,7 @@ struct InputStream
         pile(p.contents);p.noteTime=fine();p.note=text(256);
     }
 };
-constexpr int WireVersion=3;
+constexpr int WireVersion=4;
 }
 Bytes encode(const State& state,int owner)
 {
@@ -131,6 +131,8 @@ Bytes encode(const State& state,int owner)
     out.byte(owner);
     out.number(state.frame);
     out.word(state.time);
+    out.word(state.heat.pressure);
+    for(int ticks:state.heat.fires) out.word(ticks);
     out.text(pack(state.camp));
     const auto close=[&](Vec at)
     {
@@ -172,6 +174,13 @@ bool decode(std::span<const std::uint8_t> data,const Land& land,Frame& out)
     auto& s=local.state;
     s.frame=in.number();
     s.time=in.word();
+    s.heat.pressure=in.word();
+    if(s.heat.pressure>Heat::assisted) return false;
+    for(int& ticks:s.heat.fires)
+    {
+        ticks=in.word();
+        if(ticks>Heat::burn) return false;
+    }
     const auto c=unpack(in.text(RecordLimit));
     if(!in.ok || !c || s.time>=32400) return false;
     s.camp=*c;
@@ -202,7 +211,7 @@ bool decode(std::span<const std::uint8_t> data,const Land& land,Frame& out)
     {
         int kind=in.byte();
         if(kind==255) break;
-        if(kind>int(Cue::Swing)) return false;
+        if(kind>int(Cue::Ignite)) return false;
         Effect e;
         e.kind=Cue(kind);e.born=s.frame-in.byte(12);
         e.from=in.point();e.to=in.point();e.source=in.byte(CrewSize)-1;

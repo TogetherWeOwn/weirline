@@ -19,7 +19,7 @@ struct Row
     int icon;
     std::string title, status, detail;
     Option primary{}, secondary{};
-    int recipe=-1, job=-1;
+    int recipe=-1, job=-1, field=-1;
 };
 struct Menu
 {

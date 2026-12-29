@@ -14,6 +14,18 @@ float ObjectWidth(int32 Id)
     constexpr float Widths[]={6,6,6,6,6,6,2,2,1.8f,1.7f,1,1,2,2,1,1,
         3,3,4,4,4,4,4,4,1.9f,1.7f,1.6f,2,2,2,2,1.55f,
         3.8f,2.4f,2.1f,2.45f,2.45f,3,2.55f,2.5f,4.7f,5,3,5,2.1f,5.5f,5,3};
+    if(Id>=R::AlpineArt)
+    {
+        switch(Id-R::AlpineArt)
+        {
+        case 1:return 4.65f;
+        case 4:case 28:return 4.25f;
+        case 24:case 26:return 3.28f;
+        case 42:case 46:return 3.2f;
+        case 30:return 2.4f;
+        default:return 2.65f;
+        }
+    }
     if(Id>=R::LittoralArt)
     {
         switch(Id-R::LittoralArt)
@@ -113,6 +125,20 @@ void AReachHUD::Landscape()
         Push(At,32,3.7f);
     Push({422,22},R::LittoralArt+41,4.35f);
     Push({434,22},R::LittoralArt+41,4.35f);
+    for(int32 I=0;I<1050;++I)
+    {
+        const R::Vec At{Range(.44f,143.5f),R::GlacierY+Range(.6f,111.4f)};
+        if((At.x>44 && At.x<57) || (At.x>92 && At.x<107) || !Room(At,.47f)) continue;
+        const bool Edge=At.x<4 || At.x>140 || At.y<R::GlacierY+4 || At.y>R::GlacierY+108;
+        if(Edge && Stream.FRand()<.58f && Room(At,1.25f))
+            Push(At,R::AlpineArt+Stream.RandRange(16,19),Range(3.2f,5.6f));
+        else if(Stream.FRand()<.073f) Push(At,R::AlpineArt+20,Range(.9f,1.74f));
+        else Push(At,R::AlpineArt+Stream.RandRange(21,22),Range(.65f,1.54f));
+    }
+    for(R::Vec At:std::initializer_list<R::Vec>{{45,25},{56,25},{45,72},{56,72},{93,42},{106,42},{93,85},{106,85}})
+        Push(At+R::Vec{0,R::GlacierY},R::AlpineArt+45,3.8f);
+    for(R::Vec At:std::initializer_list<R::Vec>{{42,29},{37,77},{108,47},{110,91},{72,67},{18,99},{130,16}})
+        Push(At+R::Vec{0,R::GlacierY},R::AlpineArt+23,2.1f);
     for(int32 X=0;X<11;++X)
     {
         if(X<5 || X>6)
@@ -126,6 +152,7 @@ EReachInk AReachHUD::Terrain() const
     {
     case R::Zone::Lowlands:return EReachInk::Surface;
     case R::Zone::Headland:return EReachInk::Headland;
+    case R::Zone::Glacier:return EReachInk::Glacier;
     case R::Zone::Condenser:return EReachInk::Hall;
     case R::Zone::PressureVault:return EReachInk::Vault;
     }
@@ -201,22 +228,23 @@ void AReachHUD::FieldArt(int32 Id,R::Vec V,float Size,float Alpha)
     float Span=Size*PPM;
     if(Id>=R::LittoralArt)
     {
-        const int32 Index=Id-R::LittoralArt;
+        const bool bWinter=Id>=R::AlpineArt;
+        const int32 Index=Id-(bWinter?R::AlpineArt:R::LittoralArt);
         float Top=Y-Span*(220.f/256.f);
         if(Top>H || Top+Span<0 || X+Span*.5f<0 || X-Span*.5f>W) return;
         if(AnchorY<Top+Span*.79f && AnchorY>Top && FMath::Abs(X-AnchorX)<Span*.43f && Size>3)
             Alpha*=.27f;
-        if(Index==17 || Index==20 || Index==47)
+        if(Index==17 || Index==20 || (bWinter?Index==45:Index==47))
             X+=FMath::Sin(Now*2.7f+V.x*.53f+V.y*.37f)*Span*.024f;
-        if(Index==44 || Index==28 || Index==29)
+        if(!bWinter && (Index==44 || Index==28 || Index==29))
             Top+=FMath::Sin(Now*2.46f+V.x*.72f)*Span*.018f;
         if(Index<=7 || Index==18)
             Glow(X+Span*.11f,Y-Span*.13f,Span*.63f,Ink(0x041218,.56f*Alpha),1,.47f);
-        Tile(EReachInk::Soundings,Index,X-Span*.5f,Top,Span,Span,FLinearColor(1,1,1,Alpha));
+        Tile(bWinter?EReachInk::Foundry:EReachInk::Soundings,Index,X-Span*.5f,Top,Span,Span,FLinearColor(1,1,1,Alpha));
         if(Index==0 || Index==5 || Index==25 || Index==27 || Index==29)
         {
             const float Cycle=.37f+.16f*FMath::Sin(2.5f*Now+V.x);
-            Glow(X,Top+Span*(Index==0?.24f:.49f),Span*.42f,Ink(Index?0x52EDE1:0xFFD895,Cycle*Alpha));
+            Glow(X,Top+Span*(Index==0?.24f:.49f),Span*.42f,Ink(bWinter && Index!=29?0xFF993E:Index?0x52EDE1:0xFFD895,Cycle*Alpha));
         }
         return;
     }
@@ -340,7 +368,8 @@ void AReachHUD::Sprites()
             const auto& Body=Land->walls[I];
             auto At=Body.at;
             At.y+=Body.half.y;
-            const bool bPowered=Body.art==R::LittoralArt+4 && (Snapshot->camp.signal&R::bit(11));
+            const bool bPowered=(Body.art==R::LittoralArt+4 && (Snapshot->camp.signal&R::bit(11))) ||
+                (Body.art==R::AlpineArt+4 && (Snapshot->heat.pressure || (Snapshot->camp.signal&R::bit(12))));
             FieldArt(Body.art+int32(bPowered),At,Body.width);
             if(Body.art==112 || Body.art==118 || Body.art==119)
             {
@@ -371,7 +400,18 @@ void AReachHUD::Sprites()
             }
             const bool bCoastal=Site.art>=R::LittoralArt;
             const bool bSwitch=bCoastal && Site.kind==R::Site::Beacon && (Snapshot->camp.signal&R::bit(Site.group));
-            const int32 Sprite=bLift?120:Site.art+int32(bSwitch || (bCoastal && bCache && bTaken));
+            const bool bHot=Site.kind==R::Site::Stove && Snapshot->heat.fires[Site.group]>0;
+            const bool bLinked=(Snapshot->camp.signal&R::bit(12))!=0;
+            const bool bEngaged=(Site.kind==R::Site::Source && (Snapshot->heat.pressure || bLinked)) ||
+                (Site.kind==R::Site::MastHead && bLinked) ||
+                (Site.kind==R::Site::Engine && Site.group==2 && (Snapshot->camp.signal&R::bit(13)));
+            const int32 Sprite=bLift?120:Site.art+int32(bSwitch || (bCoastal && bCache && bTaken) || bHot || bEngaged);
+            if(bHot)
+            {
+                Place(Site.at,X,Y);
+                Glow(X,Y,PPM*5.f,Ink(0xFF993C,.46f),0,.72f);
+                Ring(X,Y,PPM*5.f,.72f,float(Snapshot->heat.fires[Site.group])/R::Heat::burn,Ink(0xFFDC94,.63f),1.6f,60);
+            }
             FieldArt(Sprite,Location,Size,bTaken?.65f:1.f);
             Place(Site.at,X,Y);
             const float P=Y-PPM*Size*.68f;
@@ -401,12 +441,14 @@ void AReachHUD::Sprites()
             const auto& F=Snapshot->threats[I];
             const auto Kind=Land->spawns[I].type;
             const bool bShore=Kind>=R::Hostile::Hound;
-            const bool bBoss=Kind==R::Hostile::Matron || Kind==R::Hostile::Lamplighter;
+            const bool bFrost=Kind>=R::Hostile::Lynx;
+            const bool bBoss=Kind==R::Hostile::Matron || Kind==R::Hostile::Lamplighter || Kind==R::Hostile::Auger;
             const bool bWarn=F.stance==R::Stance::Windup;
-            const float Size=bBoss?5.1f:(Kind==R::Hostile::Brute || Kind==R::Hostile::Rockback)?3.7f:
+            const float Size=bBoss?5.1f:Kind==R::Hostile::Ox?4.1f:(Kind==R::Hostile::Brute || Kind==R::Hostile::Rockback)?3.7f:
                 Kind==R::Hostile::Skitter?2.45f:3.1f;
-            Avatar(F.at,F.aim,int32(Kind)-(bShore?int32(R::Hostile::Hound):0),Size,F.stride,F.moving,bWarn,F.hurt,
-                   false,bShore?EReachInk::Littoral:EReachInk::Cast);
+            const int32 Offset=bFrost?int32(R::Hostile::Lynx):bShore?int32(R::Hostile::Hound):0;
+            Avatar(F.at,F.aim,int32(Kind)-Offset,Size,F.stride,F.moving,bWarn,F.hurt,
+                   false,bFrost?EReachInk::Frostkin:bShore?EReachInk::Littoral:EReachInk::Cast);
             Place(F.at,X,Y);
             const auto& Stats=R::species(Kind);
             const float Max=Stats.hp*(1.f+.15f*(Land->spawns[I].level-1));
@@ -484,7 +526,8 @@ void AReachHUD::Weather()
 {
     const bool bSalt=R::zone(Walker->at)==R::Zone::Headland;
     const bool bStorm=bSalt && R::squall(Snapshot->time).pulse>=0;
-    const bool Outside=LastZone==0 || bSalt;
+    const bool bSnow=R::zone(Walker->at)==R::Zone::Glacier;
+    const bool Outside=LastZone==0 || bSalt || bSnow;
     float Shade=Outside?FMath::Min(.59f,(1-Sky)*.71f+(bStorm?.22f:0.f)):.21f;
     Fill(0,0,W,H,Ink(Outside?0x0C2035:LastZone==1?0x061924:0x31171A,Shade));
     for(auto Item:Depth)
@@ -501,7 +544,8 @@ void AReachHUD::Weather()
         Glow(AnchorX,AnchorY,Size,Ink(0xFFE0A0,.16f),0,.77f);
         Glow(AnchorX+Walker->aim.x*PPM*3.1f,AnchorY+Walker->aim.y*PPM*2.2f,Size*.75f,Ink(0xFAE0A2,.18f));
     }
-    if(bStorm || (Outside && Snapshot->camp.day%5==2))
+    if(bSnow) Snow();
+    else if(bStorm || (Outside && Snapshot->camp.day%5==2))
     {
         for(int32 I=0;I<440;++I)
         {
@@ -510,7 +554,7 @@ void AReachHUD::Weather()
             Stroke(X,Y,X+2.6f,Y+13,1,Ink(0xD5F9FF,.27f));
         }
     }
-    if(Outside && Snapshot->camp.day%5==0)
+    if(Outside && !bSnow && Snapshot->camp.day%5==0)
         for(int32 I=0;I<12;++I)
         {
             float X=FMath::Fmod(I*245.31f+Now*17,W+1500.f)-720;
@@ -537,7 +581,7 @@ void AReachHUD::World()
         Place(F.marked,U,V);
         const float Time=FMath::Clamp(1.f-F.wait/Stats.warn,0.f,1.f);
         const auto Pattern=R::blast(Kind,F);
-        if(Pattern.count || (!Stats.ranged && Kind!=R::Hostile::Hound))
+        if(Pattern.count || (!Stats.ranged && R::chargeRadius(Kind)==0))
         {
             for(int32 Aim=0;Aim<FMath::Max(1,Pattern.count);++Aim)
             {
@@ -552,9 +596,9 @@ void AReachHUD::World()
         {
             const auto Reach=F.aim*Stats.reach;
             Place(F.at+Reach*Land->ray(F.at,F.at+Reach,false,false),U,V);
-            if(Kind==R::Hostile::Hound)
+            if(R::chargeRadius(Kind)>0)
             {
-                Stroke(X,Y,U,V,PPM*1.35f,Ink(0xFF774C,.22f));
+                Stroke(X,Y,U,V,PPM*2.f*R::chargeRadius(Kind),Ink(0xFF774C,.22f));
             }
             else {Y-=PPM*.88f;V-=PPM*.88f;}
             Stroke(X,Y,U,V,1.4f,Ink(0xFF6344,.61f));
@@ -577,6 +621,20 @@ void AReachHUD::World()
             Stroke(X,Y,U,V,1.4f,Ink(E.kind==R::Cue::Enemy?0xFF693F:0xFFD997,A));
             Glow(X,Y,PPM*.8f,Ink(0xFFC267,A*.79f));
             Glow(X,Y,PPM*.38f,Ink(0xFFF9BD,A));
+        }
+        if(E.kind==R::Cue::Fracture && Age<.48f)
+        {
+            V+=.87f*PPM;
+            const float Radius=2.1f*PPM;
+            const float Opacity=FMath::Max(0.f,1.f-Age/.48f);
+            Glow(U,V,Radius,Ink(0xBCEAFF,Opacity),3,.72f);
+            for(int32 I=0;I<8;++I)
+            {
+                const float DX=Radius*FMath::Sin(I*2.35f),DY=Radius*.72f*FMath::Cos(I*2.35f);
+                const float Up=PPM*1.6f*FMath::Sin(Age*6.54f);
+                Stroke(U,V,U+DX,V+DY,1.8f,Ink(0x084960,Opacity));
+                Stroke(U+DX*.66f,V+DY*.66f-Up,U+DX*.75f,V+DY*.75f-Up-PPM*.29f,4,Ink(0xE0FCFF,Opacity));
+            }
         }
         if(E.kind==R::Cue::Swing && Age<.2f)
             Ring(X,Y+PPM*.6f,PPM*(.6f+Age*4),.6f,1,Ink(0xFFE0A2,.7f-Age*3),2,22);

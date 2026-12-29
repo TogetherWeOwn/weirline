@@ -17,7 +17,8 @@ enum Item : int
     Carbine, Automatic, Scattergun, Longshot, Silencer, Magazine, Scope, Stock,
     Winch, Radio, Still, Bench, Cot, Locker, Furnace, Dynamo,
     Ticket, Token, Compass, Lantern, Stew, Fish, Flask, Key,
-    Helm, TideBook, Gauge, Helix, Kelp, Tonic, Gimbal, Flare, Goods
+    Helm, TideBook, Gauge, Helix, Kelp, Tonic, Gimbal, Flare,
+    Coat, Broth, IceAxe, Battery, Quartz, Insulator, Lining, Heater, Goods
 };
 struct Good
 {
@@ -73,7 +74,7 @@ struct Locations
 };
 
 enum class Skill : std::uint8_t { Wayfinding, Triage, Portage, Locksmith, BoatDrill, SteadyHands, Count };
-inline constexpr int FieldCount=14;
+inline constexpr int FieldCount=18;
 inline constexpr int RecordLimit=16384;
 struct Camp
 {
@@ -113,7 +114,7 @@ public:
     virtual bool write(const Camp& next)=0;
     virtual ~Register()=default;
 };
-enum class Deal : std::uint8_t { Bank, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Rest, Switch, Restart, SignalRescue };
+enum class Deal : std::uint8_t { Bank, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Rest, Switch, Restart, SignalRescue, Link, ReleaseCell };
 enum class Result : std::uint8_t { Good, Known, Short, Space, Money, Locked, Stale, Invalid, Offline };
 struct Request
 {

@@ -35,7 +35,8 @@ void AReachHUD::LoadAtlas()
         {TEXT("bridge"),512,192},{TEXT("banks"),2048,1536},{TEXT("structures"),3072,2048},
         {TEXT("cast"),2560,3072},{TEXT("goods"),1024,768},{TEXT("type"),960,1080},{TEXT("ink"),1024,1024},
         {TEXT("headland"),4096,3072},{TEXT("rangers"),2560,4096},
-        {TEXT("littoral"),2560,1024},{TEXT("soundings"),2048,1536}};
+        {TEXT("littoral"),2560,1024},{TEXT("soundings"),2048,1536},
+        {TEXT("glacier"),4608,3584},{TEXT("foundry"),2048,1536},{TEXT("frostkin"),2560,1024}};
     static_assert(UE_ARRAY_COUNT(ImagesToLoad)==int(EReachInk::Count));
     for(auto Item:ImagesToLoad)
     {
@@ -70,7 +71,7 @@ void AReachHUD::LoadAtlas()
         return;
     }
     bLoaded=true;
-    UE_LOG(LogTemp,Display,TEXT("Reach artwork loaded layers=%d audio=24"),Atlas.Num());
+    UE_LOG(LogTemp,Display,TEXT("Reach artwork loaded layers=%d audio=32"),Atlas.Num());
 }
 void AReachHUD::Fill(float X,float Y,float Width,float Height,FLinearColor Tint)
 {
@@ -96,16 +97,17 @@ void AReachHUD::Tile(EReachInk Which,int32 Id,float X,float Y,float Width,float 
     if(X>W || Y>H || X+Width<0 || Y+Height<0 || Tint.A<=0) return;
     if(Which==EReachInk::Items && Id>=R::Helm)
     {
-        Which=EReachInk::Soundings;
-        Id=32+(Id-R::Helm);
+        const bool bWinter=Id>=R::Coat;
+        Which=bWinter?EReachInk::Foundry:EReachInk::Soundings;
+        Id=32+Id-(bWinter?R::Coat:R::Helm);
     }
     int32 Nx=1,Ny=1;
     switch(Which)
     {
     case EReachInk::Cast:Nx=20;Ny=24;break;
-    case EReachInk::Littoral:Nx=20;Ny=8;break;
+    case EReachInk::Frostkin:case EReachInk::Littoral:Nx=20;Ny=8;break;
     case EReachInk::Rangers:Nx=20;Ny=32;break;
-    case EReachInk::Soundings:case EReachInk::Banks:case EReachInk::Items:Nx=8;Ny=6;break;
+    case EReachInk::Foundry:case EReachInk::Soundings:case EReachInk::Banks:case EReachInk::Items:Nx=8;Ny=6;break;
     case EReachInk::Buildings:Nx=6;Ny=4;break;
     case EReachInk::Light:Nx=4;Ny=4;break;
     default:break;
@@ -210,7 +212,7 @@ void AReachHUD::DrawHUD()
     Place(Walker->at,AnchorX,AnchorY);
     AnchorY-=PPM*.85f;
     Hits.Reset();
-    Sound->Listen(*Snapshot,MySeat,Operator->bSilence);
+    Sound->Listen(*Snapshot,*Land,MySeat,Operator->bSilence);
     World();
     Interface();
     if(Walker->panel!=R::Page::Field) Window();

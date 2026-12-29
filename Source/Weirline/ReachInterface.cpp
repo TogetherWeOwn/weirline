@@ -140,10 +140,14 @@ void AReachHUD::Interface()
     Glow(63,63,29,FLinearColor::White,8);
     Label(Words(R::district(P.at)),103,37,26,Milk,1,0,210);
     const bool bSquall=R::zone(P.at)==R::Zone::Headland && R::squall(Snapshot->time).pulse>=0;
-    Label(TEXT("SHIFT ")+Number(C.day)+TEXT("   /   ")+TimeOfDay(Snapshot->time)+TEXT("   /   ")+(bSquall?FString(TEXT("SQUALL")):Words(R::weather(C.day)).ToUpper()),
+    const bool bCold=R::zone(P.at)==R::Zone::Glacier;
+    const auto Climate=bCold?FString(R::whiteout(Snapshot->time)?TEXT("WHITEOUT"):TEXT("SNOW")):
+        bSquall?FString(TEXT("SQUALL")):Words(R::weather(C.day)).ToUpper();
+    Label(TEXT("SHIFT ")+Number(C.day)+TEXT("   /   ")+TimeOfDay(Snapshot->time)+TEXT("   /   ")+Climate,
         104,70,13,Chalk,1,0,208,.72f);
     Guidance();
     Compass();
+    if(bCold) MountainHazards();
     const float Baseline=H-24;
     const float X=26,Y=Baseline-97;
     PaneBox(X,Y,343,97);
@@ -366,7 +370,17 @@ void AReachHUD::Details(const R::Row& Item,float X,float Y,float Width,float Hei
         Top+=24;
         PartLine(Job.bonus.kind,TEXT("+ ")+Number(Job.bonus.amount),Gold);
     }
-    else if(!Manual && R::good(Item.icon).grams && !R::kit(Item.icon))
+    else if(Item.field>=0)
+    {
+        const auto& Job=R::fieldJobs()[Item.field];
+        const int32 Count=FMath::Min(Job.amount,R::progress(Job,*Land,C));
+        const bool bPaid=(C.paid&R::bit(Item.field))!=0;
+        Label(TEXT("CREW PROGRESS"),X+30,Top,15,Chalk,1,0,Width-180,1.3f);
+        Label(Number(Count)+TEXT("   /   ")+Number(Job.amount),X+Width-30,Top,18,Milk,1,1);
+        Bar(X+30,Top+29,Width-60,6,float(Count)/Job.amount,Count>=Job.amount?Aqua:Gold);
+        Label(bPaid?TEXT("PAID THIS SHIFT"):TEXT("ONE REWARD PER CREW EACH SHIFT"),X+30,Top+51,14,Gold,1,0,Width-60,1.1f);
+    }
+    else if(!Manual && P.panel!=R::Page::Travel && R::good(Item.icon).grams && !R::kit(Item.icon))
     {
         Label(TEXT("WEIGHT EACH"),X+30,Top,15,Chalk,1,0,0,1.4f);
         Label(Number(R::good(Item.icon).grams)+TEXT(" g"),X+Width-30,Top,17,Milk,1,1);
@@ -399,6 +413,13 @@ void AReachHUD::Window()
     const auto& C=Snapshot->camp;
     Tile(EReachInk::Items,R::Token,X+Width-443,Y+43,31,31);
     Label(Number(C.coins)+TEXT(" mk"),X+Width-402,Y+50,20,Gold,1);
+    if(R::zone(Walker->at)==R::Zone::Glacier)
+    {
+        const bool bPump=Snapshot->heat.pressure>0;
+        FString Status=TEXT("WARMTH   ")+Number(FMath::CeilToInt(Walker->warmth))+TEXT("%");
+        if(bPump) Status+=TEXT("      PRESSURE   ")+Number((Snapshot->heat.pressure+29)/30)+TEXT(" s");
+        Label(Status,X+Width-94,Y+18,15,Walker->warmth<25 || bPump?Vermilion:Aqua,1,1,370,1);
+    }
     Tile(EReachInk::Items,R::Pack,X+Width-292,Y+38,40,40);
     Label(Kg(Walker->bag.weight())+TEXT("  /  ")+Kg(Walker->bag.capacity(C)),X+Width-242,Y+49,19,Chalk,1);
     Fill(X+Width-62,Y+35,36,36,Ink(0x2E4243));

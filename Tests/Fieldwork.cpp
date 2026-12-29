@@ -46,7 +46,7 @@ static void allJobs()
         assert(c.coins==24+j.reward && c.renown==j.reward && c.paid==bit(job));
         Camp after=c;
         assert(claimField(l,c,job)==Result::Known && c==after);
-        assert(pack(c).starts_with("WL4/") && unpack(pack(c))==c);
+        assert(pack(c).starts_with(job<14?"WL4/":"WL5/") && unpack(pack(c))==c);
     }
     assert(total==FieldCount);
     Camp c;
@@ -113,6 +113,7 @@ static void actualBoard()
     assert(p.panel==Page::Orders);
     auto offer=menu(g.land,g.state,me,1,{}).rows.at(0);
     assert(offer.status=="READY" && offer.primary.button==Button::CollectField);
+    assert(offer.field==0 && offer.job==-1 && offer.recipe==-1);
     auto revision=c.revision;
     db.online=false;
     assert(!g.act(me,Button::CollectField,0,revision) && !c.paid && c.coins==24);

@@ -46,8 +46,12 @@ const char* verb(const Land& land,const Camp& camp,int index)
         return (camp.signal&bit(site.group))?"Active":"Activate";
     case Site::Ferry:return "Take skiff";
     case Site::Engine:
+        if(site.group==2) return (camp.signal&bit(13))?"Released":"Release";
         if(site.group==1) return (camp.signal&bit(11))?"Aligned":"Align";
         return (camp.signal&bit(6))?"Running":"Restart";
+    case Site::Stove:return "Stove";
+    case Site::Source:return (camp.signal&bit(12))?"Online":"Pump";
+    case Site::MastHead:return (camp.signal&bit(12))?"Online":"Charge";
     case Site::Survey:return camp.visited.test(index)?"Recorded":"Record";
     }
     return "";
@@ -64,6 +68,7 @@ namespace
 {
 float travel(Vec a,Vec b,bool span)
 {
+    if(zone(a)==Zone::Glacier) return distance(a,b);
     const bool shore=zone(a)==Zone::Headland;
     const float cut=shore?CoastX+58:80;
     if((a.x-cut)*(b.x-cut)>=0) return distance(a,b);
@@ -79,6 +84,7 @@ struct Directions
     const Camp& camp;
     const Runner& p;
     Zone area;
+    const Heat& heat;
     int nearest(Site kind,int group=-1,int material=-1) const
     {
         float best=1e6f;
@@ -90,7 +96,7 @@ struct Directions
             if(kind==Site::Survey && camp.visited.test(i)) continue;
             if(kind==Site::Cache && (camp.visited.test(i) ||
                (material>=0 && !cacheSupply(t.group,material)) ||
-               (t.group==10 && !(camp.signal&bit(6))) || (t.group==13 && !(camp.signal&bit(11))))) continue;
+               (t.group==10 && !(camp.signal&bit(6))) || (t.group==13 && !(camp.signal&bit(11))) || (t.group==19 && !(camp.signal&bit(13))))) continue;
             if(material>=0)
             {
                 auto search=camp.partial.find(i);
@@ -102,6 +108,19 @@ struct Directions
         return choice;
     }
     int hoist() const { return nearest(Site::Mooring); }
+    int summit() const
+    {
+        if(area!=Zone::Glacier)
+        {
+            if(area!=Zone::Lowlands) return hoist();
+            return camp.done(13)?nearest(Site::Ferry):headland();
+        }
+        if(p.bag.count[Battery]) return hoist();
+        if(!(camp.signal&bit(12))) return nearest(heat.pressure?Site::MastHead:Site::Source);
+        if(!(camp.signal&bit(13))) return nearest(Site::Engine);
+        int chest=nearest(Site::Cache,19,Battery);
+        return chest>=0?chest:hoist();
+    }
     int field(int id) const
     {
         const auto& job=fieldJobs()[id];
@@ -112,6 +131,8 @@ struct Directions
         }
         if(job.area!=area)
         {
+            if(job.area==Zone::Glacier) return summit();
+            if(area==Zone::Glacier) return hoist();
             if(job.area==Zone::Headland) return headland();
             if(area==Zone::Headland || job.area==Zone::Lowlands) return hoist();
             if(area==Zone::PressureVault) return nearest(Site::Ladder);
@@ -155,12 +176,12 @@ struct Directions
         if(p.bag.count[Helix]) return hoist();
         for(int i:{8,9,10}) if(!(camp.signal&bit(i))) return nearest(Site::Beacon,i);
         if(!(camp.signal&bit(11))) return nearest(Site::Engine);
-        int chest=nearest(Site::Cache,13);
+        int chest=nearest(Site::Cache,13,Helix);
         return chest>=0?chest:hoist();
     }
     int deeper() const
     {
-        if(area==Zone::Headland) return hoist();
+        if(area==Zone::Headland || area==Zone::Glacier) return hoist();
         if(area==Zone::Lowlands) return nearest(Site::Ladder);
         if(area==Zone::Condenser)
         {
@@ -168,22 +189,24 @@ struct Directions
             return nearest(Site::Ladder,1);
         }
         if(!(camp.signal&bit(6))) return nearest(Site::Engine);
-        int chest=nearest(Site::Cache,10);
+        int chest=nearest(Site::Cache,10,Core);
         return chest>=0?chest:hoist();
     }
     int supplies(int id) const
     {
         if(p.bag.count[id]) return hoist();
+        if(id==Battery) return summit();
         if(id==Core) return deeper();
         if(id==Helix) return headland();
         const int inArea=nearest(Site::Cache,-1,id);
         if(inArea>=0) return inArea;
         if(area!=Zone::Lowlands) return hoist();
+        if(id>=Coat) return summit();
         if(id==Kelp || id==Flare || id==Tonic) return headland();
         for(int i=0;i<int(land.sites.size());++i)
         {
             const auto& t=land.sites[i];
-            if(t.kind==Site::Cache && zone(t.at)!=area && zone(t.at)!=Zone::Headland && t.group!=10 &&
+            if(t.kind==Site::Cache && zone(t.at)!=area && zone(t.at)!=Zone::Headland && zone(t.at)!=Zone::Glacier && t.group!=10 &&
                !camp.visited.test(i) && cacheSupply(t.group,id)) return deeper();
         }
         return nearest(onShelf(id)?Site::Trader:Site::Store);
@@ -204,7 +227,7 @@ struct Directions
         auto need=jobs()[j].delivery;
         if(camp.stock[need.kind]>=need.amount) return area==Zone::Lowlands?nearest(Site::Orders):hoist();
         if(need.kind==Core && !p.bag.count[Core] && !camp.has(Dynamo)) return assembly(Dynamo);
-        if(need.kind==Gauge || need.kind==Flare) return assembly(need.kind);
+        if(need.kind==Coat || need.kind==Heater || need.kind==Gauge || need.kind==Flare) return assembly(need.kind);
         return supplies(need.kind);
     }
 };
@@ -215,7 +238,8 @@ int objective(const Land& land,const State& s,int who,Focus focus)
     const Camp& c=s.camp;
     const auto& p=s.crew[who];
     const auto area=zone(p.at);
-    const Directions d{land,c,p,area};
+    const Directions d{land,c,p,area,s.heat};
+    if(area==Zone::Glacier && s.heat.pressure) return d.summit();
     if(focus.active(s))
     {
         if(focus.method==Local::Pin && focus.id<int(land.sites.size()) && zone(land.sites[focus.id].at)==area)
@@ -224,8 +248,9 @@ int objective(const Land& land,const State& s,int who,Focus focus)
         if(focus.method==Local::TrackContract) return d.contract(focus.id);
         if(focus.method==Local::TrackRecipe) return d.assembly(focus.id);
     }
-    if(p.bag.count[Core] || p.bag.count[Helix] || p.bag.slots()>=p.bag.pockets(c) ||
+    if(p.bag.count[Battery] || p.bag.count[Core] || p.bag.count[Helix] || p.bag.slots()>=p.bag.pockets(c) ||
        5*p.bag.weight()>=4*p.bag.capacity(c)) return d.hoist();
+    if(area==Zone::Glacier) return c.done(18)?d.hoist():d.summit();
     if(area==Zone::Headland) return c.done(13)?d.hoist():d.headland();
     if(area==Zone::PressureVault) return c.has(Dynamo)?d.deeper():d.hoist();
     if(area==Zone::Condenser)
@@ -244,6 +269,7 @@ int objective(const Land& land,const State& s,int who,Focus focus)
     if(!c.done(12) && c.has(Dynamo) && !(c.signal&bit(6))) return d.deeper();
     if(!c.done(12)) return d.nearest(Site::Orders);
     if(!c.done(13)) return c.stock[Helix]?d.nearest(Site::Orders):d.headland();
+    if(!c.done(18)) return c.stock[Battery]?d.nearest(Site::Orders):d.summit();
     for(int k=1;k<=3;++k) if(!unlocked(c,k)) return d.nearest(Site::Beacon,k);
     return -1;
 }
@@ -301,7 +327,7 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             const string detail=paid?"Paid. Available again next shift. ":
                 ready?"Claim at a contract board. ":job.subject==Subject::Hunt?"Track the nearest hunting ground. ":"";
             add({job.icon,job.name,status,reward+job.instructions+" "+detail,
-                 paid?Option{}:ready && !readonly?action("Collect",Button::CollectField,j):track});
+                 paid?Option{}:ready && !readonly?action("Collect",Button::CollectField,j):track,{},-1,-1,j});
         }
     };
     auto training=[&]()
@@ -335,7 +361,7 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             for(int i=0;i<Goods;++i)
             {
                 if(!p.bag.count[i]) continue;
-                const bool use=i==Wrap || i==Trauma || i==Stew || i==Flask || i==Tonic;
+                const bool use=i==Wrap || i==Trauma || i==Stew || i==Flask || i==Tonic || i==Broth;
                 add({i,good(i).name,quantity(p.bag.count[i]),good(i).use,
                     i==Flare?action("Call skiff",Button::Consume,i,true):use?action("Use one",Button::Consume,i):Option{},action("Drop stack",Button::Drop,i,true)});
             }
@@ -399,7 +425,7 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
              action("Recover",Button::Heal)});
         break;
     case Page::Travel:
-        m.title="Canal skiff";
+        m.title="Skiffs and trams";
         for(int i=1;i<=3;++i)
             add({Compass,landingName(i),unlocked(c,i)?"OPEN":"DARK","Activate the marked relay in the field to open this skiff route.",
                  unlocked(c,i)?action("Sail",Button::Travel,i):Option{},pin(findSite(land,Site::Beacon,i))});
@@ -411,6 +437,12 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
                 c.done(12) && c.stock[Key]?action("Unlock & sail",Button::Travel,4,true):Option{}});
         add({Helix,landingName(5),unlocked(c,5)?"OPEN":"LOCKED","Complete Mist clearance to sail directly to the eastern headland.",
             unlocked(c,5)?action("Sail",Button::Travel,5):Option{}});
+        add({Coat,landingName(6),unlocked(c,6)?"OPEN":"LOCKED",
+            "Complete Mist clearance to ride the mountain tram. Pack charcoal, a coat and broth. Use a stove to get warm.",
+            unlocked(c,6)?action("Ride",Button::Travel,6):Option{}});
+        add({Battery,landingName(7),unlocked(c,7)?"OPEN":"LOCKED",
+            "Restart the glacial well and charge High Signal while the pressure holds to reach the summit directly.",
+            unlocked(c,7)?action("Ride",Button::Travel,7):Option{}});
         break;
     case Page::Chart:
         m.title="Field chart";
@@ -420,7 +452,8 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             const auto& site=land.sites[i];
             if(zone(site.at)!=zone(p.at)) continue;
             const bool cache=site.kind==Site::Cache;
-            const int cat=cache?1:site.kind==Site::Beacon || site.kind==Site::Engine || site.kind==Site::Ladder || site.kind==Site::Survey?2:0;
+            const int cat=cache?1:site.kind==Site::Beacon || site.kind==Site::Engine || site.kind==Site::Ladder ||
+                site.kind==Site::MastHead || site.kind==Site::Source || site.kind==Site::Survey?2:0;
             if(tab!=cat) continue;
             add({cache?Pack:site.kind==Site::Mooring?Winch:Compass,site.name,
                 site.kind==Site::Survey && c.visited.test(i)?"RECORDED":
@@ -443,8 +476,12 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             add({Key,"Sail out to sea","07","Trade the service key from Lights upstream at the skiff for permanent passage. At Keel Yard take Mist clearance and pack extra ammunition."});
             add({Helix,"Bring the lens online","08","Power the salt pan, tram and tower receivers. Dodge the Lamplighter's three circles. Align the lens and extract the amber coil."});
             add({Gauge,"Read the squalls","STORM","At the coast, get clear of the lit bands before lightning strikes. A ballast gauge shows the forecast. Helmets halve lightning and harpoon damage."});
-            add({Flare,"Call a rescue","FIELD","Carry a signal flare. Select it in the field pack on open land. Stay still for five seconds to escape with your cargo. Fire, injury or movement cancels the call."});
-            add({Cot,"Begin another shift","09","Bank cargo first. Next shift in the locker replenishes cases and patrols. Upgrades and unlocked routes persist."});
+            add({Flare,"Call a rescue","FIELD","Carry a signal flare. Use from your pack outside shelter in the lowlands or at the coast. Stay still for five seconds to escape with your cargo. Fire, injury or movement cancels the call."});
+            add({Coat,"Ride to the high basin","09","Finish Mist clearance. Take a wool coat, charcoal and broth. Board at the slipway. Tram stops shelter you from the cold. Whiteouts steal warmth faster."});
+            add({Coal,"Keep the crew warm","HEAT","Feed a stove with charcoal from your pack. Stay nearby to get warm. A coat and thermal lining work together. Drink broth to warm up on the move."});
+            add({Heater,"Charge High Signal","10","Clear the route north first. Pump at the glacial well and reach the array in 17 seconds. Carry a heater for 9 more seconds. A crewmate can work the array."});
+            add({Battery,"Break the ice","11","Step sideways out of the Auger's strike. At the drill spindle take its battery to the tram and deliver it to the board. Lost a cell? Open the refrigerated case."});
+            add({Cot,"Begin another shift","12","Bank cargo first. Next shift in the locker replenishes cases and patrols. Upgrades and unlocked routes persist."});
             add({Wrap,"Rescue a partner","CREW","Stay near a fallen crew member to revive them before the clinic intervenes. Anyone can recover a dropped pack during this shift."});
         }
         else if(tab==1)

@@ -14,14 +14,14 @@ class UReachAudio final : public USynthComponent
 public:
     explicit UReachAudio(const FObjectInitializer& Initializer);
     bool Open(const FString& Path);
-    void Listen(const Weirline::Reach::State& Current,int32 Seat,bool bMuted);
+    void Listen(const Weirline::Reach::State& Current,const Weirline::Reach::Land& Geography,int32 Seat,bool bMuted);
     void Report() const;
 
 private:
     virtual bool Init(int32& SampleRate) override;
     virtual ISoundGeneratorPtr CreateSoundGenerator(const FSoundGeneratorInitParams& Params) override;
     TSharedPtr<FReachFeed,ESPMode::ThreadSafe> Feed;
-    int32 Last=-1;
+    int32 Last=-1, LastPressure=0;
     Weirline::Reach::Page LastPage=Weirline::Reach::Page::Field;
     Weirline::Reach::Task LastTask=Weirline::Reach::Task::Free;
 };

@@ -9,8 +9,8 @@ namespace Weirline::Reach
 namespace
 {
 constexpr int SaveLimit=1000000000;
-constexpr Vec Landings[]={WestLock,{10,47},{93,32},{136,79},Harbour,Refuge};
-constexpr const char* Destinations[]={"Ropewalk","Rushbank","Switchback","Saltglass","Keel Yard","Cove Nine"};
+constexpr Vec Landings[]={WestLock,{10,47},{93,32},{136,79},Harbour,Refuge,Alpine,Summit};
+constexpr const char* Destinations[]={"Ropewalk","Rushbank","Switchback","Saltglass","Keel Yard","Cove Nine","Stone Tram","Summit Line"};
 constexpr Weapon Arms[]={
     {RifleAmmo,9,36,1,34,21,.035f,.34f,1.42f},
     {RifleAmmo,18,54,1,20,17,.078f,.108f,1.74f},
@@ -28,7 +28,11 @@ constexpr Species Fauna[]={
     {"Shoal hound",52,5.25f,3.8f,16,.47f,1.1f,13,false},
     {"Harpooner",91,2.45f,18,24,1.15f,1.69f,20,true},
     {"Rockback",162,1.94f,2.7f,30,.97f,1.73f,13,false},
-    {"The Lamplighter",780,2.f,20,37,1.55f,1.52f,23,true}
+    {"The Lamplighter",780,2.f,20,37,1.55f,1.52f,23,true},
+    {"Lynx",60,5.25f,4.2f,17,.6f,1.18f,12,false},
+    {"Icicle",102,2.4f,20,30,1.42f,2.12f,22,true},
+    {"Hearth ox",230,2.7f,6.8f,33,1.25f,1.6f,15,false},
+    {"The Auger",900,1.9f,22,44,1.42f,1.58f,24,true}
 };
 constexpr Part Supply[][3]={
     {{Cable,2},{Scrap,3},{Cloth,1}},
@@ -44,7 +48,13 @@ constexpr Part Supply[][3]={
     {{Core,1},{Chip,2},{Valve,1}},
     {{Flare,1},{RifleAmmo,24},{Kelp,2}},
     {{Kelp,4},{Lantern,1},{Tonic,1}},
-    {{Helix,1},{Gauge,1},{Chip,2}}
+    {{Helix,1},{Gauge,1},{Chip,2}},
+    {{Coal,3},{Broth,2},{Wrap,2}},
+    {{Insulator,1},{Cloth,3},{Scrap,3}},
+    {{Quartz,2},{Coal,2},{RifleAmmo,24}},
+    {{IceAxe,1},{HeavyAmmo,8},{Trauma,1}},
+    {{Quartz,3},{Lining,1},{Tonic,1}},
+    {{Battery,1},{Heater,1},{Bearing,2}}
 };
 bool inRange(int id,std::size_t n) { return id>=0 && std::size_t(id)<n; }
 bool ready(const Runner& p) { return p.here && p.hp>0; }
@@ -74,6 +84,9 @@ const char* activity(Task task)
     case Task::Dress:return "Treating wound";
     case Task::Signal:return "Setting relay";
     case Task::Restart:return "Starting machinery";
+    case Task::Stoke:return "Lighting stove";
+    case Task::Prime:return "Pumping steam";
+    case Task::Link:return "Charging High Signal";
     case Task::Survey:return "Recording a reading";
     case Task::Rescue:return "Calling the rescue skiff";
     default:return "";
@@ -93,6 +106,8 @@ float sunlight(int frame,int day)
 }
 bool unlocked(const Camp& camp,int destination)
 {
+    if(destination==6) return camp.done(13);
+    if(destination==7) return camp.done(13) && (camp.signal&bit(12));
     if(destination==4) return (camp.signal&bit(7))!=0;
     if(destination==5) return (camp.signal&bit(7)) && camp.done(13);
     return destination==0 || (destination>=1 && destination<=3 && (camp.signal&bit(destination)));
@@ -169,7 +184,7 @@ float Game::random()
 bool Game::valid(int id) const { return inRange(id,CrewSize) && state.crew[id].here; }
 void Game::restore(Runner& p)
 {
-    p.hp=p.water=p.stamina=100;
+    p.hp=p.water=p.stamina=p.warmth=100;
     p.bleeding=p.fallen=p.hurt=p.reload=p.cooldown=p.recovery=0;
     p.vest=state.camp.has(Armor)?65.f:0.f;
     p.dressings=state.camp.has(Cot)?3:1;
@@ -182,25 +197,31 @@ void Game::populate()
     state.drops.clear();
     state.effects.clear();
     state.time=0;
+    state.heat={};
     dice=std::uint32_t(c.day)*0x9e3779b9u;
     caches.assign(land.sites.size(),{});
     paths.assign(land.spawns.size(),{});
     state.threats.assign(land.spawns.size(),{});
-    for(bool coast:{false,true})
-    {
-        auto checkpoint=dice;
-        if(coast) dice=std::uint32_t(c.day)*0x259c31u;
-        populateRegion(coast);
-        if(coast) dice=checkpoint;
-    }
+    populateRegion(Zone::Lowlands);
+    const auto checkpoint=dice;
+    dice=std::uint32_t(c.day)*0x259c31u;
+    populateRegion(Zone::Headland);
+    dice=std::uint32_t(c.day)*0x851273u;
+    populateRegion(Zone::Glacier);
+    dice=checkpoint;
 }
-void Game::populateRegion(bool coast)
+void Game::populateRegion(Zone territory)
 {
     const auto& c=state.camp;
+    auto region=[](Vec p)
+    {
+        const auto z=zone(p);
+        return (z==Zone::Condenser || z==Zone::PressureVault)?Zone::Lowlands:z;
+    };
     for(int k=0;k<int(land.sites.size());++k)
     {
         const auto& station=land.sites[k];
-        if((zone(station.at)==Zone::Headland)!=coast) continue;
+        if(region(station.at)!=territory) continue;
         if(station.kind!=Site::Cache) continue;
         Pile& stock=caches[k];
         for(auto part:Supply[station.group]) stock[part.kind]=part.amount;
@@ -213,7 +234,7 @@ void Game::populateRegion(bool coast)
     for(int k=0;k<int(land.spawns.size());++k)
     {
         const Nest& nest=land.spawns[k];
-        if((zone(nest.at)==Zone::Headland)!=coast) continue;
+        if(region(nest.at)!=territory) continue;
         Foe& f=state.threats[k];
         f.at=f.destination=paths[k]=nest.at;
         if(c.cleared.test(k)) continue;
@@ -307,6 +328,8 @@ bool Game::spend(int id,Deal op,int item,int revision)
     effect(Cue::Trade,p.at,p.at,id);
     switch(op)
     {
+    case Deal::Link:p.message("High Signal charged. Summit route unlocked",5);break;
+    case Deal::ReleaseCell:p.message("Cold cell released. Take it to a tram",5);break;
     case Deal::Make: p.message(std::string("Made  /  ")+good(item).name);break;
     case Deal::Submit:p.message("Delivered  +"+std::to_string(jobs()[item].reward)+" marks");break;
     case Deal::Accept:p.message("Added to field journal");break;
@@ -353,11 +376,29 @@ bool Game::use(int id)
     p.site=site;
     switch(s.kind)
     {
+    case Site::Stove:
+        if(state.heat.fires[s.group]) {p.message("Warm up beside the stove");return false;}
+        if(!p.bag.count[Coal]) {p.message("Bring one charcoal in your pack");return false;}
+        return begin(p,Task::Stoke,site,1.2f);
+    case Site::Source:
+        if(c.signal&bit(12)) {p.message("High Signal is powered");return false;}
+        if(state.heat.pressure) {p.message("Reach High Signal to the north");return false;}
+        noise(p.at,20);
+        return begin(p,Task::Prime,site,2.f);
+    case Site::MastHead:
+        if(c.signal&bit(12)) {p.message("The summit tram is open");return false;}
+        if(!state.heat.pressure) {p.message("Start the pump at the glacial well");return false;}
+        return begin(p,Task::Link,site,1.5f);
     case Site::Survey:
         if(c.visited.test(site)) {p.message("Recorded this shift");return false;}
         noise(p.at,16.f);
         return begin(p,Task::Survey,site,c.trained(Skill::Locksmith)?2.f:3.f);
     case Site::Cache:
+        if(s.group==19 && (!(c.signal&bit(13)) || augerAlive(land,state)))
+        {
+            p.message("Release the cell at the drill spindle");
+            return false;
+        }
         if(s.group==13 && (!(c.signal&bit(11)) || lamplighterAlive(land,state)))
         {
             p.message("Clear the observatory and power its lens");
@@ -397,6 +438,13 @@ bool Game::use(int id)
         if(c.signal&bit(s.group)) { p.message("Signal is active");return false; }
         return begin(p,Task::Signal,site,1.2f);
     case Site::Engine:
+        if(s.group==2)
+        {
+            if(c.signal&bit(13)) {p.message("Spindle open. Check the refrigerated case");return false;}
+            if(!(c.signal&bit(12))) {p.message("Charge High Signal from the glacial well");return false;}
+            if(augerAlive(land,state)) {p.message("Defeat the Auger to unlock the spindle");return false;}
+            return begin(p,Task::Restart,site,p.bag.count[IceAxe]?1.5f:5.f);
+        }
         if(s.group==1)
         {
             if(c.signal&bit(11)) {p.message("The lens is active. Search the chamber");return false;}
@@ -445,6 +493,24 @@ void Game::finish(int id)
     const auto& s=land.sites[site];
     switch(task)
     {
+    case Task::Stoke:
+        if(state.heat.fires[s.group] || !p.bag.count[Coal]) break;
+        --p.bag.count[Coal];
+        state.heat.fires[s.group]=Heat::burn;
+        effect(Cue::Ignite,p.at,p.at,id);
+        p.message("Stove lit for 90 seconds");
+        break;
+    case Task::Prime:
+        if(state.heat.pressure || (state.camp.signal&bit(12))) break;
+        state.heat.pressure=p.bag.count[Heater]?Heat::assisted:Heat::pump;
+        effect(Cue::Steam,p.at,p.at,id);
+        for(auto& mate:state.crew)
+            if(mate.here && zone(mate.at)==Zone::Glacier) mate.message("Charge High Signal to the north",4);
+        break;
+    case Task::Link:
+        if(!state.heat.pressure) {p.message("No pressure. Pump at the well again");break;}
+        if(spend(id,Deal::Link,0,state.camp.revision)) state.heat.pressure=0;
+        break;
     case Task::Survey:
     {
         if(state.camp.visited.test(site)) {p.message("Already recorded");break;}
@@ -487,7 +553,8 @@ void Game::finish(int id)
         break;
     case Task::Signal:spend(id,Deal::Switch,s.group,state.camp.revision);break;
     case Task::Restart:
-        if(s.group==1) spend(id,Deal::Switch,11,state.camp.revision);
+        if(s.group==2) spend(id,Deal::ReleaseCell,0,state.camp.revision);
+        else if(s.group==1) spend(id,Deal::Switch,11,state.camp.revision);
         else spend(id,Deal::Restart,0,state.camp.revision);
         break;
     default:break;
@@ -538,7 +605,7 @@ bool Game::claim(int id,int item)
 bool Game::consume(int id,int item)
 {
     auto& p=state.crew[id];
-    if(item!=Wrap && item!=Trauma && item!=Stew && item!=Flask && item!=Tonic) return false;
+    if(item!=Wrap && item!=Trauma && item!=Stew && item!=Flask && item!=Tonic && item!=Broth) return false;
     bool supply=item==Wrap && p.dressings>0;
     if(!supply && !p.bag.count[item]) return false;
     if(item==Wrap || item==Trauma)
@@ -551,11 +618,12 @@ bool Game::consume(int id,int item)
     {
         p.stamina=100;
         p.water=std::min(100.f,p.water+(item==Stew?30:70));
+        if(item==Broth) {p.warmth=std::min(100.f,p.warmth+60);p.hp=std::min(100.f,p.hp+15);}
         if(item==Stew) p.hp=std::min(100.f,p.hp+28);
         if(item==Tonic) {p.hp=std::min(100.f,p.hp+35);p.bleeding=0;}
     }
     if(supply) --p.dressings; else --p.bag.count[item];
-    p.message(item==Flask?"Refreshed":item==Stew?"Recovered strength":"Wound treated");
+    p.message(item==Flask?"Refreshed":item==Stew?"Recovered strength":item==Broth?"Warmed up":"Wound treated");
     effect(Cue::Aid,p.at,p.at,id);
     return true;
 }
@@ -597,13 +665,14 @@ bool Game::act(int id,Button key,int arg,int revision)
         {
             if(sheltered(p.at) || (zone(p.at)!=Zone::Lowlands && zone(p.at)!=Zone::Headland))
             {
-                p.message("Find open land away from a shelter");return false;
+                p.message(sheltered(p.at)?"Move away from shelter first":"Use flares in the lowlands or at the coast");
+                return false;
             }
             close(p);
             noise(p.at,30);
             return begin(p,Task::Rescue,Flare,state.camp.trained(Skill::BoatDrill)?4.f:5.f);
         }
-        if(chosen==Stew || chosen==Flask || chosen==Tonic) return consume(id,chosen);
+        if(chosen==Stew || chosen==Flask || chosen==Tonic || chosen==Broth) return consume(id,chosen);
         if(chosen!=Wrap && chosen!=Trauma) return false;
         if(p.hp>=100 && !p.bleeding) {p.message("In good health");return false;}
         if(!p.bag.count[chosen] && !(chosen==Wrap && p.dressings))

@@ -22,7 +22,8 @@ void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine)
     const int me=g.join();
     const auto& p=g.state.crew[me];
     const auto& c=g.state.camp;
-    const bool coast=journey==checks::Itinerary::Coast;
+    const bool winter=journey==checks::Itinerary::Winter;
+    const bool coast=journey==checks::Itinerary::Coast || winter;
     checks::Voyage pilot(journey);
     int rises=0, shots=0, menuActions=0;
     for(int i=0;i<32000;++i)
@@ -79,6 +80,12 @@ void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine)
         Game again(out,*unpack(out.last));
         assert(again.state.camp==c && unlocked(again.state.camp,5));
         assert(!lamplighterAlive(again.land,again.state));
+        if(winter)
+        {
+            assert(c.done(18) && !c.stock[Battery] && c.stock[Heater]==1);
+            assert(c.deliveries>=15 && c.stock[Coat] && (c.signal&0x3000)==0x3000);
+            assert(!augerAlive(again.land,again.state) && unlocked(again.state.camp,7));
+        }
     }
     assert(c.deliveries>=13 && shots>200 && rises>=10 && menuActions>=25);
     std::printf("Voyage complete after %d frames. %d exchanges from real menus, %d captured milestones, %d kills. Skip %d.\n",
@@ -92,4 +99,6 @@ int main()
     drive(29,checks::Itinerary::Coast);
     drive(0,checks::Itinerary::Field);
     drive(29,checks::Itinerary::Field);
+    drive(0,checks::Itinerary::Winter);
+    drive(29,checks::Itinerary::Winter);
 }

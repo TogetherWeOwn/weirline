@@ -18,7 +18,11 @@ constexpr FieldJob Work[]={
     {"Salvage rights","Empty four headland chests in one shift.",Zone::Headland,Subject::Caches,4,125,Flare},
     {"Trawl nets","Stop three harpooners on the headland. A diving helmet breaks the tether.",Zone::Headland,Subject::Hunt,3,174,Helm,Hostile::Spear},
     {"Reef walk","Hunt three Rockbacks. Get behind the shell or strike as they recover.",Zone::Headland,Subject::Hunt,3,180,Ceramic,Hostile::Rockback},
-    {"Break the beam","Defeat the Lamplighter at the observatory. Run across the line of three circles.",Zone::Headland,Subject::Hunt,1,230,Helix,Hostile::Lamplighter}
+    {"Break the beam","Defeat the Lamplighter at the observatory. Run across the line of three circles.",Zone::Headland,Subject::Hunt,1,230,Helix,Hostile::Lamplighter},
+    {"Snow line","Read the bore, well and Blue Dome gauges before the next shift.",Zone::Glacier,Subject::Survey,3,226,Insulator},
+    {"Last freight","Clear five research cases in the high basin.",Zone::Glacier,Subject::Caches,5,205,Lining},
+    {"Loose teams","Hunt three hearth oxen. Sidestep the charge, then close in.",Zone::Glacier,Subject::Hunt,3,240,Coat,Hostile::Ox},
+    {"Break the drill","Disable the Auger. Move sideways across the path of its blasts.",Zone::Glacier,Subject::Hunt,1,325,IceAxe,Hostile::Auger}
 };
 static_assert(std::size(Work)==FieldCount);
 constexpr Lesson Courses[]={

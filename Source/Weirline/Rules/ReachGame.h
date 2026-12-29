@@ -14,8 +14,8 @@ enum class Button : std::uint8_t
     Use, Close, Bag, Map, Guide, TakeAll, Take, Drop, Consume, Treat, Reload, Melee,
     Bank, Rest, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Equip, Heal, Travel, Recall, Outfit, CollectField, Train
 };
-enum class Task : std::uint8_t { Free, Open, Extract, Descend, Revive, Return, Dress, Signal, Restart, Rescue, Survey };
-enum class Cue : std::uint8_t { Shot, Burst, Blast, Enemy, Hit, Fall, Alert, Lift, Trade, Collect, Reload, Aid, Step, Swing };
+enum class Task : std::uint8_t { Free, Open, Extract, Descend, Revive, Return, Dress, Signal, Restart, Rescue, Survey, Stoke, Prime, Link };
+enum class Cue : std::uint8_t { Shot, Burst, Blast, Enemy, Hit, Fall, Alert, Lift, Trade, Collect, Reload, Aid, Step, Swing, Fracture, Steam, Ignite };
 struct Input
 {
     Vec move{}, aim{};
@@ -49,7 +49,7 @@ struct Runner
 {
     bool here=false, moving=false, sprint=false, focus=false;
     Vec at=Home, aim{1,0};
-    float hp=100, vest=0, stamina=100, water=100, bleeding=0, fallen=0;
+    float hp=100, vest=0, stamina=100, water=100, warmth=100, bleeding=0, fallen=0;
     float reload=0, cooldown=0, recovery=0, hurt=0, confirmed=0, stride=0, invulnerable=0;
     int gun=Carbine, clip=0, reserve=0, dressings=0, kills=0, outfit=0;
     Bag bag{};
@@ -102,8 +102,18 @@ struct Effect
     Vec from{},to{};
     int source=-1;
 };
+struct Heat
+{
+    static constexpr int burn=30*90, pump=30*17, assisted=30*26;
+    std::array<int,6> fires{};
+    int pressure=0;
+    bool warm(const Land& land,Vec p) const;
+    void tick();
+};
+bool whiteout(int time);
 struct State
 {
+    Heat heat{};
     Camp camp{};
     std::array<Runner,CrewSize> crew{};
     std::vector<Foe> threats;
@@ -117,6 +127,7 @@ int parcel(const State& state,const Land& land,Vec p);
 bool near(const Land& land,Vec from,Vec to);
 bool lamplighterAlive(const Land& land,const State& state);
 bool matronAlive(const Land& land,const State& state);
+bool augerAlive(const Land& land,const State& state);
 bool unlocked(const Camp& camp,int destination);
 Vec landing(int destination);
 const char* landingName(int destination);
@@ -148,7 +159,7 @@ private:
     bool valid(int id) const;
     void restore(Runner& p);
     void populate();
-    void populateRegion(bool coast);
+    void populateRegion(Zone territory);
     void close(Runner& p);
     void effect(Cue what,Vec at,Vec to,int who);
     void drop(const Bag& bag,Vec at,int owner);
@@ -161,6 +172,7 @@ private:
     bool store(Camp next);
     bool consume(int id,int item);
     void advance(int id);
+    void temperature(int id);
     void strike(int id,bool melee);
     void noise(Vec from,float radius);
     void harm(int id,float damage,bool bleed);

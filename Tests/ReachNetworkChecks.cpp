@@ -53,6 +53,14 @@ int main()
     auto& friendRunner=g.state.crew[other];
     friendRunner.bag.count[Key]=2;
     friendRunner.message("crew-only message");
+    for(auto cue:{Cue::Ignite,Cue::Fracture,Cue::Steam})
+    {
+        g.state.effects.clear();
+        g.state.effects.push_back({g.state.frame,cue,g.state.crew[id].at,g.state.crew[id].at,id});
+        Frame sound;
+        assert(decode(encode(g.state,id),g.land,sound));
+        assert(sound.state.effects.size()==1 && sound.state.effects.front().kind==cue);
+    }
     auto view=encode(g.state,id);
     assert(decode(view,g.land,result));
     assert(result.state.crew[other].bag.empty() && result.state.crew[other].note.empty());

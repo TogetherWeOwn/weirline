@@ -8,7 +8,7 @@ int main()
 {
     Land l;
     Camp early,late;
-    late.signal=bit(12)-1;
+    late.signal=bit(14)-1;
     for(int i=0;i<int(l.sites.size());++i)
     {
         const auto& spot=l.sites[i];
@@ -19,7 +19,7 @@ int main()
         if(spot.kind==Site::Survey) assert(a=="Record" && b=="Recorded");
         if(spot.kind==Site::Beacon && spot.group) assert(a=="Activate" && b=="Active");
         if(spot.kind==Site::Engine)
-            assert(spot.group==1?(a=="Align" && b=="Aligned"):(a=="Restart" && b=="Running"));
+            assert(spot.group==2?(a=="Release" && b=="Released"):spot.group==1?(a=="Align" && b=="Aligned"):(a=="Restart" && b=="Running"));
     }
     State s;
     auto& p=s.crew[0];
@@ -59,7 +59,7 @@ int main()
     }
     for(const auto& r:plans()) assert(recipes&bit(r.product));
     p.panel=Page::Chart;
-    for(Vec at:{Sump,Deep,Harbour})
+    for(Vec at:{Sump,Deep,Harbour,Alpine})
     {
         p.at=at;
         for(int tab=0;tab<3;++tab)

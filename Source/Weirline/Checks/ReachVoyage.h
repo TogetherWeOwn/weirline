@@ -44,7 +44,7 @@ inline Order key(Button b,int id=0) { return {Status::Press,{},b,id}; }
 inline Order image(const char* label) { return {Status::Capture,{},Button::Close,0,label}; }
 inline Order fail(const char* why) { return {Status::Failed,{},Button::Close,0,why}; }
 
-enum class Itinerary { Turbine, Coast, Field };
+enum class Itinerary { Turbine, Coast, Field, Winter };
 class Voyage
 {
     enum class Kind { Visit, Push, Photo };
@@ -63,7 +63,7 @@ class Voyage
     bool arrival=false;
     bool ambush=false;
     bool fight=false;
-    bool crossing=false, lighthouse=false;
+    bool crossing=false, lighthouse=false, drilling=false;
     const Itinerary journey;
 
     void go(const char* name) { schedule.push_back({Kind::Visit,name}); }
@@ -136,6 +136,12 @@ class Voyage
             lighthouse=true;
             o.status=Status::Capture;o.sample="light";
         }
+        else if(!drilling && land.spawns[enemy].type==Hostile::Auger &&
+                s.threats[enemy].stance==Stance::Windup)
+        {
+            drilling=true;
+            o.status=Status::Capture;o.sample="auger";
+        }
         return o;
     }
 public:
@@ -205,6 +211,27 @@ public:
         go("Observatory lens");photo("lens");
         go("Cove Nine launch");photo("coilsafe");
         go("Contract board");push(Button::Submit,13);photo("clear");
+        if(journey==Itinerary::Coast) return;
+        push(Button::Accept,18);
+        go("Nessa  /  Provisions");
+        for(int i=0;i<3;++i) push(Button::Buy,Cloth);
+        push(Button::Buy,Cable);
+        for(int i=0;i<11;++i) push(Button::Buy,Coal);
+        for(int i=0;i<9;++i) push(Button::Buy,Scrap);
+        craft(Coat);
+        for(int i=0;i<9;++i) push(Button::Make,RifleAmmo);
+        go("Home locker");
+        for(int item:{Helm,Coat,Coal,Coal}) push(Button::Withdraw,item);
+        for(int i=0;i<4;++i) push(Button::PackStack,RifleAmmo);
+        photo("outfit");
+        go("Slipway");push(Button::Travel,6);photo("highland");
+        go("Hothouse fire");photo("hearth");
+        go("Ice pressure");go("Signal fire");photo("relay");
+        go("Glacial well");photo("pressure");
+        go("High Signal array");photo("summit");
+        go("Drill spindle");photo("cell");
+        go("Summit tram");photo("coldhome");
+        go("Contract board");push(Button::Submit,18);photo("finish");
     }
     Order next(const Land& land,const State& s,int me)
     {
@@ -216,9 +243,11 @@ public:
             if(journey==Itinerary::Field)
                 return (s.camp.paid&1) && s.camp.trained(Skill::Wayfinding) ?
                     Order{Status::Done}:fail("fieldwork");
-            const bool destination=journey==Itinerary::Coast ? s.camp.done(13) && unlocked(s.camp,5) && !lamplighterAlive(land,s)
+            const bool climbed=journey!=Itinerary::Winter ||
+                (s.camp.done(18) && unlocked(s.camp,7) && !augerAlive(land,s) && !s.camp.stock[Battery]);
+            const bool destination=journey!=Itinerary::Turbine ? s.camp.done(13) && unlocked(s.camp,5) && !lamplighterAlive(land,s)
                                              && !s.camp.stock[Key] : s.camp.stock[Key]>0;
-            return s.camp.done(12) && s.camp.has(Winch) && destination && !matronAlive(land,s) ?
+            return s.camp.done(12) && s.camp.has(Winch) && destination && climbed && !matronAlive(land,s) ?
                 Order{Status::Done}:fail("outcome");
         }
         const auto& stop=schedule[step];
@@ -241,7 +270,10 @@ public:
                (item.kind==Site::Mooring && (distance(Home,p.at)>1.f || !p.bag.empty())) ||
                (item.kind==Site::Ladder && distance(p.at,item.to)>1.f) ||
                (item.kind==Site::Beacon && !(s.camp.signal&bit(item.group))) ||
-               (item.kind==Site::Engine && !p.bag.count[item.group?Helix:Core]))
+               (item.kind==Site::Stove && !s.heat.fires[item.group]) ||
+               (item.kind==Site::Source && !s.heat.pressure) ||
+               (item.kind==Site::MastHead && !(s.camp.signal&bit(12))) ||
+               (item.kind==Site::Engine && !p.bag.count[item.group==2?Battery:item.group?Helix:Core]))
                 return fail(stop.label);
             onward(s.frame);
             return {};
