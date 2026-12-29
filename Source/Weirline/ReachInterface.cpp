@@ -188,6 +188,27 @@ void AReachHUD::Interface()
     Guidance();
     Compass();
     if(bCold) MountainHazards();
+    if(R::zone(P.at)==R::Zone::Tollwater)
+    {
+        const int32 Live=R::liveCount(*Land,C);
+        FString StatusText=Live?Number(3-Live)+TEXT(" / 3  BREAKERS OFF"):TEXT("ALL RAILS SAFE");
+        auto AlertColor=Live?Gold:Aqua;
+        for(int32 I=0;I<int32(UE_ARRAY_COUNT(R::Rails));++I)
+        {
+            const auto& Rail=R::Rails[I];
+            const auto D=P.at-Rail.at;
+            if(FMath::Abs(D.x)>Rail.half.x+2.7f || FMath::Abs(D.y)>Rail.half.y+2.7f ||
+               !R::liveRail(*Land,C,I)) continue;
+            const int32 Ticks=Rail.untilPulse(Snapshot->time);
+            const bool Inside=Rail.contains(P.at);
+            StatusText=FString::Printf(TEXT("%s   /   %.1f s"),Inside?TEXT("LEAVE RAIL"):TEXT("LIVE RAIL"),Ticks*R::Tick);
+            AlertColor=Inside || Ticks<=48?Vermilion:Gold;
+        }
+        PaneBox(26,177,300,42,.91f);
+        Fill(26,177,3.5f,42,AlertColor);
+        Label(StatusText,42,189,17,AlertColor,1,0,226,1.1f);
+        if(P.bag.count[R::Boots]) Tile(EReachInk::Items,R::Boots,281,180,35,35);
+    }
     const float Baseline=H-24;
     const float X=26,Y=Baseline-97;
     PaneBox(X,Y,343,97);

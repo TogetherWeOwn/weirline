@@ -230,9 +230,9 @@ bool decode(std::span<const std::uint8_t> data,const Land& land,Frame& out)
     {
         int kind=in.byte();
         if(kind==255) break;
-        if(kind>int(Cue::Arc)) return false;
+        if(kind>int(Cue::Weight)) return false;
         Effect e;
-        e.kind=Cue(kind);e.born=s.frame-in.byte(12);
+        e.kind=Cue(kind);e.born=s.frame-in.byte(cueFrames(e.kind));
         e.from=in.point();e.to=in.point();e.source=in.byte(CrewSize)-1;
         s.effects.push_back(e);
     }

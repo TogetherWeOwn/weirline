@@ -35,7 +35,7 @@ class FLockMixer final : public ISoundGenerator
         float L=0,R=0;
     };
     Tone Voices[24];
-    static constexpr int32 Beds[]={0,1,2,3,24,25,26};
+    static constexpr int32 Beds[]={0,1,2,3,24,25,26,32};
     double Phase[UE_ARRAY_COUNT(Beds)]={};
     float Gains[UE_ARRAY_COUNT(Beds)]={};
     float Master=0;
@@ -122,8 +122,9 @@ bool UReachAudio::Open(const FString& Path)
         TEXT("alert"),TEXT("lift"),TEXT("trade"),TEXT("collect"),TEXT("reload"),TEXT("aid"),
         TEXT("step"),TEXT("swing"),TEXT("core"),TEXT("alarm"),TEXT("chirp"),TEXT("knock"),
         TEXT("page"),TEXT("wind"),TEXT("drift"),TEXT("flurry"),TEXT("firelight"),TEXT("icefoot"),
-        TEXT("fissure"),TEXT("pressure"),TEXT("coldtick"),TEXT("spark")};
-    static_assert(UE_ARRAY_COUNT(Names)==32);
+        TEXT("fissure"),TEXT("pressure"),TEXT("coldtick"),TEXT("spark"),
+        TEXT("quayside"),TEXT("clacker"),TEXT("contact"),TEXT("counterweight")};
+    static_assert(UE_ARRAY_COUNT(Names)==36);
     auto Ready=MakeShared<FReachFeed,ESPMode::ThreadSafe>();
     for(auto* Name:Names)
     {
@@ -155,7 +156,8 @@ void UReachAudio::Listen(const R::State& Current,const R::Land& Geography,int32 
     const bool bSquall=bCoast && R::squall(Current.time).pulse>=0;
     if(Current.frame==Last) return;
     const bool bCold=Area==R::Zone::Glacier;
-    if(bCold)
+    if(Area==R::Zone::Tollwater) Feed->Bed.store(7);
+    else if(bCold)
         Feed->Bed.store(Current.heat.warm(Geography,P.at)?6:R::whiteout(Current.time)?5:4);
     else Feed->Bed.store((Area==R::Zone::Lowlands || bCoast)?(Current.camp.day%5==2 || bSquall?1:0):Area==R::Zone::Condenser?2:3);
     auto Push=[&](int32 Clip,float Level,float Pan=0,float Pitch=1)
@@ -171,7 +173,7 @@ void UReachAudio::Listen(const R::State& Current,const R::Land& Geography,int32 
     LastPage=P.panel;
     if(Area==R::Zone::Lowlands && Current.frame/405>Last/405)
         Push(Current.frame%810<405?20:23,.48f,.32f);
-    int32 LastBlast=-1,LastSource=-2,LastHit=-1,LastFracture=-1;
+    int32 LastBlast=-1,LastSource=-2,LastHit=-1,LastFracture=-1,LastWeight=-1;
     for(const auto& E:Current.effects)
     {
         if(E.born<=Last || R::zone(E.from)!=Area) continue;
@@ -182,7 +184,8 @@ void UReachAudio::Listen(const R::State& Current,const R::Land& Geography,int32 
         }
         if(E.kind==R::Cue::Hit && E.born==LastHit) continue;
         if(E.kind==R::Cue::Hit) LastHit=E.born;
-        const float Gap=R::distance(E.from,P.at);
+        const auto Point=E.kind==R::Cue::Clatter?E.to:E.from;
+        const float Gap=R::distance(Point,P.at);
         if(Gap>34) continue;
         float Level=E.kind==R::Cue::Step?.54f:E.kind==R::Cue::Hit?.66f:1.f;
         const float Var=E.kind==R::Cue::Step?.06f:.03f;
@@ -198,7 +201,15 @@ void UReachAudio::Listen(const R::State& Current,const R::Land& Geography,int32 
         }
         if(E.kind==R::Cue::Steam) {Clip=29;Level=.86f;}
         if(E.kind==R::Cue::Ignite) {Clip=31;Level=.88f;}
-        Push(Clip,Level/(1.f+Gap*.17f),FMath::Clamp((E.from.x-P.at.x)*.08f,-.87f,.87f),Pitch);
+        if(E.kind==R::Cue::Clatter) Clip=33;
+        if(E.kind==R::Cue::Arc) Clip=34;
+        if(E.kind==R::Cue::Weight)
+        {
+            if(E.born==LastWeight) continue;
+            LastWeight=E.born;
+            Clip=35;
+        }
+        Push(Clip,Level/(1.f+Gap*.17f),FMath::Clamp((Point.x-P.at.x)*.08f,-.87f,.87f),Pitch);
     }
     for(int32 I=0;I<int32(Current.threats.size());++I)
     {

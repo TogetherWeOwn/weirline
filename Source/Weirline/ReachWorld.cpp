@@ -15,6 +15,7 @@ float ObjectWidth(int32 Id)
     constexpr float Widths[]={6,6,6,6,6,6,2,2,1.8f,1.7f,1,1,2,2,1,1,
         3,3,4,4,4,4,4,4,1.9f,1.7f,1.6f,2,2,2,2,1.55f,
         3.8f,2.4f,2.1f,2.45f,2.45f,3,2.55f,2.5f,4.7f,5,3,5,2.1f,5.5f,5,3};
+    if(Id>=R::MarketArt) return Id==R::MarketArt+42?3.7f:2.9f;
     if(Id>=R::AlpineArt)
     {
         switch(Id-R::AlpineArt)
@@ -49,10 +50,52 @@ EReachInk AReachHUD::Terrain() const
     case R::Zone::Lowlands:return EReachInk::Surface;
     case R::Zone::Headland:return EReachInk::Headland;
     case R::Zone::Glacier:return EReachInk::Glacier;
+    case R::Zone::Tollwater:return EReachInk::Tollwater;
     case R::Zone::Condenser:return EReachInk::Hall;
     case R::Zone::PressureVault:return EReachInk::Vault;
     }
     return EReachInk::Surface;
+}
+void AReachHUD::TramRails()
+{
+    for(int32 I=0;I<int32(UE_ARRAY_COUNT(R::Rails));++I)
+    {
+        const auto& Rail=R::Rails[I];
+        float X,Y,U,V;
+        Place(Rail.at-Rail.half,X,Y);
+        Place(Rail.at+Rail.half,U,V);
+        if(X>W || Y>H || U<0 || V<0) continue;
+        const bool Live=R::liveRail(*Land,Snapshot->camp,I);
+        const int32 Ticks=Rail.untilPulse(Snapshot->time);
+        const float Heat=Live?FMath::Clamp(1.f-float(Ticks)/48.f,0.f,1.f):0.f;
+        const auto Lamp=Ink(!Live?0x99DEC8:Ticks>48?0xECAF65:0xFF7048,Live?.78f:.43f);
+        for(float A:{X,U})
+            for(float B:{Y,V})
+            {
+                Stroke(A,B,A+(A==X?1:-1)*.52f*PPM,B,2.1f,Lamp);
+                Stroke(A,B,A,B+(B==Y?1:-1)*.35f*PPM,2.1f,Lamp);
+                Glow(A,B,PPM*(.19f+Heat*.34f),Lamp,2);
+            }
+        if(!Live) continue;
+        if(Ticks<=48) Fill(X,Y,U-X,V-Y,Ink(0xFF6332,.05f+Heat*.11f));
+        if(Ticks<145 && Ticks!=0) continue;
+        const bool Vertical=Rail.half.y>Rail.half.x;
+        for(float T:{.36f,.64f})
+        {
+            float A=Vertical?X+(U-X)*T:X,B=Vertical?Y:Y+(V-Y)*T;
+            for(int32 J=1;J<=22;++J)
+            {
+                const float Step=float(J)/22;
+                const float Noise=FMath::Sin(39.1f*J+Ticks*11.3f+T*23)*PPM*.17f;
+                const float NextX=Vertical?X+(U-X)*T+Noise:X+Step*(U-X);
+                const float NextY=Vertical?Y+Step*(V-Y):Y+(V-Y)*T+Noise;
+                Stroke(A,B,NextX,NextY,3.8f,Ink(0x58BED5,.56f));
+                Stroke(A,B,NextX,NextY,1.3f,Milk);
+                A=NextX;
+                B=NextY;
+            }
+        }
+    }
 }
 void AReachHUD::Ground()
 {
@@ -89,6 +132,7 @@ void AReachHUD::Ground()
     Place(Bounds.low,EdgeX,EdgeY);Place(Bounds.high,FarX,FarY);
     const float Fade=PPM*2.7f;
     if(Area==R::Zone::Headland) Tides();
+    else if(Area==R::Zone::Tollwater) TramRails();
     else if(!Outside)
     {
         const float Frame=PPM*.7f;
@@ -122,6 +166,14 @@ void AReachHUD::FieldArt(int32 Id,R::Vec V,float Size,float Alpha)
         const float Width=bStove?.30f:Id==31?.48f:Id==39?.42f:.63f;
         Glow(X+Span*.08f,Y-Span*.08f,Span*Width,Ink(0x0C1618,.58f*Alpha),1,.47f);
         Glow(X,Y-Span*.032f,Span*Width*.93f,Ink(0x090D0F,.9f*Alpha),1,.23f);
+    }
+    if(Id>=R::MarketArt+40 && Id<=R::MarketArt+42)
+    {
+        const int32 Index=Id-(R::MarketArt+40);
+        const float Top=Y-Span*.868f;
+        Tile(EReachInk::Port,24+Index,X-Span*.5f,Top,Span,Span,FLinearColor(1,1,1,Alpha));
+        if(Index<2) Glow(X,Top+Span*.25f,Span*.18f,Ink(Index?0x55D4BA:0xFF743A,.67f*Alpha),2);
+        return;
     }
     if(Id>=R::LittoralArt)
     {
@@ -167,7 +219,7 @@ void AReachHUD::Container(int32 SiteId,float X,float Y,float Size)
     Glow(X,Y-Span*.041f,Span*.453f,Ink(0x090D0F,.9f*Alpha),1,.32f);
     const float V=bEmpty?.68f:1.f;
     Tile(EReachInk::Cargo,View.tile,X-Span*.5f,Y-Lift,Span,Span,FLinearColor(V,V,V,Alpha));
-    if(View.tile>=60)
+    if((View.tile>=60 && View.tile<=62) || View.tile==79)
     {
         Glow(X,Y-Span*.39f,Span*.13f,Ink(0xFF5029,.63f*Alpha),2);
         return;
@@ -292,6 +344,7 @@ void AReachHUD::Sprites()
                 (Site.kind==R::Site::MastHead && bLinked) ||
                 (Site.kind==R::Site::Engine && Site.group==2 && (Snapshot->camp.signal&R::bit(13)));
             int32 Sprite=bLift?120:Site.art+int32(bSwitch || bHot || bEngaged);
+            if(Site.art==R::MarketArt+40 && bTaken) ++Sprite;
             if(bCoastal && Site.kind==R::Site::Orders) Sprite=36;
             if(bCoastal && Site.kind==R::Site::Trader) Sprite=38;
             if(bCoastal && Site.kind==R::Site::Clinic) Sprite=25;
@@ -342,14 +395,15 @@ void AReachHUD::Sprites()
             const auto Kind=Land->spawns[I].type;
             const bool bShore=Kind>=R::Hostile::Hound;
             const bool bFrost=Kind>=R::Hostile::Lynx;
+            const bool bMarket=Kind>=R::Hostile::FloodDog;
             const bool bBoss=R::boss(Kind);
             const bool bWarn=F.stance==R::Stance::Windup;
             const float Size=bBoss?4.45f:Kind==R::Hostile::Ox?3.9f:(Kind==R::Hostile::Brute || Kind==R::Hostile::Rockback)?3.25f:
                 Kind==R::Hostile::Skitter?1.95f:2.55f;
-            const int32 Offset=bFrost?int32(R::Hostile::Lynx):bShore?int32(R::Hostile::Hound):0;
+            const int32 Offset=bMarket?int32(R::Hostile::FloodDog):bFrost?int32(R::Hostile::Lynx):bShore?int32(R::Hostile::Hound):0;
             const auto At=*Visuals.threat(I);
             Avatar(At,F.aim,int32(Kind)-Offset,Size,F.stride,F.moving,bWarn,F.hurt,
-                   false,bFrost?EReachInk::Frostkin:bShore?EReachInk::Littoral:EReachInk::Cast);
+                   false,bMarket?EReachInk::Tollfolk:bFrost?EReachInk::Frostkin:bShore?EReachInk::Littoral:EReachInk::Cast);
             Place(At,X,Y);
             const auto& Stats=R::species(Kind);
             const float Max=Stats.hp*(1.f+.15f*(Land->spawns[I].level-1));
@@ -552,6 +606,36 @@ void AReachHUD::World()
             Stroke(X,Y,U,V,1.4f,Ink(E.kind==R::Cue::Enemy?0xFF693F:0xFFD997,A));
             Glow(X,Y,PPM*.8f,Ink(0xFFC267,A*.79f));
             Glow(X,Y,PPM*.38f,Ink(0xFFF9BD,A));
+        }
+        if(E.kind==R::Cue::Clatter && Age<1.4f)
+        {
+            const float Fraction=FMath::Min(1.f,Age/.3f);
+            const float PX=X+(U-X)*Fraction;
+            const float PY=Y+(V-Y)*Fraction-PPM*(FMath::Sin(Fraction*UE_PI)*1.8f-Fraction*.85f);
+            const float Size=PPM*.56f;
+            Tile(EReachInk::Items,R::Rattle,PX-Size*.5f,PY-Size*.5f,Size,Size,Milk,610.f*Fraction);
+            if(Age>.3f)
+                Ring(PX,PY,(Age-.3f)*PPM*3.f,.72f,1,Ink(0xFFF0C7,(1.4f-Age)*.6f),1.8f);
+        }
+        if(E.kind==R::Cue::Arc && Age<.31f)
+        {
+            Glow(U,V,PPM*1.72f,Ink(0x7FCCEF,.52f*(1.f-Age/.31f)),2);
+            for(int32 J=0;J<9;++J)
+            {
+                const float DX=FMath::Sin(J*2.39f)*PPM,DY=FMath::Cos(J*2.39f)*PPM;
+                const float F=Age*4;
+                Stroke(U+DX*F,V+DY*F,U+DX*(F+.23f),V+DY*(F+.23f),2,Ink(0xBBEEFF,1.f-Age/.31f));
+            }
+        }
+        if(E.kind==R::Cue::Weight && Age<.4f)
+        {
+            const float Radius=2.25f*PPM;
+            const float Falloff=1.f-Age/.4f;
+            const float Rise=PPM*FMath::Max(0.f,1.f-23*Age);
+            V+=.87f*PPM;
+            Glow(U,V,Radius,Ink(0x482F1A,.8f*Falloff),6,.72f);
+            Ring(U,V,Radius*(1.f-.5f*Falloff),.72f,1,Ink(0xF5C174,.81f*Falloff),2);
+            Tile(EReachInk::Port,27,U-Radius*.5f,V-Radius*.91f-Rise,Radius,Radius,FLinearColor(1,1,1,Falloff));
         }
         if(E.kind==R::Cue::Fracture && Age<.48f)
         {

@@ -383,7 +383,10 @@ void Game::pursue(int index)
         const Vec end=f.at+(to-f.at)*land.ray(f.at,to,false,false);
         const float rush=chargeRadius(nest.type);
         if(pattern.count)
-            for(int i=0;i<pattern.count;++i) effect(nest.type==Hostile::Auger?Cue::Fracture:Cue::Enemy,f.at,pattern.centers[i],-1);
+        {
+            const auto strike=nest.type==Hostile::Auger?Cue::Fracture:nest.type==Hostile::Weighmaster?Cue::Weight:Cue::Enemy;
+            for(int i=0;i<pattern.count;++i) effect(strike,f.at,pattern.centers[i],-1);
+        }
         else effect(role.ranged?Cue::Enemy:Cue::Swing,f.at,end,-1);
         for(int id=0;id<CrewSize;++id)
         {
@@ -483,7 +486,7 @@ void Game::tick()
     ++state.frame;
     state.time=(state.time+1)%32400;
     state.heat.tick();
-    std::erase_if(state.effects,[this](const Effect& e){return state.frame-e.born>12;});
+    std::erase_if(state.effects,[this](const Effect& e){return state.frame-e.born>cueFrames(e.kind);});
     for(const auto& e:state.effects)
         if(e.kind==Cue::Clatter && state.frame-e.born==9) noise(e.to,19.f);
     for(int k=0;k<CrewSize;++k) if(valid(k)) advance(k);

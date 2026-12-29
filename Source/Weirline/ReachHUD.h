@@ -21,7 +21,7 @@ struct FReachDraw
     float Y;
     int32 Group,Index;
 };
-enum class EReachInk : uint8 { Surface, Hall, Vault, Span, Banks, Buildings, Cast, Items, Type, Light, Headland, Rangers, Littoral, Soundings, Glacier, Foundry, Frostkin, Faces, Plates, Cargo, Count };
+enum class EReachInk : uint8 { Surface, Hall, Vault, Span, Banks, Buildings, Cast, Items, Type, Light, Headland, Rangers, Littoral, Soundings, Glacier, Foundry, Frostkin, Faces, Plates, Cargo, Tollwater, Port, Tollfolk, Count };
 
 UCLASS()
 class AReachHUD : public AHUD
@@ -68,6 +68,7 @@ private:
     EReachInk Terrain() const;
     void Ground();
     void Tides();
+    void TramRails();
     void Squalls();
     void Snow();
     void MountainHazards();

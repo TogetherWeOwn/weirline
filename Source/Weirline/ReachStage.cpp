@@ -126,7 +126,7 @@ bool AReachStage::Travel(R::Zone Area)
 {
     const int32 Id=int32(Area);
     if(Id==Current) return true;
-    static constexpr const TCHAR* Names[]={TEXT("surface"),TEXT("hall"),TEXT("vault"),TEXT("headland"),TEXT("glacier")};
+    static constexpr const TCHAR* Names[]={TEXT("surface"),TEXT("hall"),TEXT("vault"),TEXT("headland"),TEXT("glacier"),TEXT("tollwater")};
     if(Id<0 || Id>=int32(UE_ARRAY_COUNT(Names))) return false;
     const FString Name=Names[Id];
     const R::Fence Bounds=R::extent(Area);

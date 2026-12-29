@@ -16,7 +16,8 @@ enum class Button : std::uint8_t
     Rally, SetDown, Attach, Detach, LoadKit, Lift
 };
 enum class Task : std::uint8_t { Free, Open, Extract, Descend, Revive, Return, Dress, Signal, Restart, Rescue, Survey, Stoke, Prime, Link };
-enum class Cue : std::uint8_t { Shot, Burst, Blast, Enemy, Hit, Fall, Alert, Lift, Trade, Collect, Reload, Aid, Step, Swing, Fracture, Steam, Ignite, Clatter, Arc };
+enum class Cue : std::uint8_t { Shot, Burst, Blast, Enemy, Hit, Fall, Alert, Lift, Trade, Collect, Reload, Aid, Step, Swing, Fracture, Steam, Ignite, Clatter, Arc, Weight };
+constexpr int cueFrames(Cue cue) { return cue==Cue::Clatter?42:12; }
 struct Input
 {
     Vec move{}, aim{};

@@ -51,7 +51,8 @@ void AReachHUD::LoadAtlas()
         {TEXT("chart-headland"),1536,1152},{TEXT("rangers"),3840,6144},
         {TEXT("littoral"),3840,1536},{TEXT("soundings"),4096,3072},
         {TEXT("chart-glacier"),1728,1344},{TEXT("foundry"),4096,3072},{TEXT("frostkin"),3840,1536},
-        {TEXT("faces"),2048,1536},{TEXT("plates"),4096,2048},{TEXT("cargo"),4096,4096}};
+        {TEXT("faces"),2048,1536},{TEXT("plates"),4096,2048},{TEXT("cargo"),4096,4096},
+        {TEXT("chart-tollwater"),1536,1152},{TEXT("port"),4096,2048},{TEXT("tollfolk"),3840,1536}};
     static_assert(UE_ARRAY_COUNT(ImagesToLoad)==int(EReachInk::Count));
     for(auto Item:ImagesToLoad)
     {
@@ -117,11 +118,22 @@ void AReachHUD::Tile(EReachInk Which,int32 Id,float X,float Y,float Width,float 
         Y+=Height*.25f;
         Height*=.5f;
     }
+    if(Which==EReachInk::Items && Id>=R::FreightSeal)
+    {
+        Id-=R::FreightSeal;
+        Which=EReachInk::Port;
+    }
+    if(Which==EReachInk::Cargo && Id>=64)
+    {
+        Id=8+Id-64;
+        Which=EReachInk::Port;
+    }
     int32 Nx=1,Ny=1;
     switch(Which)
     {
     case EReachInk::Cast:Nx=20;Ny=24;break;
-    case EReachInk::Frostkin:case EReachInk::Littoral:Nx=20;Ny=8;break;
+    case EReachInk::Frostkin:case EReachInk::Littoral:case EReachInk::Tollfolk:Nx=20;Ny=8;break;
+    case EReachInk::Port:Nx=8;Ny=4;break;
     case EReachInk::Rangers:Nx=20;Ny=32;break;
     case EReachInk::Foundry:case EReachInk::Soundings:case EReachInk::Banks:Nx=8;Ny=6;break;
     case EReachInk::Buildings:Nx=6;Ny=4;break;
