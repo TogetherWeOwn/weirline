@@ -63,7 +63,7 @@ int main()
     wire[2]=2;
     assert(!decode(wire,land,invalid));
     wire[2]=0;
-    for(int previous:{9,10})
+    for(int previous:{9,10,11})
     {
         wire[0]=std::uint8_t(previous);
         assert(!decode(wire,land,invalid));
