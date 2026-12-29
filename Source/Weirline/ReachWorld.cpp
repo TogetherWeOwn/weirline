@@ -114,20 +114,25 @@ void AReachHUD::FieldArt(int32 Id,R::Vec V,float Size,float Alpha)
 {
     float X,Y;Place(V,X,Y);
     float Span=Size*PPM;
+    if(Y+Span*.25f<0 || Y-Span>H || X+Span*.5f<0 || X-Span*.5f>W) return;
+    if(Id!=40)
+    {
+        const bool bStove=Id==R::AlpineArt+24 || Id==R::AlpineArt+25;
+        const float Width=bStove?.30f:Id==31?.48f:Id==39?.42f:.63f;
+        Glow(X+Span*.08f,Y-Span*.08f,Span*Width,Ink(0x0C1618,.58f*Alpha),1,.47f);
+        Glow(X,Y-Span*.032f,Span*Width*.93f,Ink(0x090D0F,.9f*Alpha),1,.23f);
+    }
     if(Id>=R::LittoralArt)
     {
         const bool bWinter=Id>=R::AlpineArt;
         const int32 Index=Id-(bWinter?R::AlpineArt:R::LittoralArt);
         float Top=Y-Span*(220.f/256.f);
-        if(Top>H || Top+Span<0 || X+Span*.5f<0 || X-Span*.5f>W) return;
         if(AnchorY<Top+Span*.79f && AnchorY>Top && FMath::Abs(X-AnchorX)<Span*.43f && Size>3)
             Alpha*=.27f;
         if(Index==17 || Index==20 || (bWinter?Index==45:Index==47))
             X+=FMath::Sin(Now*2.7f+V.x*.53f+V.y*.37f)*Span*.024f;
         if(!bWinter && (Index==44 || Index==28 || Index==29))
             Top+=FMath::Sin(Now*2.46f+V.x*.72f)*Span*.018f;
-        if(Index<=7 || Index==18)
-            Glow(X+Span*.11f,Y-Span*.13f,Span*.63f,Ink(0x041218,.56f*Alpha),1,.47f);
         Tile(bWinter?EReachInk::Foundry:EReachInk::Soundings,Index,X-Span*.5f,Top,Span,Span,FLinearColor(1,1,1,Alpha));
         if(Index==0 || Index==5 || Index==25 || Index==27 || Index==29)
         {
@@ -139,14 +144,9 @@ void AReachHUD::FieldArt(int32 Id,R::Vec V,float Size,float Alpha)
     const bool Structure=Id>=100;
     const int32 Which=Structure?Id-100:Id;
     float Top=Y-Span*(Structure?.81f:Foot(Which));
-    if(Top>H || Top+Span<0 || X+Span*.5f<0 || X-Span*.5f>W) return;
     if(AnchorY<Top+Span*.74f && AnchorY>Top && FMath::Abs(X-AnchorX)<Span*.42f &&
        (Structure || Which<6 || Which==45))
         Alpha*=.32f;
-    if(Structure || (Which<6 && Size>3))
-    {
-        Glow(X+Span*.09f,Y-Span*.13f,Span*.63f,Ink(0x041218,.56f*Alpha),1,.47f);
-    }
     if(!Structure && Which>=8 && Which<16) X+=FMath::Sin(Now*1.6f+V.x+V.y*.37f)*Span*.019f;
     Tile(Structure?EReachInk::Buildings:EReachInk::Banks,Which,X-Span*.5f,Top,Span,Span,FLinearColor(1,1,1,Alpha));
     if(!Structure && (Id==32 || Id==33))
@@ -296,7 +296,7 @@ void AReachHUD::Sprites()
                 if(R::distance(Site.at,Walker->at)<13 && !bCache && !R::near(*Land,Walker->at,Site.at) &&
                    Site.kind!=R::Site::Beacon)
                 {
-                    FString Tag=Words(R::verb(*Land,Snapshot->camp,I)).ToUpper();
+                    FString Tag=Words(R::actionAt(*Land,*Snapshot,MySeat,I).label).ToUpper();
                     const float Length=Measure(Tag,13,1,1.1f);
                     Fill(X-Length*.5f-5,T-27,Length+10,19,Ink(0x102123,.87f));
                     Label(Tag,X,T-24,13,Milk,1,.5f,0,1.1f);
@@ -401,7 +401,10 @@ void AReachHUD::Sprites()
             const auto& P=Snapshot->drops[I];
             FieldArt(31,P.at,1.55f);
             Place(P.at,X,Y);
-            Ring(X,Y,PPM*.54f,.56f,1,P.sealed?Aqua:Gold,1.35f,22);
+            if(P.sealed || R::near(*Land,Walker->at,P.at))
+                Ring(X,Y,PPM*.62f,.43f,1,P.sealed?Aqua:Gold,1.5f,30);
+            else
+                Glow(X+PPM*.19f,Y-PPM*.84f,PPM*.27f,Ink(0xFFCE8F,.52f+.24f*FMath::Sin(Now*2.f+I)),2);
             if(P.sealed)
             {
                 const auto Name=P.owner==MySeat?FString(TEXT("YOUR PACK")):
@@ -427,7 +430,7 @@ void AReachHUD::Weather()
     const bool bStorm=bSalt && R::squall(Snapshot->time).pulse>=0;
     const bool bSnow=R::zone(Walker->at)==R::Zone::Glacier;
     const bool Outside=LastZone==0 || bSalt || bSnow;
-    float Shade=Outside?FMath::Min(.34f,(1-Sky)*.37f+(bStorm?.14f:0.f)):.09f;
+    const float Shade=Outside?FMath::Min(bSnow?.28f:.34f,(1-Sky)*.37f+(bStorm?.14f:0.f)):.09f;
     Fill(0,0,W,H,Ink(Outside?0x0C2035:LastZone==1?0x061924:0x31171A,Shade));
     if(!Outside || Shade>.25f || Walker->bag.count[R::Lantern] || Walker->bag.count[R::Gimbal])
     {

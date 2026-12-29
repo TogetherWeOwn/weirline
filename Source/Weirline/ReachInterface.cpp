@@ -254,6 +254,7 @@ void AReachHUD::Interface()
         Label(Evac?TEXT("CARRYING PARTNER"):TEXT("HAULING   /   NO SPRINT"),W-162,Y-71,14,Aqua,1,.5f,252,1.3f);
     }
     FString Prompt;
+    bool bHint=false;
     int32 Fellow=R::patient(*Snapshot,*Land,MySeat);
     int32 Bag=R::parcel(*Snapshot,*Land,P.at,MySeat);
     int32 PlaceId=R::closest(*Land,P.at);
@@ -268,24 +269,36 @@ void AReachHUD::Interface()
     else if(PlaceId>=0)
     {
         const auto& S=Land->sites[PlaceId];
-        Prompt=Words(R::verb(*Land,C,PlaceId))+TEXT("    /    ")+Words(S.name);
+        const auto Offer=R::actionAt(*Land,*Snapshot,MySeat,PlaceId);
+        if(!Offer.blocked)
+            Prompt=Words(Offer.label)+TEXT("    /    ")+Words(S.name);
+        else if(!(S.kind==R::Site::Source && Snapshot->heat.pressure) && (P.noteTime<=0 || P.note!=Offer.blocked))
+        {
+            bHint=true;
+            Prompt=Words(Offer.blocked);
+        }
     }
     if(P.task!=R::Task::Free)
     {
         float CX=AnchorX,CY=AnchorY-PPM*2.35f;
         Ring(CX,CY,19,1,1,Coal,6);
         Ring(CX,CY,19,1,1-P.remaining/P.duration,Gold,4);
+        bHint=false;
         Prompt=Words(R::activity(P.task));
     }
     if(!Prompt.IsEmpty())
     {
-        float Width=FMath::Min(448.f,Measure(Prompt,18,1)+70);
-        float Top=FMath::Min(H-188.f,AnchorY+PPM*2.6f);
+        const float Width=FMath::Min(448.f,Measure(Prompt,18,1)+(bHint?38.f:70.f));
+        const float Top=FMath::Min(H-188.f,AnchorY+PPM*2.6f);
         PaneBox(AnchorX-Width*.5f,Top,Width,43);
-        Fill(AnchorX-Width*.5f+9,Top+8,28,27,Gold);
-        Label(P.task==R::Task::Free?(Pad?TEXT("A"):TEXT("E")):(Pad?TEXT("B"):TEXT("ESC")),
-              AnchorX-Width*.5f+23,Top+14,16,Coal,2,.5f,24);
-        Label(Prompt,AnchorX-Width*.5f+49,Top+13,18,Milk,1,0,Width-57);
+        if(bHint) Label(Prompt,AnchorX,Top+13,18,Chalk,1,.5f,Width-24);
+        else
+        {
+            Fill(AnchorX-Width*.5f+9,Top+8,28,27,Gold);
+            Label(P.task==R::Task::Free?(Pad?TEXT("A"):TEXT("E")):(Pad?TEXT("B"):TEXT("ESC")),
+                  AnchorX-Width*.5f+23,Top+14,16,Coal,2,.5f,24);
+            Label(Prompt,AnchorX-Width*.5f+49,Top+13,18,Milk,1,0,Width-57);
+        }
     }
     if(P.noteTime>0 && !P.note.empty())
     {

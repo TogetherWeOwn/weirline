@@ -139,6 +139,12 @@ struct State
     int frame=0, time=0;
 };
 int closest(const Land& land,Vec p);
+struct SiteAction
+{
+    const char* label;
+    const char* blocked=nullptr;
+};
+SiteAction actionAt(const Land& land,const State& state,int who,int site);
 int patient(const State& state,const Land& land,int id);
 int carriedBy(const State& state,int who);
 int wounded(const State& state,int who);

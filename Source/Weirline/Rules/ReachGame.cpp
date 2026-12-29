@@ -353,6 +353,77 @@ bool Game::spend(int id,Deal op,int item,int revision)
     return true;
 }
 
+SiteAction actionAt(const Land& land,const State& state,int who,int site)
+{
+    const auto& s=land.sites[site];
+    const auto& c=state.camp;
+    switch(s.kind)
+    {
+    case Site::Store:return {"Open locker"};
+    case Site::Workbench:return {"Craft"};
+    case Site::Orders:return {"Contracts"};
+    case Site::Trader:return {"Trade"};
+    case Site::Clinic:return {"Recover"};
+    case Site::Mooring:return {"Extract"};
+    case Site::Ferry:return {"Take skiff"};
+    case Site::Ladder:
+        if(s.group==1 && (c.signal&48)!=48) return {"Locked","Set both switches in Condenser Hall"};
+        return {"Ride lift"};
+    case Site::Cache:
+        if(c.visited.test(site)) return {"Empty","Empty this shift"};
+        if(s.group==19 && (!(c.signal&bit(13)) || augerAlive(land,state)))
+            return {"Locked","Release the cell at the drill spindle"};
+        if(s.group==13 && (!(c.signal&bit(11)) || lamplighterAlive(land,state)))
+            return {"Locked","Clear the observatory and power its lens"};
+        if(s.group==10 && (!(c.signal&bit(6)) || matronAlive(land,state)))
+            return {"Locked","Clear the vault and restart its turbine"};
+        return {c.partial.contains(site)?"Reopen":"Search"};
+    case Site::Beacon:
+        if(!s.group)
+        {
+            if(c.has(Winch)) return {"Span open","Middle span is down"};
+            return {"Winch needed","Build the winch at the Ropewalk bench"};
+        }
+        if(c.signal&bit(s.group)) return {"Active","Signal is active"};
+        return {"Activate"};
+    case Site::Engine:
+        if(s.group==2)
+        {
+            if(c.signal&bit(13)) return {"Released","Spindle open. Check the refrigerated case"};
+            if(!(c.signal&bit(12))) return {"Locked","Charge High Signal from the glacial well"};
+            if(augerAlive(land,state)) return {"Guarded","Defeat the Auger to unlock the spindle"};
+            return {"Release"};
+        }
+        if(s.group==1)
+        {
+            if(c.signal&bit(11)) return {"Aligned","The lens is active. Search the chamber"};
+            if((c.signal&0x700)!=0x700) return {"No power","Power all three coastline receivers"};
+            if(lamplighterAlive(land,state)) return {"Guarded","Bring down the Lamplighter first"};
+            return {"Align"};
+        }
+        if(c.signal&bit(6)) return {"Running","Turbine online. Check the core chamber"};
+        if(matronAlive(land,state)) return {"Guarded","The Matron guards the turbine"};
+        if(!c.has(Dynamo)) return {"No power","Build the dynamo at Ropewalk"};
+        return {"Restart"};
+    case Site::Stove:
+        if(state.heat.fires[s.group]) return {"Lit","Warm up beside the stove"};
+        if(!state.crew[who].bag.count[Coal]) return {"Stove","Bring one charcoal in your pack"};
+        return {"Stoke"};
+    case Site::Source:
+        if(c.signal&bit(12)) return {"Online","High Signal is powered"};
+        if(state.heat.pressure) return {"Flowing","Reach High Signal to the north"};
+        return {"Pump"};
+    case Site::MastHead:
+        if(c.signal&bit(12)) return {"Online","The summit tram is open"};
+        if(!state.heat.pressure) return {"No pressure","Start the pump at the glacial well"};
+        return {"Charge"};
+    case Site::Survey:
+        if(c.visited.test(site)) return {"Recorded","Recorded this shift"};
+        return {"Record"};
+    }
+    return {"","Unavailable"};
+}
+
 bool Game::use(int id)
 {
     auto& p=state.crew[id];
@@ -366,41 +437,22 @@ bool Game::use(int id)
     const auto& s=land.sites[site];
     const Camp& c=state.camp;
     p.site=site;
+    if(const char* reason=actionAt(land,state,id,site).blocked)
+    {
+        p.message(reason);
+        return false;
+    }
     switch(s.kind)
     {
-    case Site::Stove:
-        if(state.heat.fires[s.group]) {p.message("Warm up beside the stove");return false;}
-        if(!p.bag.count[Coal]) {p.message("Bring one charcoal in your pack");return false;}
-        return begin(p,Task::Stoke,site,1.2f);
+    case Site::Stove:return begin(p,Task::Stoke,site,1.2f);
     case Site::Source:
-        if(c.signal&bit(12)) {p.message("High Signal is powered");return false;}
-        if(state.heat.pressure) {p.message("Reach High Signal to the north");return false;}
         noise(p.at,20);
         return begin(p,Task::Prime,site,2.f);
-    case Site::MastHead:
-        if(c.signal&bit(12)) {p.message("The summit tram is open");return false;}
-        if(!state.heat.pressure) {p.message("Start the pump at the glacial well");return false;}
-        return begin(p,Task::Link,site,1.5f);
+    case Site::MastHead:return begin(p,Task::Link,site,1.5f);
     case Site::Survey:
-        if(c.visited.test(site)) {p.message("Recorded this shift");return false;}
         noise(p.at,16.f);
         return begin(p,Task::Survey,site,c.trained(Skill::Locksmith)?2.f:3.f);
     case Site::Cache:
-        if(s.group==19 && (!(c.signal&bit(13)) || augerAlive(land,state)))
-        {
-            p.message("Release the cell at the drill spindle");
-            return false;
-        }
-        if(s.group==13 && (!(c.signal&bit(11)) || lamplighterAlive(land,state)))
-        {
-            p.message("Clear the observatory and power its lens");
-            return false;
-        }
-        if(s.group==10 && (!(c.signal&bit(6)) || matronAlive(land,state)))
-        {
-            p.message("Clear the vault and restart its turbine");
-            return false;
-        }
         if(caches[site]==Pile{})
         {
             p.message("Empty this shift");
@@ -414,40 +466,11 @@ bool Game::use(int id)
     case Site::Workbench:p.panel=Page::Bench;break;
     case Site::Ferry:p.panel=Page::Travel;break;
     case Site::Mooring:return begin(p,Task::Extract,site,c.trained(Skill::BoatDrill)?2.f:2.7f);
-    case Site::Ladder:
-        if(s.group==1 && (c.signal&48)!=48)
-        {
-            p.message("Set both switches in Condenser Hall");
-            return false;
-        }
-        return begin(p,Task::Descend,site,1.25f);
-    case Site::Beacon:
-        if(!s.group)
-        {
-            p.message(c.has(Winch)?"Middle span is down":"Build the winch at the Ropewalk bench");
-            return false;
-        }
-        if(c.signal&bit(s.group)) { p.message("Signal is active");return false; }
-        return begin(p,Task::Signal,site,1.2f);
+    case Site::Ladder:return begin(p,Task::Descend,site,1.25f);
+    case Site::Beacon:return begin(p,Task::Signal,site,1.2f);
     case Site::Engine:
-        if(s.group==2)
-        {
-            if(c.signal&bit(13)) {p.message("Spindle open. Check the refrigerated case");return false;}
-            if(!(c.signal&bit(12))) {p.message("Charge High Signal from the glacial well");return false;}
-            if(augerAlive(land,state)) {p.message("Defeat the Auger to unlock the spindle");return false;}
-            return begin(p,Task::Restart,site,p.bag.count[IceAxe]?1.5f:5.f);
-        }
-        if(s.group==1)
-        {
-            if(c.signal&bit(11)) {p.message("The lens is active. Search the chamber");return false;}
-            if((c.signal&0x700)!=0x700) {p.message("Power all three coastline receivers");return false;}
-            if(lamplighterAlive(land,state)) {p.message("Bring down the Lamplighter first");return false;}
-            return begin(p,Task::Restart,site,3.6f);
-        }
-        if(matronAlive(land,state)) {p.message("The Matron guards the turbine");return false;}
-        if(c.signal&bit(6)) {p.message("Turbine online. Check the core chamber");return false;}
-        if(!c.has(Dynamo)) {p.message("Build the dynamo at Ropewalk");return false;}
-        return begin(p,Task::Restart,site,2.f);
+        if(s.group==2) return begin(p,Task::Restart,site,p.bag.count[IceAxe]?1.5f:5.f);
+        return begin(p,Task::Restart,site,s.group==1?3.6f:2.f);
     }
     p.noteTime=0;
     return true;

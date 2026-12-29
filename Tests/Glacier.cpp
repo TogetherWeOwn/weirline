@@ -138,8 +138,11 @@ static void stoves()
     {
         a.at=b.at=station(g.land,Site::Stove,Zone::Glacier,index);
         a.bag=b.bag={};
+        const int site=closest(g.land,a.at);
+        assert(actionAt(g.land,g.state,0,site).blocked);
         assert(!g.act(0,Button::Use) && !heat.warm(g.land,a.at));
         a.bag.count[Coal]=b.bag.count[Coal]=1;
+        assert(!actionAt(g.land,g.state,0,site).blocked);
         assert(g.act(0,Button::Use));
         run(g,30);
         g.input(0,{{0,1}});
@@ -150,6 +153,8 @@ static void stoves()
         finish(g,0);
         assert(b.task==Task::Free && a.bag.count[Coal]+b.bag.count[Coal]==1);
         assert(!g.act(1,Button::Use) && heat.fires[index]==2700);
+        const char* warm=actionAt(g.land,g.state,1,site).blocked;
+        assert(warm && b.note==warm);
         a.warmth=b.warmth=10;
         run(g,30);
         assert(a.warmth>19 && b.warmth>19);
@@ -175,6 +180,8 @@ static void relay()
     const int& pressure=g.state.heat.pressure;
     a.at=Well;
     b.at=Mast;
+    const int pump=closest(g.land,Well),array=closest(g.land,Mast);
+    assert(!actionAt(g.land,g.state,0,pump).blocked && actionAt(g.land,g.state,1,array).blocked);
     assert(!g.act(1,Button::Use));
     assert(g.act(0,Button::Use));
     run(g,50);
@@ -183,11 +190,15 @@ static void relay()
     finish(g,0);
     assert(pressure==510 && destination(g,0)==Site::MastHead && destination(g,1)==Site::MastHead);
     assert(!g.act(0,Button::Use));
+    const char* flowing=actionAt(g.land,g.state,0,pump).blocked;
+    assert(flowing && a.note==flowing);
+    assert(!actionAt(g.land,g.state,1,array).blocked);
     run(g,500);
     assert(g.act(1,Button::Use));
     finish(g,1);
     assert(!pressure && !unlocked(g.state.camp,7) && journal.last.empty());
     assert(destination(g,1)==Site::Source);
+    assert(!actionAt(g.land,g.state,0,pump).blocked && actionAt(g.land,g.state,1,array).blocked);
     a.bag.count[Heater]=1;
     assert(g.act(0,Button::Use));
     finish(g,0);
@@ -207,6 +218,7 @@ static void relay()
     finish(g,1);
     assert(!pressure && unlocked(g.state.camp,7) && !g.act(1,Button::Use));
     assert(destination(g,1)==Site::Engine);
+    assert(actionAt(g.land,g.state,0,pump).blocked && actionAt(g.land,g.state,1,array).blocked);
     Game reopen(journal,*unpack(journal.last));
     auto& p=reopen.state.crew[reopen.join()];
     p.at=station(reopen.land,Site::Ferry,Zone::Lowlands);

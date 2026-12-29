@@ -7,19 +7,36 @@ using namespace Weirline::Reach;
 int main()
 {
     Land l;
-    Camp early,late;
-    late.signal=bit(14)-1;
+    State early,ready,late;
+    ready.camp.built|=bit(Dynamo);
+    ready.camp.signal=bit(12)|0x700;
+    for(int i=0;i<int(l.spawns.size());++i) ready.camp.cleared.mark(i);
+    late.camp.signal=bit(14)-1;
+    late.camp.cleared=ready.camp.cleared;
     for(int i=0;i<int(l.sites.size());++i)
     {
         const auto& spot=l.sites[i];
-        late.visited.mark(i);
-        std::string_view a=verb(l,early,i),b=verb(l,late,i);
+        late.camp.visited.mark(i);
+        auto start=actionAt(l,early,0,i),open=actionAt(l,ready,0,i),done=actionAt(l,late,0,i);
+        std::string_view a=start.label,b=done.label;
         assert(!a.empty() && !b.empty());
-        if(spot.kind==Site::Cache) assert(a=="Search" && b=="Empty");
-        if(spot.kind==Site::Survey) assert(a=="Record" && b=="Recorded");
-        if(spot.kind==Site::Beacon && spot.group) assert(a=="Activate" && b=="Active");
+        if(spot.kind==Site::Cache)
+        {
+            bool guarded=spot.group==10 || spot.group==13 || spot.group==19;
+            assert(guarded?(start.blocked && a=="Locked"):(!start.blocked && a=="Search"));
+            assert(b=="Empty" && done.blocked);
+            late.camp.visited={};
+            auto access=actionAt(l,late,0,i);
+            assert(std::string_view(access.label)=="Search" && !access.blocked);
+        }
+        if(spot.kind==Site::Survey) assert(a=="Record" && !start.blocked && b=="Recorded" && done.blocked);
+        if(spot.kind==Site::Beacon && spot.group) assert(a=="Activate" && !start.blocked && b=="Active" && done.blocked);
         if(spot.kind==Site::Engine)
-            assert(spot.group==2?(a=="Release" && b=="Released"):spot.group==1?(a=="Align" && b=="Aligned"):(a=="Restart" && b=="Running"));
+        {
+            std::string_view verb=open.label;
+            assert(start.blocked && !open.blocked && done.blocked);
+            assert(spot.group==2?(verb=="Release" && b=="Released"):spot.group==1?(verb=="Align" && b=="Aligned"):(verb=="Restart" && b=="Running"));
+        }
     }
     State s;
     auto& p=s.crew[0];

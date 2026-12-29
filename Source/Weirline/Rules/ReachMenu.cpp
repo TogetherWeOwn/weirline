@@ -28,34 +28,6 @@ int findSite(const Land& land,Site kind,int group=-1)
     return -1;
 }
 }
-const char* verb(const Land& land,const Camp& camp,int index)
-{
-    const auto& site=land.sites[index];
-    switch(site.kind)
-    {
-    case Site::Store:return "Open locker";
-    case Site::Workbench:return "Craft";
-    case Site::Orders:return "Contracts";
-    case Site::Trader:return "Trade";
-    case Site::Clinic:return "Recover";
-    case Site::Mooring:return "Extract";
-    case Site::Ladder:return "Ride lift";
-    case Site::Cache:return camp.visited.test(index)?"Empty":camp.partial.contains(index)?"Reopen":"Search";
-    case Site::Beacon:
-        if(!site.group) return camp.has(Winch)?"Span open":"Inspect";
-        return (camp.signal&bit(site.group))?"Active":"Activate";
-    case Site::Ferry:return "Take skiff";
-    case Site::Engine:
-        if(site.group==2) return (camp.signal&bit(13))?"Released":"Release";
-        if(site.group==1) return (camp.signal&bit(11))?"Aligned":"Align";
-        return (camp.signal&bit(6))?"Running":"Restart";
-    case Site::Stove:return "Stove";
-    case Site::Source:return (camp.signal&bit(12))?"Online":"Pump";
-    case Site::MastHead:return (camp.signal&bit(12))?"Online":"Charge";
-    case Site::Survey:return camp.visited.test(index)?"Recorded":"Record";
-    }
-    return "";
-}
 bool Focus::active(const State& s) const
 {
     if(method==Local::Pin) return id>=0;
