@@ -70,6 +70,12 @@ class Voyage
     void photo(const char* name) { schedule.push_back({Kind::Photo,name}); }
     void push(Button b,int id) { schedule.push_back({Kind::Push,"",b,id}); }
     void craft(int item) { go("Machine bench");push(Button::Make,item); }
+    void supplies(int coal,int scrap)
+    {
+        go("Nessa  /  Provisions");
+        for(int i=0;i<coal;++i) push(Button::Buy,Coal);
+        for(int i=0;i<scrap;++i) push(Button::Buy,Scrap);
+    }
     void load(const char* cache,const char* lift="Ropewalk hoist")
     {
         go(cache);
@@ -109,14 +115,45 @@ class Voyage
             auto melee=key(Button::Melee);melee.steer.aim=aim;return melee;
         }
         Vec dodge{};
+        float best=0;
         for(int i=0;i<int(s.threats.size());++i)
         {
             const auto& f=s.threats[i];
-            if(f.stance!=Stance::Windup || !species(land.spawns[i].type).ranged || distance(p.at,f.marked)>2.7f) continue;
-            const Vec sidestep=land.spawns[i].type==Hostile::Lamplighter ? f.aim*(-1.f):Vec{-aim.y,aim.x};
-            for(Vec dir:{sidestep,sidestep*(-1.f),aim,aim*(-1.f)})
-                if(land.sweep(p.at,p.at+dir*2.85f,s.camp.has(Winch)) &&
-                   (p.at-f.marked).dot(dir)>=-.05f) {dodge=dir;break;}
+            if(f.stance!=Stance::Windup || zone(f.at)!=zone(p.at)) continue;
+            const auto kind=land.spawns[i].type;
+            const auto shape=blast(kind,f);
+            if(!shape.count) continue;
+            float margin=100;
+            for(int j=0;j<shape.count;++j) margin=std::min(margin,distance(p.at,shape.centers[j]));
+            if(margin>shape.radius+.36f) continue;
+            for(int ray=0;ray<20;++ray)
+            {
+                const float angle=ray*.31415927f;
+                Vec dir{std::cos(angle),std::sin(angle)};
+                Vec clear=p.at+dir*std::clamp(f.wait*3.35f,.2f,2.85f);
+                if(!land.sweep(p.at,clear,s.camp.has(Winch))) continue;
+                float gain=100;
+                for(int j=0;j<shape.count;++j) gain=std::min(gain,distance(clear,shape.centers[j])-margin);
+                if(gain>best)
+                {
+                    best=gain;
+                    dodge=dir;
+                }
+            }
+        }
+        if(!dodge.size())
+        {
+            for(int i=0;i<int(s.threats.size());++i)
+            {
+                const auto& f=s.threats[i];
+                const auto kind=land.spawns[i].type;
+                if(f.stance!=Stance::Windup || !species(kind).ranged || blast(kind,f).count ||
+                    distance(p.at,f.marked)>1.2f) continue;
+                const Vec side{-f.aim.y,f.aim.x};
+                for(Vec dir:{side,side*(-1.f)})
+                    if(land.sweep(p.at,p.at+dir*1.35f,s.camp.has(Winch)) &&
+                       (p.at-f.marked).dot(dir)>=-.05f) {dodge=dir;break;}
+            }
         }
         Order o{Status::Move,{dodge,aim,false,true,dodge.size()==0}};
         if(!ambush && p.confirmed>0 && zone(p.at)==Zone::Lowlands)
@@ -193,15 +230,15 @@ public:
         go("Contract board");push(Button::Submit,12);photo("complete");
         if(journey==Itinerary::Turbine) return;
         push(Button::Accept,13);
-        go("Nessa  /  Provisions");
-        for(int i=0;i<5;++i) push(Button::Buy,Coal);
-        for(int i=0;i<2;++i) push(Button::Buy,Scrap);
-        craft(Magazine);
+        supplies(11,12);
+        for(int i=0;i<2;++i) push(Button::Buy,Cable);
+        craft(Locker);
+        push(Button::Make,Magazine);
         for(int mod:{Stock,Tools,Scope,Ceramic,Helm}) push(Button::Make,mod);
-        for(int i=0;i<8;++i) push(Button::Make,RifleAmmo);
+        for(int i=0;i<14;++i) push(Button::Make,RifleAmmo);
         go("Home locker");
         push(Button::Withdraw,Helm);
-        for(int i=0;i<4;++i) push(Button::PackStack,RifleAmmo);
+        for(int i=0;i<7;++i) push(Button::PackStack,RifleAmmo);
         photo("supplied");
         go("Slipway");photo("passage");push(Button::Travel,4);photo("harbour");
         go("Hold of the Dace");push(Button::TakeAll,0);
@@ -213,16 +250,14 @@ public:
         go("Contract board");push(Button::Submit,13);photo("clear");
         if(journey==Itinerary::Coast) return;
         push(Button::Accept,18);
-        go("Nessa  /  Provisions");
+        supplies(16,14);
         for(int i=0;i<3;++i) push(Button::Buy,Cloth);
         push(Button::Buy,Cable);
-        for(int i=0;i<11;++i) push(Button::Buy,Coal);
-        for(int i=0;i<9;++i) push(Button::Buy,Scrap);
         craft(Coat);
-        for(int i=0;i<9;++i) push(Button::Make,RifleAmmo);
+        for(int i=0;i<14;++i) push(Button::Make,RifleAmmo);
         go("Home locker");
         for(int item:{Helm,Coat,Coal,Coal}) push(Button::Withdraw,item);
-        for(int i=0;i<4;++i) push(Button::PackStack,RifleAmmo);
+        for(int i=0;i<7;++i) push(Button::PackStack,RifleAmmo);
         photo("outfit");
         go("Slipway");push(Button::Travel,6);photo("highland");
         go("Hothouse fire");photo("hearth");

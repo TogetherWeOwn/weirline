@@ -15,7 +15,7 @@ struct Record final : Register
     }
 };
 
-void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine)
+void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pause=0)
 {
     Record out;
     Game g(out,{});
@@ -32,6 +32,15 @@ void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine)
         if(order.status==checks::Status::Done) break;
         if(order.status==checks::Status::Failed || p.hp<=0)
         {
+            std::fprintf(stderr,"Start delay %d, skip %d, frame %d; %d loaded, %d reserve, %d pocket, %d wraps / %d.\n",
+                        pause,skip,g.state.frame,p.clip,p.reserve,p.bag.count[weapon(p.gun).ammo],p.dressings,p.bag.count[Wrap]);
+            for(int j=0;j<int(g.state.threats.size());++j)
+            {
+                const auto& f=g.state.threats[j];
+                if(f.hp>0 && distance(f.at,p.at)<22)
+                    std::fprintf(stderr,"%s at %.2f %.2f hp %.1f aiming %.2f %.2f, mode %d gap %.1f\n",
+                               species(g.land.spawns[j].type).name,f.at.x,f.at.y,f.hp,f.marked.x,f.marked.y,int(f.stance),distance(p.at,f.at));
+            }
             std::fprintf(stderr,"Voyage failed on %d at %g, %g, hp %g, screen %d, task %d, frame %d, %s. %s\n",
                         pilot.step,p.at.x,p.at.y,p.hp,int(p.panel),int(p.task),i,p.note.c_str(),order.sample);
             std::abort();
@@ -59,6 +68,8 @@ void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine)
         g.input(me,in);
         g.tick();
         if(skip && i%skip==skip-1 && order.status==checks::Status::Move) g.tick();
+        if(order.status==checks::Status::Press)
+            for(int t=0;t<pause;++t) {g.input(me,{});g.tick();}
         assert(g.land.open(p.at,c.has(Winch)));
     }
     if(journey==checks::Itinerary::Field)
@@ -101,4 +112,5 @@ int main()
     drive(29,checks::Itinerary::Field);
     drive(0,checks::Itinerary::Winter);
     drive(29,checks::Itinerary::Winter);
+    for(int wait:{7,21,30}) drive(0,checks::Itinerary::Winter,wait);
 }
