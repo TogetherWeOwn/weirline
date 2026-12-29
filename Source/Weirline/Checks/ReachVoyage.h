@@ -122,19 +122,8 @@ class Voyage
             float d=distance(f.at,p.at);
             if(f.hp>0 && d<range && land.visible(p.at,f.at)) {range=d;enemy=i;}
         }
-        if(enemy<0)
-        {
-            if(p.hp<72 && (p.dressings || p.bag.count[Wrap])) return key(Button::Treat);
-            return {};
-        }
-        Vec aim=(s.threats[enemy].at-p.at).unit();
-        if(p.clip+p.reserve+p.bag.count[weapon(p.gun).ammo]==0)
-        {
-            if(range>1.8f) return Order{Status::Move,{aim,aim,true,false,false}};
-            if(p.cooldown>0 || p.reload>0 || p.recovery>0) return Order{Status::Move,{{},aim}};
-            auto melee=key(Button::Melee);melee.steer.aim=aim;return melee;
-        }
         Vec dodge{};
+        bool nearImpact=false;
         float best=0;
         for(int i=0;i<int(s.threats.size());++i)
         {
@@ -145,6 +134,7 @@ class Voyage
             if(!shape.count) continue;
             float margin=100;
             for(int j=0;j<shape.count;++j) margin=std::min(margin,distance(p.at,shape.centers[j]));
+            if(margin<shape.radius+.85f) nearImpact=true;
             if(margin>shape.radius+.36f) continue;
             for(int ray=0;ray<20;++ray)
             {
@@ -174,6 +164,20 @@ class Voyage
                     if(land.sweep(p.at,p.at+dir*1.35f,s.camp.has(Winch)) &&
                        (p.at-f.marked).dot(dir)>=-.05f) {dodge=dir;break;}
             }
+        }
+        if(enemy<0)
+        {
+            if(dodge.size() || nearImpact) return Order{Status::Move,{dodge,p.aim}};
+            if(p.hp<72 && (p.dressings || p.bag.count[Wrap])) return key(Button::Treat);
+            return {};
+        }
+        Vec aim=(s.threats[enemy].at-p.at).unit();
+        if(p.clip+p.reserve+p.bag.count[weapon(p.gun).ammo]==0)
+        {
+            if(dodge.size() || nearImpact) return Order{Status::Move,{dodge,aim}};
+            if(range>1.8f) return Order{Status::Move,{aim,aim,true,false,false}};
+            if(p.cooldown>0 || p.reload>0 || p.recovery>0) return Order{Status::Move,{{},aim}};
+            auto melee=key(Button::Melee);melee.steer.aim=aim;return melee;
         }
         Order o{Status::Move,{dodge,aim,false,true,dodge.size()==0}};
         if(!ambush && p.confirmed>0 && zone(p.at)==Zone::Lowlands)
