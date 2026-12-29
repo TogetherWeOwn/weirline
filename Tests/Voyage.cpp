@@ -103,7 +103,7 @@ void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pau
             {
                 assert(c.done(22) && !c.stock[FreightSeal] && !p.bag.count[FreightSeal]);
                 assert(c.deliveries>=16 && c.stock[Spool]>=3 && unlocked(again.state.camp,9));
-                assert(!liveCount(again.land,again.state.camp) && !weigherAlive(again.land,again.state));
+                assert(!liveCount(again.land,again.state.camp) && !weigherAlive(again.land,again.state.camp));
                 assert(distance(p.at,landing(9))<1.f);
             }
             else if(skip==0 && pause==0)
