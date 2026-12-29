@@ -81,6 +81,10 @@ struct FReachDrive
             Label,P.gun,P.hp,P.kills,uint64(Camp.built),uint64(Camp.signal),uint64(Camp.finished),Camp.coins,
             P.bag.count[R::Core],Camp.stock[R::Key],PC.Snapshot()->frame);
         const auto& S=*PC.Snapshot();
+        const auto Destination=R::guidance(PC.Geography(),S,PC.Seat(),PC.RouteFocus);
+        if(Destination.site>=0)
+            UE_LOG(LogTemp,Display,TEXT("Reach route %s day=%d target=%d name=%s"),Label,Camp.day,
+                Destination.site,UTF8_TO_TCHAR(PC.Geography().sites[Destination.site].name));
         UE_LOG(LogTemp,Display,TEXT("Reach gear %s removed=%d fitted=%d capacity=%d clinic=%d rescuer=%d wounded=%d slung=%d sealed=%d downs=%d"),
             Label,int(P.removed),R::fittingMask(Camp,P,P.gun),R::capacity(Camp,P,P.gun),
             P.clinic,P.rescuer,R::wounded(S,PC.Seat()),R::carriedBy(S,PC.Seat()),R::openRescues(S),Camp.downs);
@@ -286,6 +290,37 @@ struct FReachDrive
             }
             return;
         }
+        if(Trial==TEXT("newshift"))
+        {
+            const auto& Land=PC.Geography();
+            const auto Goal=R::guidance(Land,*PC.Snapshot(),PC.Seat());
+            if(Goal.site<0) {Exit(PC,false);return;}
+            const auto& Target=Land.sites[Goal.site];
+            switch(Phase)
+            {
+            case 1:
+                if(Goal.hint!=R::RouteHint::NextShift || Target.kind!=R::Site::Store) {Exit(PC,false);return;}
+                Walk(PC,Target.at,.48f);break;
+            case 2:Use();break;
+            case 3:
+                if(Page!=R::Page::Store) return;
+                Press(PC,EKeys::Left,EKeys::Gamepad_LeftShoulder);Step();break;
+            case 4:
+                if(PC.Pane!=2 || PC.Choice!=0) {Exit(PC,false);return;}
+                Accept();break;
+            case 5:
+                if(Page!=R::Page::Store || PC.Confirm<0) {Exit(PC,false);return;}
+                Capture(PC,TEXT("confirm"));break;
+            case 6:Accept();break;
+            case 7:
+                if(Page==R::Page::Field && Target.kind==R::Site::Ferry && Goal.hint==R::RouteHint::None)
+                    Capture(PC,TEXT("refreshed"));
+                break;
+            case 8:Exit(PC,R::liveCount(Land,C)==3 && R::weigherAlive(Land,C));break;
+            default:Exit(PC,false);break;
+            }
+            return;
+        }
         if(Trial==TEXT("armory")) {Armory(PC);return;}
         if(Trial==TEXT("boot")) {Exit(PC,true);return;}
         if(Trial==TEXT("resume"))
@@ -334,7 +369,7 @@ void AReachController::BeginDrive()
         (Trial==TEXT("pair") || Trial==TEXT("rescue") || Trial==TEXT("retrieve"))?2:0;
     if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("coast") && Trial!=TEXT("field") && Trial!=TEXT("winter") &&
        Trial!=TEXT("tollwater") && Trial!=TEXT("market") && Trial!=TEXT("trip") && Trial!=TEXT("boot") &&
-       Trial!=TEXT("armory") && Trial!=TEXT("cargo") && Trial!=TEXT("resume")) return;
+       Trial!=TEXT("armory") && Trial!=TEXT("cargo") && Trial!=TEXT("newshift") && Trial!=TEXT("resume")) return;
     Drive=MakeShared<FReachDrive>();
     Drive->Trial=Trial;
     Drive->CrewCount=Count;

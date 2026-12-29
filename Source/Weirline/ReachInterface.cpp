@@ -40,11 +40,7 @@ int32 Attendant(const R::Runner& P)
     }
 }
 }
-int32 AReachHUD::Mark() const
-{
-    return R::objective(*Land,*Snapshot,MySeat,Operator->RouteFocus);
-}
-void AReachHUD::Compass()
+void AReachHUD::Compass(int32 Target)
 {
     const float Size=164;
     const float X=W-Size-33,Y=32;
@@ -80,7 +76,6 @@ void AReachHUD::Compass()
             Ring(U,V,6,1,1,D.owner==MySeat?Gold:Aqua,2.4f,4);
             Fill(U-2,V-2,4,4,Milk);
         }
-    const int32 Target=Mark();
     if(Target>=0 && In(Land->sites[Target].at,U,V)) Ring(U,V,7+2*FMath::Sin(3*Now),1,1,Gold,2,18);
     if(Snapshot->camp.has(R::Radio) || (R::zone(Walker->at)==R::Zone::Headland && Walker->bag.count[R::TideBook]))
         for(const auto& F:Snapshot->threats)
@@ -95,9 +90,9 @@ void AReachHUD::Compass()
     Fill(X+Size-22,Y,22,22,ChartInk);
     Label(TEXT("N"),X+Size-11,Y+3,16,Milk,1,.5f);
 }
-void AReachHUD::Guidance()
+void AReachHUD::Guidance(const R::Route& Destination)
 {
-    int32 Goal=Mark();
+    int32 Goal=Destination.site;
     const auto Focus=Operator->RouteFocus;
     bool Returning=false;
     R::Station Urgent{"Your sealed pack",{},R::Site::Cache,0};
@@ -134,8 +129,15 @@ void AReachHUD::Guidance()
     const float Left=26,Top=106;
     const bool Manual=Focus.method==R::Local::Pin && Focus.id==Goal;
     FString Heading;
+    auto Line=Words(Site.name);
     if(Returning) Heading=TEXT("RECOVER GEAR");
     else if(Manual) Heading=TEXT("MARKED");
+    else if(Destination.hint==R::RouteHint::NextShift)
+    {
+        Heading=TEXT("CHOOSE NEXT SHIFT");
+        Line+=TEXT("  /  Shift");
+    }
+    else if(Destination.hint==R::RouteHint::CheckCrew) Heading=TEXT("CHECK CREW AND PACKS");
     else if(Site.kind==R::Site::Mooring) Heading=TEXT("SECURE YOUR PACK");
     else if(Focus.method==R::Local::TrackField && Focus.active(*Snapshot))
     {
@@ -149,7 +151,6 @@ void AReachHUD::Guidance()
     else if(Focus.method==R::Local::TrackRecipe && Focus.active(*Snapshot))
         Heading=ItemName(Focus.id).ToUpper();
     else Heading=TEXT("SUGGESTED");
-    const auto Line=Words(Site.name);
     const auto Meters=Number(FMath::RoundToInt(Range))+TEXT(" m");
     const auto Color=Manual || Returning?Aqua:Gold;
     PaneBox(Left,Top,300,65,.89f);
@@ -185,8 +186,9 @@ void AReachHUD::Interface()
         bSquall?FString(TEXT("SQUALL")):Words(R::weather(C.day)).ToUpper();
     Label(TEXT("SHIFT ")+Number(C.day)+TEXT("   /   ")+TimeOfDay(Snapshot->time)+TEXT("   /   ")+Climate,
         104,70,13,Chalk,1,0,208,.72f);
-    Guidance();
-    Compass();
+    const auto Destination=R::guidance(*Land,*Snapshot,MySeat,Operator->RouteFocus);
+    Guidance(Destination);
+    Compass(Destination.site);
     if(bCold) MountainHazards();
     if(R::zone(P.at)==R::Zone::Tollwater)
     {

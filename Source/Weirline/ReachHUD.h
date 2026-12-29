@@ -75,8 +75,8 @@ private:
     void Sprites();
     void Weather();
     void Interface();
-    void Compass();
-    void Guidance();
+    void Compass(int32 Target);
+    void Guidance(const Weirline::Reach::Route& Destination);
     void Window();
     void Chart(const Weirline::Reach::Menu& Sheet,int32 Selected,float X,float Y,float Width,float Height);
     void Details(const Weirline::Reach::Row& Item,float X,float Y,float Width,float Height);
@@ -96,5 +96,4 @@ private:
     float Wrap(const FString& Value,float X,float Y,float Pixels,FLinearColor Tint,float Room,int32 Font=0);
     void PaneBox(float X,float Y,float Width,float Height,float Alpha=.94f);
     void Bar(float X,float Y,float Width,float Height,float Amount,FLinearColor Tint);
-    int32 Mark() const;
 };
