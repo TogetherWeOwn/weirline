@@ -14,6 +14,7 @@ class UReachAudio final : public USynthComponent
 public:
     explicit UReachAudio(const FObjectInitializer& Initializer);
     bool Open(const FString& Path);
+    int32 ClipCount() const;
     void Listen(const Weirline::Reach::State& Current,const Weirline::Reach::Land& Geography,int32 Seat,bool bMuted);
     void Report() const;
 

@@ -15,21 +15,23 @@ struct Record final : Register
     }
 };
 
-void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pause=0)
+void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pause=0,Record out={})
 {
-    Record out;
-    Game g(out,{});
+    const bool carry=journey==checks::Itinerary::Market;
+    Game g(out,carry?*unpack(out.last):Camp{});
     const int me=g.join();
     const auto& p=g.state.crew[me];
     const auto& c=g.state.camp;
-    const bool winter=journey==checks::Itinerary::Winter;
+    const bool freight=journey==checks::Itinerary::Tollwater || carry;
+    const bool winter=journey==checks::Itinerary::Winter || freight;
     const bool coast=journey==checks::Itinerary::Coast || winter;
     checks::Voyage pilot(journey);
     int rises=0, shots=0, menuActions=0;
+    bool arrived=false;
     for(int i=0;i<32000;++i)
     {
         auto order=pilot.next(g.land,g.state,me);
-        if(order.status==checks::Status::Done) break;
+        if(order.status==checks::Status::Done) {arrived=true;break;}
         if(order.status==checks::Status::Failed || p.hp<=0)
         {
             std::fprintf(stderr,"Start delay %d, skip %d, frame %d; %d loaded, %d reserve, %d pocket, %d wraps / %d.\n",
@@ -72,6 +74,7 @@ void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pau
             for(int t=0;t<pause;++t) {g.input(me,{});g.tick();}
         assert(g.land.open(p.at,c.has(Winch)));
     }
+    assert(arrived);
     if(journey==checks::Itinerary::Field)
     {
         assert(c.done(0) && c.has(Winch) && c.paid==1 && c.trained(Skill::Wayfinding));
@@ -96,9 +99,18 @@ void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pau
             assert(c.done(18) && !c.stock[Battery] && c.stock[Heater]==1);
             assert(c.deliveries>=15 && c.stock[Coat] && (c.signal&0x3000)==0x3000);
             assert(!augerAlive(again.land,again.state) && unlocked(again.state.camp,7));
+            if(freight)
+            {
+                assert(c.done(22) && !c.stock[FreightSeal] && !p.bag.count[FreightSeal]);
+                assert(c.deliveries>=16 && c.stock[Spool]>=3 && unlocked(again.state.camp,9));
+                assert(!liveCount(again.land,again.state.camp) && !weigherAlive(again.land,again.state));
+                assert(distance(p.at,landing(9))<1.f);
+            }
+            else if(skip==0 && pause==0)
+                drive(0,checks::Itinerary::Market,7,out);
         }
     }
-    assert(c.deliveries>=13 && shots>200 && rises>=10 && menuActions>=25);
+    assert(c.deliveries>=13 && shots>(carry?20:200) && rises>=10 && menuActions>=25);
     std::printf("Voyage complete after %d frames. %d exchanges from real menus, %d captured milestones, %d kills. Skip %d.\n",
                 g.state.frame,menuActions,rises,p.kills,skip);
 }
@@ -113,4 +125,7 @@ int main()
     drive(0,checks::Itinerary::Winter);
     drive(29,checks::Itinerary::Winter);
     for(int wait:{7,21,30}) drive(0,checks::Itinerary::Winter,wait);
+    drive(0,checks::Itinerary::Tollwater);
+    drive(29,checks::Itinerary::Tollwater);
+    for(int wait:{7,21,30}) drive(0,checks::Itinerary::Tollwater,wait);
 }

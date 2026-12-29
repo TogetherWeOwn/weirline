@@ -141,6 +141,10 @@ bool UReachAudio::Open(const FString& Path)
     if(GetWorld()->AllowAudioPlayback()) Start();
     return true;
 }
+int32 UReachAudio::ClipCount() const
+{
+    return Feed?Feed->Bank.Num():0;
+}
 void UReachAudio::Report() const
 {
     if(Feed) UE_LOG(LogTemp,Display,TEXT("Reach stereo frames=%lld active=%lld panned=%lld"),

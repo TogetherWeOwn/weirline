@@ -44,7 +44,7 @@ inline Order key(Button b,int id=0) { return {Status::Press,{},b,id}; }
 inline Order image(const char* label) { return {Status::Capture,{},Button::Close,0,label}; }
 inline Order fail(const char* why) { return {Status::Failed,{},Button::Close,0,why}; }
 
-enum class Itinerary { Turbine, Coast, Field, Winter };
+enum class Itinerary { Turbine, Coast, Field, Winter, Tollwater, Market };
 class Voyage
 {
     enum class Kind { Visit, Push, Photo };
@@ -63,7 +63,7 @@ class Voyage
     bool arrival=false;
     bool ambush=false;
     bool fight=false;
-    bool crossing=false, lighthouse=false, drilling=false;
+    bool crossing=false, lighthouse=false, drilling=false, weighbridge=false;
     const Itinerary journey;
 
     void go(const char* name) { schedule.push_back({Kind::Visit,name}); }
@@ -81,6 +81,26 @@ class Voyage
         go(cache);
         push(Button::TakeAll,0);
         go(lift);
+    }
+    void freight()
+    {
+        go("Contract board");push(Button::Accept,22);
+        supplies(16,16);
+        craft(RifleAmmo);
+        for(int i=1;i<16;++i) push(Button::Make,RifleAmmo);
+        go("Home locker");
+        if(journey==Itinerary::Market) push(Button::Equip,Automatic);
+        push(Button::Withdraw,Helm);
+        for(int i=0;i<8;++i) push(Button::PackStack,RifleAmmo);
+        go("Slipway");photo("skiffs");push(Button::Travel,8);photo("quay");
+        go("Rail fitter's roll");photo("supply");push(Button::TakeAll,0);
+        go("Canal breaker");photo("canal");
+        go("Arcade breaker");photo("arcade");
+        go("Freight breaker");photo("freight");
+        go("Bonded safe");photo("safeopen");push(Button::TakeAll,0);photo("seal");
+        go("Dispatch hoist");photo("banked");
+        go("Contract board");push(Button::Submit,22);photo("released");
+        go("Slipway");push(Button::Travel,9);photo("dispatch");
     }
     void onward(int frame)
     {
@@ -179,12 +199,19 @@ class Voyage
             drilling=true;
             o.status=Status::Capture;o.sample="auger";
         }
+        else if(!weighbridge && land.spawns[enemy].type==Hostile::Weighmaster &&
+                s.threats[enemy].stance==Stance::Windup)
+        {
+            weighbridge=true;
+            o.status=Status::Capture;o.sample="weigher";
+        }
         return o;
     }
 public:
     int step=0;
     explicit Voyage(Itinerary destination=Itinerary::Turbine) : journey(destination)
     {
+        if(journey==Itinerary::Market) {freight();return;}
         go("Contract board");photo("contracts");push(Button::Accept,0);
         load("Line crew's trunk");
         go("Contract board");push(Button::Submit,0);
@@ -270,6 +297,7 @@ public:
         go("Summit tram");photo("coldhome");
         go("Contract board");push(Button::Submit,18);photo("finish");
         go("Home locker");push(Button::Detach,Stock);photo("outfitted");
+        if(journey==Itinerary::Tollwater) {push(Button::Attach,Stock);freight();}
     }
     Order next(const Land& land,const State& s,int me)
     {
@@ -281,7 +309,11 @@ public:
             if(journey==Itinerary::Field)
                 return (s.camp.paid&1) && s.camp.trained(Skill::Wayfinding) ?
                     Order{Status::Done}:fail("fieldwork");
-            const bool climbed=journey!=Itinerary::Winter ||
+            const bool market=journey==Itinerary::Tollwater || journey==Itinerary::Market;
+            if(market && (!unlocked(s.camp,9) || !s.camp.done(22) || liveCount(land,s.camp) ||
+                          weigherAlive(land,s.camp) || p.bag.count[FreightSeal] || s.camp.stock[FreightSeal] ||
+                          distance(p.at,landing(9))>1.f)) return fail("freight");
+            const bool climbed=(!market && journey!=Itinerary::Winter) ||
                 (s.camp.done(18) && unlocked(s.camp,7) && !augerAlive(land,s) && !s.camp.stock[Battery]);
             const bool destination=journey!=Itinerary::Turbine ? s.camp.done(13) && unlocked(s.camp,5) && !lamplighterAlive(land,s)
                                              && !s.camp.stock[Key] : s.camp.stock[Key]>0;

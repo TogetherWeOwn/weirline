@@ -398,7 +398,8 @@ void AReachHUD::Sprites()
             const bool bMarket=Kind>=R::Hostile::FloodDog;
             const bool bBoss=R::boss(Kind);
             const bool bWarn=F.stance==R::Stance::Windup;
-            const float Size=bBoss?4.45f:Kind==R::Hostile::Ox?3.9f:(Kind==R::Hostile::Brute || Kind==R::Hostile::Rockback)?3.25f:
+            const float Size=bBoss?4.45f:Kind==R::Hostile::Ox?3.9f:
+                (Kind==R::Hostile::Brute || Kind==R::Hostile::Rockback || Kind==R::Hostile::Breaker)?3.25f:
                 Kind==R::Hostile::Skitter?1.95f:2.55f;
             const int32 Offset=bMarket?int32(R::Hostile::FloodDog):bFrost?int32(R::Hostile::Lynx):bShore?int32(R::Hostile::Hound):0;
             const auto At=*Visuals.threat(I);

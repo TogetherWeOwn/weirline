@@ -87,7 +87,7 @@ void AReachHUD::LoadAtlas()
         return;
     }
     bLoaded=true;
-    UE_LOG(LogTemp,Display,TEXT("Reach artwork loaded layers=%d audio=32"),Atlas.Num());
+    UE_LOG(LogTemp,Display,TEXT("Reach artwork loaded layers=%d audio=%d"),Atlas.Num(),Sound->ClipCount());
 }
 void AReachHUD::Fill(float X,float Y,float Width,float Height,FLinearColor Tint)
 {

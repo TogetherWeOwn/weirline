@@ -87,6 +87,10 @@ struct FReachDrive
         if(R::zone(P.at)==R::Zone::Glacier)
             UE_LOG(LogTemp,Display,TEXT("Reach cold %s warmth=%.1f steam=%d fire=%d cell=%d layer=%d"),
                 Label,P.warmth,PC.Snapshot()->heat.pressure,PC.Snapshot()->heat.fires[3],P.bag.count[R::Battery],P.bag.count[R::Coat]);
+        if(R::zone(P.at)==R::Zone::Tollwater || Camp.stock[R::FreightSeal] || Camp.done(22))
+            UE_LOG(LogTemp,Display,TEXT("Reach freight %s live=%d boss=%d seal=%d bonded=%d dispatch=%d"),
+                Label,R::liveCount(PC.Geography(),Camp),int(R::weigherAlive(PC.Geography(),Camp)),
+                P.bag.count[R::FreightSeal],Camp.stock[R::FreightSeal],int(R::unlocked(Camp,9)));
         if(Images) FScreenshotRequest::RequestScreenshot(Folder/(FString(Label)+TEXT(".png")),false,false);
         Step();
     }
@@ -121,6 +125,7 @@ struct FReachDrive
         {
             using Route=R::checks::Itinerary;
             Course=MakeUnique<R::checks::Voyage>(Trial==TEXT("field")?Route::Field:
+                Trial==TEXT("tollwater")?Route::Tollwater:Trial==TEXT("market")?Route::Market:
                 Trial==TEXT("coast")?Route::Coast:Trial==TEXT("winter")?Route::Winter:Route::Turbine);
         }
         const auto& S=*PC.Snapshot();
@@ -234,7 +239,8 @@ struct FReachDrive
         if(Done) return;
         Age+=Seconds;
         Total+=Seconds;
-        if((Trial==TEXT("voyage") || Trial==TEXT("coast") || Trial==TEXT("field") || Trial==TEXT("winter") || CrewCount) && Phase>0)
+        if((Trial==TEXT("voyage") || Trial==TEXT("coast") || Trial==TEXT("field") || Trial==TEXT("winter") ||
+           Trial==TEXT("tollwater") || Trial==TEXT("market") || CrewCount) && Phase>0)
         {
             if(Total>(CrewCount?110.f:1100.f)) {Exit(PC,false);return;}
             if(!FScreenshotRequest::IsScreenshotRequested()) SteerTrip(PC);
@@ -326,7 +332,9 @@ void AReachController::BeginDrive()
        !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Profile) || !Profile.Contains(TEXT("ReachCheck-"))) return;
     const int32 Count=Trial==TEXT("quartet")?4:
         (Trial==TEXT("pair") || Trial==TEXT("rescue") || Trial==TEXT("retrieve"))?2:0;
-    if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("coast") && Trial!=TEXT("field") && Trial!=TEXT("winter") && Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("armory") && Trial!=TEXT("cargo") && Trial!=TEXT("resume")) return;
+    if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("coast") && Trial!=TEXT("field") && Trial!=TEXT("winter") &&
+       Trial!=TEXT("tollwater") && Trial!=TEXT("market") && Trial!=TEXT("trip") && Trial!=TEXT("boot") &&
+       Trial!=TEXT("armory") && Trial!=TEXT("cargo") && Trial!=TEXT("resume")) return;
     Drive=MakeShared<FReachDrive>();
     Drive->Trial=Trial;
     Drive->CrewCount=Count;
