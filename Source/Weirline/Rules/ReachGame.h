@@ -35,6 +35,7 @@ struct Species
 const Weapon& weapon(int id);
 const Species& species(Hostile id);
 int magazine(const Camp& camp,int id);
+int cacheSupply(int group,int item);
 const char* activity(Task task);
 const char* weather(int day);
 float sunlight(int frame,int day);

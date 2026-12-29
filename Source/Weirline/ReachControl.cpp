@@ -135,8 +135,8 @@ void AReachController::Choose(int32 Side)
     switch(Op.kind)
     {
     case R::Local::Action: Send(Op.button,Op.arg); return;
-    case R::Local::Pin:
-        Pin=Pin==Op.arg?-1:Op.arg;
+    case R::Local::Pin:case R::Local::TrackContract:case R::Local::TrackRecipe:
+        RouteFocus=RouteFocus.matches(Op)?R::Focus{}:R::Focus{Op.kind,Op.arg};
         Send(R::Button::Close);
         return;
     case R::Local::Swap: bMirror=!bMirror;FlushPressedKeys();break;
@@ -285,6 +285,7 @@ void AReachController::PlayerTick(float DeltaSeconds)
     Super::PlayerTick(DeltaSeconds);
     if(!IsLocalController() || !Self()) return;
     const auto Page=Self()->panel;
+    if(RouteFocus.method!=R::Local::None && !RouteFocus.active(*Snapshot())) RouteFocus={};
     if(Page!=LastPage)
     {
         LastPage=Page;

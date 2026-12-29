@@ -87,7 +87,8 @@ private:
     float PadDead=.19f;
     float PointerX=0,PointerY=0;
     float AxisX=0,AxisY=0,LookX=0,LookY=0,LT=0,RT=0;
-    int32 Choice=0,Pane=0,Pin=-1;
+    int32 Choice=0,Pane=0;
+    Weirline::Reach::Focus RouteFocus{};
     int32 Confirm=-1;
     float ConfirmTime=0;
     Weirline::Reach::Page LastPage=Weirline::Reach::Page::Field;

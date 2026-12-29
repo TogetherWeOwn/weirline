@@ -45,49 +45,126 @@ const char* verb(Site kind)
     }
     return "";
 }
-int objective(const Land& land,const State& s,int who)
+bool Focus::active(const State& s) const
+{
+    if(method==Local::Pin) return id>=0;
+    if(method==Local::TrackContract) return id>=0 && id<int(jobs().size()) && s.camp.signedUp(id);
+    return method==Local::TrackRecipe && plan(id) && !s.camp.has(id);
+}
+
+namespace
+{
+float travel(Vec a,Vec b,bool span)
+{
+    if((a.x-80)*(b.x-80)>=0) return distance(a,b);
+    auto through=[&](float y){return distance(a,{80,y})+distance(b,{80,y});};
+    float around=std::min(through(20),through(107));
+    return span?std::min(through(84),around):around;
+}
+
+struct Directions
+{
+    const Land& land;
+    const Camp& camp;
+    const Runner& p;
+    Zone area;
+    int nearest(Site kind,int group=-1,int material=-1) const
+    {
+        float best=1e6f;
+        int choice=-1;
+        for(int i=0;i<int(land.sites.size());++i)
+        {
+            const auto& t=land.sites[i];
+            if(t.kind!=kind || zone(t.at)!=area || (group>=0 && t.group!=group)) continue;
+            if(kind==Site::Cache && ((camp.visited&bit(i)) ||
+               (material>=0 && !cacheSupply(t.group,material)) ||
+               (t.group==10 && !(camp.signal&bit(6))))) continue;
+            const float length=travel(p.at,t.at,camp.has(Winch));
+            if(length<best) {best=length;choice=i;}
+        }
+        return choice;
+    }
+    int hoist() const { return nearest(Site::Mooring); }
+    int deeper() const
+    {
+        if(area==Zone::Lowlands) return nearest(Site::Ladder);
+        if(area==Zone::Condenser)
+        {
+            for(int i:{4,5}) if(!(camp.signal&bit(i))) return nearest(Site::Beacon,i);
+            return nearest(Site::Ladder,1);
+        }
+        if(!(camp.signal&bit(6))) return nearest(Site::Engine);
+        int chest=nearest(Site::Cache,10);
+        return chest>=0?chest:hoist();
+    }
+    int supplies(int id) const
+    {
+        if(p.bag.count[id]) return hoist();
+        if(id==Core) return deeper();
+        const int inArea=nearest(Site::Cache,-1,id);
+        if(inArea>=0) return inArea;
+        if(area!=Zone::Lowlands) return hoist();
+        for(int i=0;i<int(land.sites.size());++i)
+        {
+            const auto& t=land.sites[i];
+            if(t.kind==Site::Cache && zone(t.at)!=area && t.group!=10 &&
+               !(camp.visited&bit(i)) && cacheSupply(t.group,id)) return deeper();
+        }
+        return nearest(onShelf(id)?Site::Trader:Site::Store);
+    }
+    int assembly(int item) const
+    {
+        const auto* recipe=plan(item);
+        while(recipe && recipe->requiresKit>=0 && !camp.has(recipe->requiresKit)) recipe=plan(recipe->requiresKit);
+        if(!recipe) return -1;
+        for(const auto& part:{recipe->one,recipe->two})
+            if(camp.stock[part.kind]<part.amount && p.bag.count[part.kind]) return hoist();
+        for(const auto& part:{recipe->one,recipe->two})
+            if(camp.stock[part.kind]<part.amount) return supplies(part.kind);
+        return area==Zone::Lowlands?nearest(Site::Workbench):hoist();
+    }
+    int contract(int j) const
+    {
+        auto need=jobs()[j].delivery;
+        if(camp.stock[need.kind]>=need.amount) return area==Zone::Lowlands?nearest(Site::Orders):hoist();
+        if(need.kind==Core && !p.bag.count[Core] && !camp.has(Dynamo)) return assembly(Dynamo);
+        return supplies(need.kind);
+    }
+};
+}
+
+int objective(const Land& land,const State& s,int who,Focus focus)
 {
     const Camp& c=s.camp;
-    auto& p=s.crew[who];
-    if(!p.bag.empty())
+    const auto& p=s.crew[who];
+    const auto area=zone(p.at);
+    const Directions d{land,c,p,area};
+    if(focus.active(s))
     {
-        int index=-1;
-        float best=1e5f;
-        for(int i=0;i<int(land.sites.size());++i)
-        {
-            auto& site=land.sites[i];
-            if(zone(site.at)!=zone(p.at) || site.kind!=Site::Mooring) continue;
-            const float length=distance(p.at,site.at);
-            if(length<best) { best=length; index=i; }
-        }
-        return index;
+        if(focus.method==Local::Pin && focus.id<int(land.sites.size()) && zone(land.sites[focus.id].at)==area)
+            return focus.id;
+        if(focus.method==Local::TrackContract) return d.contract(focus.id);
+        if(focus.method==Local::TrackRecipe) return d.assembly(focus.id);
     }
-    if(!c.has(Winch))
+    if(p.bag.count[Core] || p.bag.slots()>=p.bag.pockets(c) ||
+       5*p.bag.weight()>=4*p.bag.capacity(c)) return d.hoist();
+    if(area==Zone::PressureVault) return c.has(Dynamo)?d.deeper():d.hoist();
+    if(area==Zone::Condenser)
     {
-        if(c.stock[Cable] && c.stock[Scrap]>=2) return findSite(land,Site::Workbench);
-        for(int i=0;i<int(land.sites.size());++i)
-        {
-            const auto& site=land.sites[i];
-            if(site.kind==Site::Cache && site.group==0 && !(c.visited&bit(i))) return i;
-        }
-        return findSite(land,Site::Store);
+        if(p.bag.count[Valve] && !c.has(Dynamo)) return d.hoist();
+        if((c.signal&48)!=48 || c.has(Dynamo)) return d.deeper();
+        return c.stock[Valve]?d.hoist():d.supplies(Valve);
     }
-    if(zone(p.at)==Zone::Condenser)
-    {
-        if(!(c.signal&bit(4))) return findSite(land,Site::Beacon,4);
-        if(!(c.signal&bit(5))) return findSite(land,Site::Beacon,5);
-        if(!c.has(Dynamo)) return findSite(land,Site::Cache,9);
-        return findSite(land,Site::Ladder,1);
-    }
-    if(zone(p.at)==Zone::PressureVault) return findSite(land,Site::Engine);
-    if(c.has(Dynamo) && !(c.signal&bit(6))) return findSite(land,Site::Ladder);
-    if(!c.accepted && !c.done(12)) return findSite(land,Site::Orders);
+    if(!c.has(Winch)) return d.assembly(Winch);
     for(int j=0;j<int(jobs().size());++j)
-        if(c.signedUp(j))
-        {
-            const auto item=jobs()[j].delivery;
-            if(c.stock[item.kind]>=item.amount) return findSite(land,Site::Orders);
-        }
+        if(c.signedUp(j) && c.stock[jobs()[j].delivery.kind]>=jobs()[j].delivery.amount)
+            return d.nearest(Site::Orders);
+    for(int j=0;j<int(jobs().size());++j)
+        if(c.signedUp(j)) return d.contract(j);
+    for(int i=Cable;i<=Chip;++i) if(p.bag.count[i]) return d.hoist();
+    if(!c.done(12) && c.has(Dynamo) && !(c.signal&bit(6))) return d.deeper();
+    if(!c.done(12)) return d.nearest(Site::Orders);
+    for(int k=1;k<=3;++k) if(!unlocked(c,k)) return d.nearest(Site::Beacon,k);
     return -1;
 }
 Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& prefs)
@@ -120,7 +197,7 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             Option take;
             if(!c.done(j) && !readonly) take=c.signedUp(j)?action("Deliver",Button::Submit,j):action("Accept",Button::Accept,j);
             add({job.delivery.kind,job.title,c.done(j)?"PAID":c.signedUp(j)?need(c,job.delivery):marks(job.reward),
-                job.hint,take,{},-1,j});
+                job.hint,take,c.signedUp(j)?Option{"Track job",Local::TrackContract,Button::Close,j}:Option{},-1,j});
         }
     };
     switch(p.panel)
@@ -178,7 +255,7 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             const bool locked=recipe.requiresKit>=0 && !c.has(recipe.requiresKit);
             const bool funded=c.stock[recipe.one.kind]>=recipe.one.amount && c.stock[recipe.two.kind]>=recipe.two.amount;
             add({i,good(i).name,c.has(i)?"BUILT":locked?"LOCKED":funded?"READY":"NEED PARTS",
-                good(i).use,c.has(i)?Option{}:action("Craft",Button::Make,i),{},i});
+                good(i).use,c.has(i)?Option{}:action("Craft",Button::Make,i),c.has(i)?Option{}:Option{"Find parts",Local::TrackRecipe,Button::Close,i},i});
         }
         break;
     case Page::Orders:
@@ -229,6 +306,7 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
         {
             add({Winch,"Restore the bridge","01","Walk east from Ropewalk. Search the line crew's trunk. Carry one line and two scrap to the hoist. Craft the winch west of the compass rose."});
             add({Ticket,"Take contracts","02","Accept work at either board. Deliver from the locker for marks, renown and supplies. Marks pay for provisions."});
+            add({Compass,"Follow a job or recipe","ROUTE","At the bench, select Find parts. At the board or in your Journal, track a signed job. Choose the same route again to clear it."});
             add({Bench,"Build the machine table","03","Look for gears in barge holds. Craft a machine table, then a salt kiln. Gear is fitted automatically. Choose a weapon from Equipment."});
             add({Radio,"Open the skiff routes","04","Activate three surface relays. Leave from the skiff south of the lodge. A receiver reveals nearby patrols on your chart."});
             add({Valve,"Open the pressure doors","05","Ride the lift at Kiln Row. Activate both switches inside the condenser. Recover a valve. A service shaft takes you home."});

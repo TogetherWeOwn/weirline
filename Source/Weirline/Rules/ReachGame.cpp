@@ -48,6 +48,12 @@ int magazine(const Camp& camp,int id)
     const int base=weapon(id).capacity;
     return base+((camp.has(Magazine) && id!=Scattergun)?(base+2)/3:0);
 }
+int cacheSupply(int group,int item)
+{
+    if(!inRange(group,std::size(Supply))) return 0;
+    for(const auto& part:Supply[group]) if(part.kind==item) return part.amount;
+    return 0;
+}
 const char* activity(Task task)
 {
     switch(task)

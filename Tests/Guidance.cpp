@@ -1,0 +1,91 @@
+#include "ReachMenu.h"
+#include <cassert>
+#include <cstdio>
+using namespace Weirline::Reach;
+
+int main()
+{
+    Land l;
+    State s;
+    auto& p=s.crew[0];
+    Camp& c=s.camp;
+    p.here=true;
+    auto goal=[&]()->const Station&
+    {
+        const int i=objective(l,s,0);
+        assert(i>=0 && i<int(l.sites.size()));
+        return l.sites[i];
+    };
+    p.at={304,28};
+    p.bag.count[RifleAmmo]=64;
+    c.built|=bit(Winch)|bit(Furnace)|bit(Bench)|bit(Dynamo);
+    c.accepted=bit(12);
+    c.signal=48;
+    assert(goal().kind==Site::Engine);
+    c.signal=112;
+    assert(goal().kind==Site::Cache && goal().group==10);
+    p.bag.count[Core]=1;
+    assert(goal().kind==Site::Mooring);
+    p.at=Sump;
+    assert(goal().kind==Site::Mooring);
+    p.bag.count[Core]=0;
+    c.signal=0;
+    assert(goal().kind==Site::Beacon && goal().group==4);
+    c.signal=16;
+    assert(goal().group==5);
+    c.signal=48;
+    assert(goal().kind==Site::Ladder && goal().group==1);
+    p.at=Home;
+    c.stock[Core]=1;
+    assert(goal().kind==Site::Orders);
+    c={};
+    p.bag={};
+    p.bag.count[Wrap]=1;
+    assert(goal().kind==Site::Cache && goal().group==0);
+    c.built|=bit(Winch);
+    c.accepted=bit(5);
+    assert(goal().kind==Site::Cache);
+    auto first=objective(l,s,0);
+    c.visited|=bit(first);
+    assert(objective(l,s,0)!=first);
+    p.bag.count[Cell]=2;
+    assert(goal().kind==Site::Mooring);
+    p.bag={};
+    c.stock[Cell]=2;
+    p.at={134,75};
+    assert(goal().kind==Site::Orders && goal().at.x>120);
+    p.at=Home;
+    c={};
+    c.built|=bit(Winch);
+    p.panel=Page::Bench;
+    Focus assembly{Local::TrackRecipe,Dynamo};
+    auto book=menu(l,s,0,0,{});
+    bool canTrack=false;
+    for(const auto& row:book.rows) if(assembly.matches(row.secondary)) canTrack=true;
+    assert(canTrack && assembly.active(s));
+    auto tracked=[&](Focus f)->const Station&
+    {
+        const int i=objective(l,s,0,f);
+        assert(i>=0 && i<int(l.sites.size()));
+        return l.sites[i];
+    };
+    assert(tracked(assembly).kind==Site::Cache && cacheSupply(tracked(assembly).group,Scrap));
+    c.stock[Scrap]=3; c.stock[Cog]=1;
+    assert(tracked(assembly).kind==Site::Workbench);
+    c.built|=bit(Bench)|bit(Furnace);
+    assert(tracked(assembly).kind==Site::Ladder);
+    p.at=Sump;
+    assert(tracked(assembly).kind==Site::Cache && cacheSupply(tracked(assembly).group,Valve));
+    c.built|=bit(Dynamo);
+    assert(!assembly.active(s));
+    p.at=Home; p.panel=Page::Bag;
+    c.accepted=bit(1)|bit(5);
+    Focus job{Local::TrackContract,5};
+    const auto journal=menu(l,s,0,2,{});
+    assert(journal.rows.size()==2 && job.matches(journal.rows.back().secondary));
+    assert(cacheSupply(tracked(job).group,Cell));
+    c.accepted=bit(1);
+    assert(!job.active(s));
+    assert(cacheSupply(tracked(job).group,Spirit));
+    std::puts("Spare supplies do not end a trip. Select available sites and show both pressure switches, the turbine and exit in sequence.");
+}

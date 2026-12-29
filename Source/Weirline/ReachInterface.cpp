@@ -20,9 +20,7 @@ FString ItemName(int32 Id) {return Words(R::good(Id).name);}
 }
 int32 AReachHUD::Mark() const
 {
-    const auto Pin=Operator->Pin;
-    return Pin>=0 && Pin<int32(Land->sites.size()) &&
-        R::zone(Land->sites[Pin].at)==R::zone(Walker->at)?Pin:R::objective(*Land,*Snapshot,MySeat);
+    return R::objective(*Land,*Snapshot,MySeat,Operator->RouteFocus);
 }
 void AReachHUD::Compass()
 {
@@ -93,13 +91,22 @@ void AReachHUD::Guidance()
     for(auto Pt:Route){Range+=R::distance(Prev,Pt);Prev=Pt;}
     if(Route.IsEmpty()) Range=R::distance(Walker->at,Site.at);
     const float Left=26,Top=106;
-    const bool Manual=Operator->Pin==Goal;
+    const auto Focus=Operator->RouteFocus;
+    const bool Manual=Focus.method==R::Local::Pin && Focus.id==Goal;
+    FString Heading;
+    if(Manual) Heading=TEXT("MARKED");
+    else if(Site.kind==R::Site::Mooring) Heading=TEXT("SECURE YOUR PACK");
+    else if(Focus.method==R::Local::TrackContract && Focus.active(*Snapshot))
+        Heading=Words(R::jobs()[Focus.id].title).ToUpper();
+    else if(Focus.method==R::Local::TrackRecipe && Focus.active(*Snapshot))
+        Heading=ItemName(Focus.id).ToUpper();
+    else Heading=TEXT("SUGGESTED");
     const auto Line=Words(Site.name);
     const auto Meters=Number(FMath::RoundToInt(Range))+TEXT(" m");
     const auto Color=Manual?Aqua:Gold;
     PaneBox(Left,Top,300,65,.89f);
     Fill(Left,Top,3.5f,65,Color);
-    Label(Manual?TEXT("MARKED"):Site.kind==R::Site::Mooring?TEXT("SECURE YOUR PACK"):TEXT("SUGGESTED"),
+    Label(Heading,
         Left+16,Top+10,13,Color,1,0,180,1.65f);
     Label(Meters,Left+284,Top+9,16,Color,1,1);
     Label(Line,Left+16,Top+32,21,Milk,1,0,263);
@@ -335,11 +342,12 @@ void AReachHUD::Details(const R::Row& Item,float X,float Y,float Width,float Hei
     {
         const auto& Job=R::jobs()[Item.job];
         auto Delivery=Job.delivery;
-        Label(TEXT("FROM THE LOCKER"),X+30,Top,14,Gold,1,0,Width-60,1.4f);
+        const bool Paid=C.done(Item.job);
+        Label(Paid?TEXT("DELIVERED"):TEXT("FROM THE LOCKER"),X+30,Top,14,Gold,1,0,Width-60,1.4f);
         Top+=24;
-        PartLine(Delivery.kind,Number(C.stock[Delivery.kind])+TEXT("   /   ")+Number(Delivery.amount),
-                 C.stock[Delivery.kind]>=Delivery.amount?Aqua:Vermilion);
-        Label(TEXT("REWARD    /    ")+Number(Job.reward)+TEXT(" MARKS"),X+30,Top,14,Gold,1,0,Width-60,1.4f);
+        PartLine(Delivery.kind,Paid?TEXT("x ")+Number(Delivery.amount):Number(C.stock[Delivery.kind])+TEXT("   /   ")+Number(Delivery.amount),
+                 Paid || C.stock[Delivery.kind]>=Delivery.amount?Aqua:Vermilion);
+        Label(FString(Paid?TEXT("PAID    /    "):TEXT("REWARD    /    "))+Number(Job.reward)+TEXT(" MARKS"),X+30,Top,14,Gold,1,0,Width-60,1.4f);
         Top+=24;
         PartLine(Job.bonus.kind,TEXT("+ ")+Number(Job.bonus.amount),Gold);
     }
@@ -442,7 +450,8 @@ void AReachHUD::Window()
         auto Accent=Confirm?Vermilion:Side?Ink(0x2B4446):Gold;
         Fill(BtnX,BtnY,ButtonWidth,49,Accent);
         const auto Key=Side?(Pad?TEXT("X"):TEXT("R")):(Pad?TEXT("A"):TEXT("ENTER"));
-        const auto Caption=Confirm?FString(TEXT("CONFIRM")):Words(Op.label).ToUpper();
+        const auto Caption=Confirm?FString(TEXT("CONFIRM")):
+            PC.RouteFocus.matches(Op)?FString(TEXT("CLEAR ROUTE")):Words(Op.label).ToUpper();
         Label(FString(Key)+TEXT("    ")+Caption,BtnX+ButtonWidth*.5f,BtnY+16,17,Side && !Confirm?Milk:Coal,1,.5f,ButtonWidth-21,.65f);
         Hits.Add({BtnX,BtnY,ButtonWidth,49,Side,2});
     }

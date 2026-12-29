@@ -4,7 +4,7 @@
 
 namespace Weirline::Reach
 {
-enum class Local { None, Action, Pin, Swap, Sprint, Assist, Deadzone, Zoom, Audio, Quit };
+enum class Local { None, Action, Pin, TrackContract, TrackRecipe, Swap, Sprint, Assist, Deadzone, Zoom, Audio, Quit };
 struct Option
 {
     std::string label;
@@ -32,6 +32,13 @@ struct Preferences
     int dead=19, zoom=100;
 };
 Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& prefs);
-int objective(const Land& land,const State& s,int who);
+struct Focus
+{
+    Local method=Local::None;
+    int id=-1;
+    bool matches(const Option& o) const {return method==o.kind && method!=Local::None && id==o.arg;}
+    bool active(const State& s) const;
+};
+int objective(const Land& land,const State& s,int who,Focus focus={});
 const char* verb(Site kind);
 }
