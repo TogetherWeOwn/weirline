@@ -9,7 +9,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "ReachHUD.h"
-#include "Checks/ReachVoyage.h"
+#include "Checks/ReachCrewTrip.h"
 #include "UnrealClient.h"
 
 namespace R=Weirline::Reach;
@@ -99,22 +99,26 @@ struct FReachDrive
         UKismetSystemLibrary::QuitGame(&PC,&PC,EQuitPreference::Quit,false);
     }
     TUniquePtr<R::checks::Voyage> Course;
+    TUniquePtr<R::checks::CrewTrip> Relay;
+    int32 CrewCount=0;
     int32 SeenFrame=-1;
     double LastPress=-1;
     void SteerTrip(AReachController& PC)
     {
-        if(!Course) Course=MakeUnique<R::checks::Voyage>();
+        if(CrewCount && !Relay) Relay=MakeUnique<R::checks::CrewTrip>();
+        if(!CrewCount && !Course) Course=MakeUnique<R::checks::Voyage>();
         const auto& S=*PC.Snapshot();
         if(SeenFrame==S.frame) return;
         SeenFrame=S.frame;
         if(FPlatformTime::Seconds()-LastPress<.082) {PC.Transmit({});return;}
-        const auto Next=Course->next(PC.Geography(),S,PC.Seat());
+        const auto Next=CrewCount?Relay->next(PC.Geography(),S,PC.Seat(),CrewCount):Course->next(PC.Geography(),S,PC.Seat());
+        const int32 Progress=CrewCount?Phase:Course->step;
         using Status=R::checks::Status;
         if(Next.status==Status::Done) {Exit(PC,true);return;}
         if(Next.status==Status::Failed)
         {
             UE_LOG(LogTemp,Error,TEXT("Reach cannot finish step=%d reason=%s note=%s"),
-                Course->step,UTF8_TO_TCHAR(Next.sample),UTF8_TO_TCHAR(PC.Self()->note.c_str()));
+                Progress,UTF8_TO_TCHAR(Next.sample),UTF8_TO_TCHAR(PC.Self()->note.c_str()));
             Exit(PC,false);return;
         }
         PC.Transmit(Next.steer);
@@ -122,9 +126,13 @@ struct FReachDrive
         if(Next.status!=Status::Press) return;
         LastPress=FPlatformTime::Seconds();
         UE_LOG(LogTemp,Display,TEXT("Reach course step=%d action=%d id=%d revision=%d frame=%d"),
-            Course->step,int(Next.key),Next.value,S.camp.revision,S.frame);
+            Progress,int(Next.key),Next.value,S.camp.revision,S.frame);
         switch(Next.key)
         {
+        case R::Button::TakeAll:
+            if(CrewCount) PC.Send(R::Button::TakeAll);
+            else Press(PC,EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom);
+            break;
         case R::Button::Use:Press(PC,EKeys::E,EKeys::Gamepad_FaceButton_Bottom);break;
         case R::Button::Close:Press(PC,EKeys::Escape,EKeys::Gamepad_FaceButton_Right);break;
         case R::Button::Melee:Press(PC,EKeys::V,EKeys::Gamepad_RightShoulder);break;
@@ -152,9 +160,9 @@ struct FReachDrive
         if(Done) return;
         Age+=Seconds;
         Total+=Seconds;
-        if(Trial==TEXT("voyage") && Phase>0)
+        if((Trial==TEXT("voyage") || CrewCount) && Phase>0)
         {
-            if(Total>1100) {Exit(PC,false);return;}
+            if(Total>(CrewCount?110.f:1100.f)) {Exit(PC,false);return;}
             if(!FScreenshotRequest::IsScreenshotRequested()) SteerTrip(PC);
             return;
         }
@@ -217,9 +225,11 @@ void AReachController::BeginDrive()
     FString Trial,Profile;
     if(!FParse::Value(FCommandLine::Get(),TEXT("ReachProof="),Trial) ||
        !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Profile) || !Profile.Contains(TEXT("ReachCheck-"))) return;
-    if(Trial!=TEXT("voyage") && Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("resume")) return;
+    const int32 Count=Trial==TEXT("pair")?2:Trial==TEXT("quartet")?4:0;
+    if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("resume")) return;
     Drive=MakeShared<FReachDrive>();
     Drive->Trial=Trial;
+    Drive->CrewCount=Count;
     Drive->Pad=FParse::Param(FCommandLine::Get(),TEXT("ReachPad"));
     Drive->Images=FParse::Param(FCommandLine::Get(),TEXT("ReachImages"));
     Drive->Folder=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("ReachProof")/Trial);

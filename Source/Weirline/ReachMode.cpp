@@ -5,6 +5,8 @@
 #include "GameFramework/PlayerStart.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "ReachHUD.h"
 #include "SQLiteDatabase.h"
 #include "SQLitePreparedStatement.h"
@@ -114,6 +116,13 @@ void AReachMode::Logout(AController* Exiting)
         if(WorldGame) WorldGame->leave(PC->Seat());
         Crew.Remove(PC);
         UE_LOG(LogTemp,Display,TEXT("Reach left seat=%d crew=%d"),PC->Seat(),Crew.Num());
+#if !UE_BUILD_SHIPPING
+        FString Profile;
+        if(GetNetMode()==NM_DedicatedServer && Crew.IsEmpty() && PC->Seat()>=0 &&
+           FParse::Param(FCommandLine::Get(),TEXT("ReachCrewCheck")) &&
+           FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Profile) && Profile.Contains(TEXT("ReachCheck-")))
+            FPlatformMisc::RequestExit(false);
+#endif
     }
     Super::Logout(Exiting);
 }
