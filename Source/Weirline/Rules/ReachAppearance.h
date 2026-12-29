@@ -75,6 +75,29 @@ inline constexpr float tilt=.72f;
 inline constexpr float rise=.6939740629159f;
 inline constexpr float rigFeet=.828125f;
 inline constexpr float rigSpan=2.72f;
+inline int fixtureCell(const Land& land,const State& state,int owner,int site)
+{
+    const auto& s=land.sites[site];
+    const auto& rig=state.camp.rig;
+    if(s.kind==Site::Cache && s.group>=WestCradle && s.group<=RegulatorCradle)
+        return 8+cargoView(land,state,owner,site).tile-80;
+    if(s.kind==Site::Pump) return 23+(int(rig.drained)==s.group);
+    if(s.kind==Site::Socket) return 25+2*s.group+int(rig.fitted[s.group]);
+    return -1;
+}
+
+inline constexpr float fixtureWidth(int cell)
+{
+    return cell<23?2.54f:cell<25?3.5f:3.1f;
+}
+
+inline Vec fixtureLight(float east,float north,float height,int cell)
+{
+    const float u=.5f+east;
+    const float v=(cell<23?.887f:.868f)-tilt*north-rise*height;
+    return {(float(cell%8)+u)/8.f,(float(cell/8)+v)/4.f};
+}
+
 inline Vec modelLight(float east,float north,float height,int cell,int rows)
 {
     const float u=.5f+east/rigSpan;

@@ -24,7 +24,7 @@ void AReachHUD::BeginPlay()
     LoadAtlas();
     if(!bLoaded) return;
     Stage=GetWorld()->SpawnActor<AReachStage>();
-    if(!Stage || !Stage->Open(Atlas[int32(EReachInk::Span)]))
+    if(!Stage || !Stage->Open(Atlas[int32(EReachInk::Span)],Atlas[int32(EReachInk::DockGear)]))
     {
         bLoaded=false;
         Problem=TEXT("Check the installed crew models and lighting.");
@@ -129,12 +129,7 @@ void AReachHUD::Tile(EReachInk Which,int32 Id,float X,float Y,float Width,float 
         Id-=R::FreightSeal;
         Which=EReachInk::Port;
     }
-    if(Which==EReachInk::Cargo && Id>=80)
-    {
-        Id=8+Id-80;
-        Which=EReachInk::DockGear;
-    }
-    else if(Which==EReachInk::Cargo && Id>=64)
+    if(Which==EReachInk::Cargo && Id>=64)
     {
         Id=8+Id-64;
         Which=EReachInk::Port;
@@ -263,7 +258,7 @@ void AReachHUD::PrepareView(float Seconds)
     const auto Gap=Goal-Center;
     if(LastZone!=Area || Gap.size()>11) Center=Goal;
     else Center=Center+Gap*FMath::Clamp(Seconds*13.f,.04f,1.f);
-    if(!Stage->Follow(*Snapshot,Visuals,MySeat,Center,W/PPM,H/PPM))
+    if(!Stage->Follow(*Land,*Snapshot,Visuals,MySeat,Center,W/PPM,H/PPM))
     {
         Problem=TEXT("Check the installed landscape and equipment.");
         UE_LOG(LogTemp,Error,TEXT("Weirline stage load failed area=%d frame=%d"),Area,Snapshot->frame);

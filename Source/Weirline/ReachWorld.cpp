@@ -15,7 +15,7 @@ float ObjectWidth(int32 Id)
     constexpr float Widths[]={6,6,6,6,6,6,2,2,1.8f,1.7f,1,1,2,2,1,1,
         3,3,4,4,4,4,4,4,1.9f,1.7f,1.6f,2,2,2,2,1.55f,
         3.8f,2.4f,2.1f,2.45f,2.45f,3,2.55f,2.5f,4.7f,5,3,5,2.1f,5.5f,5,3};
-    if(Id>=R::DockArt) return Id==R::DockArt?3.5f:3.1f;
+    if(Id>=R::DockArt) return R::fixtureWidth(23+Id-R::DockArt);
     if(Id>=R::MarketArt) return Id==R::MarketArt+42?3.7f:2.9f;
     if(Id>=R::AlpineArt)
     {
@@ -162,7 +162,7 @@ void AReachHUD::FieldArt(int32 Id,R::Vec V,float Size,float Alpha)
     float X,Y;Place(V,X,Y);
     float Span=Size*PPM;
     if(Y+Span*.25f<0 || Y-Span>H || X+Span*.5f<0 || X-Span*.5f>W) return;
-    if(Id!=40)
+    if(Id!=40 && Id<R::DockArt)
     {
         const bool bStove=Id==R::AlpineArt+24 || Id==R::AlpineArt+25;
         const float Width=bStove?.30f:Id==31?.48f:Id==39?.42f:.63f;
@@ -173,8 +173,7 @@ void AReachHUD::FieldArt(int32 Id,R::Vec V,float Size,float Alpha)
     {
         const int32 Index=Id-R::DockArt;
         const float Top=Y-Span*.868f;
-        if(Y>AnchorY && AnchorY>Top+Span*.12f && FMath::Abs(X-AnchorX)<Span*.38f) Alpha*=.44f;
-        Tile(EReachInk::DockGear,23+Index,X-Span*.5f,Top,Span,Span,FLinearColor(1,1,1,Alpha));
+        Glow(X,Y-Span*.04f,Span*.49f,Ink(0x0C1618,.26f),1,.21f);
         const auto Light=Ink(Index%2?0x66E2BD:0xFE833E,.64f*Alpha);
         if(Index<2)
         {
@@ -232,10 +231,15 @@ void AReachHUD::Container(int32 SiteId,float X,float Y,float Size)
     const float Span=Size*PPM;
     const float Lift=Span*.887f;
     const float Alpha=FMath::Abs(AnchorX-X)<Span*.38f && Y>AnchorY && Y-AnchorY<Span*.69f?.39f:1.f;
-    Glow(X+Span*.092f,Y-Span*.081f,Span*.52f,Ink(0x0C1618,.74f*Alpha),1,.47f);
-    Glow(X,Y-Span*.041f,Span*.453f,Ink(0x090D0F,.9f*Alpha),1,.32f);
-    const float V=bEmpty?.68f:1.f;
-    Tile(EReachInk::Cargo,View.tile,X-Span*.5f,Y-Lift,Span,Span,FLinearColor(V,V,V,Alpha));
+    if(View.tile>=80)
+        Glow(X,Y-Span*.047f,Span*.47f,Ink(0x0C1618,.28f),1,.26f);
+    else
+    {
+        Glow(X+Span*.092f,Y-Span*.081f,Span*.52f,Ink(0x0C1618,.74f*Alpha),1,.47f);
+        Glow(X,Y-Span*.041f,Span*.453f,Ink(0x090D0F,.9f*Alpha),1,.32f);
+        const float V=bEmpty?.68f:1.f;
+        Tile(EReachInk::Cargo,View.tile,X-Span*.5f,Y-Lift,Span,Span,FLinearColor(V,V,V,Alpha));
+    }
     if((View.tile>=60 && View.tile<=62) || View.tile==79 || View.tile>=92)
     {
         const float Height=View.tile==92?.428f:View.tile==93?.408f:View.tile==94?.425f:.497f;
@@ -360,10 +364,9 @@ void AReachHUD::Sprites()
             const bool bLinked=(Snapshot->camp.signal&R::bit(12))!=0;
             const bool bEngaged=(Site.kind==R::Site::Source && (Snapshot->heat.pressure || bLinked)) ||
                 (Site.kind==R::Site::MastHead && bLinked) ||
-                (Site.kind==R::Site::Pump && int(Snapshot->camp.rig.drained)==Site.group) ||
-                (Site.kind==R::Site::Socket && Snapshot->camp.rig.fitted[Site.group]) ||
                 (Site.kind==R::Site::Engine && Site.group==2 && (Snapshot->camp.signal&R::bit(13)));
             int32 Sprite=bLift?120:Site.art+int32(bSwitch || bHot || bEngaged);
+            if(Site.art>=R::DockArt) Sprite=R::DockArt+R::fixtureCell(*Land,*Snapshot,MySeat,I)-23;
             if(Site.art==R::MarketArt+40 && bTaken) ++Sprite;
             if(bCoastal && Site.kind==R::Site::Orders) Sprite=36;
             if(bCoastal && Site.kind==R::Site::Trader) Sprite=38;
