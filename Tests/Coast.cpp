@@ -142,9 +142,12 @@ static void travel()
     assert(!g.act(0,Button::Travel,4,c.revision));
     c.finished=bit(12);
     auto book=menu(g.land,g.state,0,0,{});
-    assert(book.rows.size()==7 && book.rows[3].primary.confirm);
-    assert(book.rows[5].primary.kind==Local::None && book.rows[6].primary.kind==Local::None);
-    assert(!g.act(0,Button::Travel,6,c.revision) && !g.act(0,Button::Travel,7,c.revision));
+    assert(book.rows.size()==9 && book.rows[3].primary.confirm);
+    for(int id=6;id<=9;++id)
+    {
+        assert(book.rows[id-1].primary.kind==Local::None);
+        assert(!g.act(0,Button::Travel,id,c.revision));
+    }
     out.online=false;
     assert(!g.act(0,Button::Travel,4,c.revision));
     assert(!unlocked(c,4) && c.stock[Key]);
