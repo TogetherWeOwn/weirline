@@ -26,6 +26,8 @@ Deliver the cold cell to open South Quay at the slipway. Pack a porcelain fuse t
 
 At the weighbridge, step back from the Weighmaster's three impact marks. Defeat it and take the freight seal from the bonded safe. Head south to the Dispatch hoist. Deliver the banked seal under **Freight release** to open East Dispatch.
 
+If you wake up in the clinic, follow **Recover gear**. At the slipway, look for **Your pack** beside the landing. The marker follows your pack even when a crewmate picks it up. You can collect it from them or let them bank it.
+
 If you lose the seal, check the crew and their packs first. A new shift clears abandoned packs. If the safe is empty and nobody has the seal, bring everyone home and bank all cargo. At the home locker, open **Shift** and confirm **Next shift**. The safe refills, all three rails turn on and the Weighmaster returns.
 
 ## Fieldwork

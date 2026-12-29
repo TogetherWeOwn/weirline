@@ -2,6 +2,7 @@
 #include "ReachField.h"
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 namespace Weirline::Reach
 {
@@ -63,6 +64,7 @@ struct Directions
     const State& state;
     const Runner& p;
     Zone area;
+    int who;
     const Camp& camp=state.camp;
     bool contains(int index,int material) const
     {
@@ -91,6 +93,43 @@ struct Directions
         return choice;
     }
     int hoist() const { return nearest(Site::Mooring); }
+    std::optional<Route> recovery(int item=-1) const
+    {
+        int pack=-1;
+        float best=1e6f;
+        for(int i=0;i<int(state.drops.size());++i)
+        {
+            const auto& d=state.drops[i];
+            if(!d.sealed || d.owner!=who || (item>=0 && !d.load.count[item])) continue;
+            const auto here=location(state,d);
+            if(zone(here)!=area)
+            {
+                if(pack<0) pack=i;
+                continue;
+            }
+            const auto gap=distance(p.at,here);
+            if(gap<best) {best=gap;pack=i;}
+        }
+        if(pack<0) return {};
+        Route route{-1};
+        route.pack=pack;
+        const auto target=location(state,state.drops[pack]);
+        const auto there=zone(target);
+        if(there==area) return route;
+        if(area==Zone::Lowlands && (there==Zone::Condenser || there==Zone::PressureVault))
+            route.site=nearest(Site::Ladder);
+        else if(area==Zone::Lowlands)
+        {
+            route.passage=nearestLanding(camp,target);
+            if(route.passage<0) return {};
+            route.site=nearest(Site::Ferry);
+        }
+        else if(area==Zone::Condenser && there==Zone::PressureVault) route.site=deeper();
+        else if(area==Zone::PressureVault && there==Zone::Condenser) route.site=nearest(Site::Ladder);
+        else route.site=hoist();
+        if(route.site<0) return {};
+        return route;
+    }
     int summit() const
     {
         if(area!=Zone::Glacier)
@@ -238,24 +277,22 @@ struct Directions
         if(p.bag.count[need.kind]) return hoist();
         if(need.kind==Coat || need.kind==Heater || need.kind==Gauge || need.kind==Flare || need.kind==Boots || need.kind==Ration)
             return assembly(need.kind);
-        if(area==Zone::Lowlands)
+        int item=need.kind;
+        if(item==Helix && camp.done(12) && !(camp.signal&bit(7)) && !camp.stock[Key])
         {
-            int item=need.kind;
-            if(item==Helix && camp.done(12) && !(camp.signal&bit(7)) && !camp.stock[Key])
-            {
-                if(p.bag.count[Key]) return hoist();
-                item=Key;
-            }
-            if(exhausted(item))
-            {
-                const int locker=nearest(Site::Store);
-                if(!state.allCargoVisible) return {locker,RouteHint::CheckCrew};
-                for(const auto& mate:state.crew)
-                    if(mate.here && mate.bag.count[item]) return {locker,RouteHint::CheckCrew};
-                for(const auto& drop:state.drops)
-                    if(drop.load.count[item]) return {locker,RouteHint::CheckCrew};
-                return {locker,RouteHint::NextShift};
-            }
+            if(p.bag.count[Key]) return hoist();
+            item=Key;
+        }
+        if(auto pack=recovery(item)) return *pack;
+        if(area==Zone::Lowlands && exhausted(item))
+        {
+            const int locker=nearest(Site::Store);
+            if(!state.allCargoVisible) return {locker,RouteHint::CheckCrew};
+            for(const auto& mate:state.crew)
+                if(mate.here && mate.bag.count[item]) return {locker,RouteHint::CheckCrew};
+            for(const auto& drop:state.drops)
+                if(drop.load.count[item]) return {locker,RouteHint::CheckCrew};
+            return {locker,RouteHint::NextShift};
         }
         return supplies(need.kind);
     }
@@ -267,7 +304,7 @@ Route guidance(const Land& land,const State& s,int who,Focus focus)
     const Camp& c=s.camp;
     const auto& p=s.crew[who];
     const auto area=zone(p.at);
-    const Directions d{land,s,p,area};
+    const Directions d{land,s,p,area,who};
     if(area==Zone::Glacier && s.heat.pressure) return d.summit();
     if(focus.active(s))
     {
@@ -280,6 +317,7 @@ Route guidance(const Land& land,const State& s,int who,Focus focus)
     if(carriedBy(s,who)>=0 || wounded(s,who)>=0) return d.hoist();
     if(p.bag.count[Battery] || p.bag.count[Core] || p.bag.count[Helix] || p.bag.count[FreightSeal] || p.bag.slots()>=p.bag.pockets(c) ||
        5*p.bag.weight()>=4*p.bag.capacity(c)) return d.hoist();
+    if(auto pack=d.recovery()) return *pack;
     if(area==Zone::Tollwater) return c.done(22)?d.hoist():d.freight();
     if(area==Zone::Glacier) return c.done(18)?d.hoist():d.summit();
     if(area==Zone::Headland) return c.done(13)?d.hoist():d.headland();
@@ -501,6 +539,15 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
         add({FreightSeal,landingName(9),unlocked(c,9)?"OPEN":"LOCKED",
             "Deliver the bonded seal under Freight release to ride straight to the eastern district.",
             unlocked(c,9)?action("Ride",Button::Travel,9):Option{}});
+        for(const auto& pack:s.drops)
+        {
+            if(!pack.sealed || pack.owner!=who) continue;
+            const auto target=location(s,pack);
+            if(zone(target)==Zone::Lowlands) continue;
+            const int stop=nearestLanding(c,target);
+            for(auto& row:rows)
+                if(row.primary.button==Button::Travel && row.primary.arg==stop) row.status="YOUR PACK";
+        }
         break;
     case Page::Chart:
         m.title="Field chart";

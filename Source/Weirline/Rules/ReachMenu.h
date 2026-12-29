@@ -45,6 +45,8 @@ struct Route
 {
     int site;
     RouteHint hint;
+    int pack=-1;
+    int passage=-1;
     Route(int destination,RouteHint reason=RouteHint::None):site(destination),hint(reason) {}
 };
 Route guidance(const Land& land,const State& s,int who,Focus focus={});

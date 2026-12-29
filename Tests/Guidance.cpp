@@ -124,6 +124,38 @@ int main()
         assert(goal().kind==Site::Store && guidance(l,s,0).hint==RouteHint::NextShift);
         c.accepted=bit(id);
         assert(guidance(l,s,0,{Local::TrackContract,id}).hint==RouteHint::NextShift);
+        const auto place=l.sites[box].at;
+        Bag shipment;
+        shipment.count[item]=1;
+        s.drops.push_back({place,shipment,0,true});
+        const Focus tracking{Local::TrackContract,id};
+        const auto path=guidance(l,s,0,tracking);
+        assert(path.pack==0 && path.hint==RouteHint::None);
+        if(id==12)
+        {
+            assert(l.sites.at(path.site).kind==Site::Ladder);
+            p.at=Sump;
+            const auto stair=guidance(l,s,0,tracking);
+            assert(stair.pack==0 && l.sites.at(stair.site).to==Deep);
+        }
+        else
+        {
+            assert(l.sites.at(path.site).kind==Site::Ferry && unlocked(c,path.passage));
+            assert(zone(landing(path.passage))==zone(place));
+        }
+        p.at=place;
+        const auto local=guidance(l,s,0,tracking);
+        assert(local.pack==0 && local.site<0 && local.passage<0);
+        p.at=Home;
+        s.crew[1].here=true;
+        s.crew[1].at=WestLock;
+        s.drops.front().carrier=1;
+        const auto handoff=guidance(l,s,0,tracking);
+        assert(handoff.site<0 && handoff.pack==0 && handoff.passage<0);
+        assert(location(s,s.drops.at(handoff.pack))==WestLock);
+        assert(l.sites.at(objective(l,s,1)).kind==Site::Mooring);
+        s.crew[1]={};
+        s.drops.clear();
         c.stock[item]=1;
         assert(goal().kind==Site::Orders && guidance(l,s,0).hint==RouteHint::None);
         c.stock[item]=0;

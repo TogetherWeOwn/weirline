@@ -113,13 +113,34 @@ static void stranded(const Camp& clear)
     Frame client;
     assert(decode(encode(g.state,0),g.land,client));
     assert(objective(g.land,client.state,0)==ferry);
+    for(const State* state:{&g.state,&client.state})
+    {
+        const auto route=guidance(g.land,*state,0);
+        assert(route.pack==0 && route.passage==8 && route.hint==RouteHint::None);
+        assert(guidance(g.land,*state,0,{Local::Pin,ferry}).pack<0);
+        State tracked=*state;
+        tracked.camp.accepted=bit(22);
+        assert(guidance(g.land,tracked,0,{Local::TrackContract,22}).passage==8);
+    }
     p.at=g.land.sites[ferry].at;
-    assert(g.act(0,Button::Use) && g.act(0,Button::Travel,8));
+    assert(g.act(0,Button::Use));
+    int flagged=0;
+    for(const auto& row:menu(g.land,g.state,0,0,{}).rows)
+        if(row.status=="YOUR PACK")
+        {
+            assert(row.primary.button==Button::Travel && row.primary.arg==8);
+            ++flagged;
+        }
+    assert(flagged==1 && g.act(0,Button::Travel,8));
     advance(g,65);
     assert(p.at==SouthQuay);
+    const auto local=guidance(g.land,g.state,0);
+    assert(local.pack==0 && local.site<0 && local.passage<0);
+    assert(decode(encode(g.state,0),g.land,client) && guidance(g.land,client.state,0).pack==0);
     p.at=g.land.sites[safe].at;
     assert(g.act(0,Button::Use));
     assert(openRescues(g.state)==0 && p.bag.count[FreightSeal]==1 && g.state.camp.revision==revision);
+    assert(guidance(g.land,g.state,0).pack<0);
     assert(g.land.sites.at(objective(g.land,g.state,0)).kind==Site::Mooring);
 }
 static void cargo()

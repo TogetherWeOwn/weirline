@@ -75,7 +75,7 @@ private:
     void Sprites();
     void Weather();
     void Interface();
-    void Compass(int32 Target);
+    void Compass(const Weirline::Reach::Route& Destination);
     void Guidance(const Weirline::Reach::Route& Destination);
     void Window();
     void Chart(const Weirline::Reach::Menu& Sheet,int32 Selected,float X,float Y,float Width,float Height);

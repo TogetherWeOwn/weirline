@@ -40,7 +40,7 @@ int32 Attendant(const R::Runner& P)
     }
 }
 }
-void AReachHUD::Compass(int32 Target)
+void AReachHUD::Compass(const R::Route& Destination)
 {
     const float Size=164;
     const float X=W-Size-33,Y=32;
@@ -76,7 +76,12 @@ void AReachHUD::Compass(int32 Target)
             Ring(U,V,6,1,1,D.owner==MySeat?Gold:Aqua,2.4f,4);
             Fill(U-2,V-2,4,4,Milk);
         }
-    if(Target>=0 && In(Land->sites[Target].at,U,V)) Ring(U,V,7+2*FMath::Sin(3*Now),1,1,Gold,2,18);
+    if(Destination.site>=0 || Destination.pack>=0)
+    {
+        const auto Point=Destination.site>=0?Land->sites[Destination.site].at:
+            R::location(*Snapshot,Snapshot->drops[Destination.pack]);
+        if(In(Point,U,V)) Ring(U,V,7+2*FMath::Sin(3*Now),1,1,Destination.pack>=0?Aqua:Gold,2,18);
+    }
     if(Snapshot->camp.has(R::Radio) || (R::zone(Walker->at)==R::Zone::Headland && Walker->bag.count[R::TideBook]))
         for(const auto& F:Snapshot->threats)
             if(F.hp>0 && In(F.at,U,V)) Fill(U-2,V-2,4,4,Vermilion);
@@ -94,27 +99,18 @@ void AReachHUD::Guidance(const R::Route& Destination)
 {
     int32 Goal=Destination.site;
     const auto Focus=Operator->RouteFocus;
-    bool Returning=false;
+    const bool Returning=Destination.pack>=0;
+    const bool Nearby=Returning && Goal<0;
     R::Station Urgent{"Your sealed pack",{},R::Site::Cache,0};
-    if(!Focus.active(*Snapshot) && R::carriedBy(*Snapshot,MySeat)<0 &&
-       (R::zone(Walker->at)!=R::Zone::Glacier || !Snapshot->heat.pressure))
+    if(Nearby)
     {
-        float Best=TNumericLimits<float>::Max();
-        for(int32 I=0;I<int32(Snapshot->drops.size());++I)
-        {
-            const auto& D=Snapshot->drops[I];
-            if(!D.sealed || D.owner!=MySeat) continue;
-            const auto Where=R::location(*Snapshot,D);
-            if(R::zone(Where)!=R::zone(Walker->at) || R::distance(Walker->at,Where)>=Best) continue;
-            Returning=true;
-            Best=R::distance(Walker->at,Where);
-            Urgent.at=Where;
-            Urgent.name=D.carrier<0?"Your sealed pack":"Collect from crewmate";
-            Goal=-10-I;
-        }
+        const auto& Pack=Snapshot->drops[Destination.pack];
+        Urgent.at=R::location(*Snapshot,Pack);
+        if(Pack.carrier>=0) Urgent.name="Collect from crewmate";
+        Goal=-10-Destination.pack;
     }
     if(!Returning && Goal<0) return;
-    const auto& Site=Returning?Urgent:Land->sites[Goal];
+    const auto& Site=Nearby?Urgent:Land->sites[Goal];
     if(Goal!=LastMark || Snapshot->frame-LastRoute>=22)
     {
         Route.Reset();
@@ -130,7 +126,12 @@ void AReachHUD::Guidance(const R::Route& Destination)
     const bool Manual=Focus.method==R::Local::Pin && Focus.id==Goal;
     FString Heading;
     auto Line=Words(Site.name);
-    if(Returning) Heading=TEXT("RECOVER GEAR");
+    if(Returning)
+    {
+        Heading=TEXT("RECOVER GEAR");
+        if(Destination.passage>=0)
+            Line+=FString(TEXT("  /  "))+Words(R::landingName(Destination.passage));
+    }
     else if(Manual) Heading=TEXT("MARKED");
     else if(Destination.hint==R::RouteHint::NextShift)
     {
@@ -188,7 +189,7 @@ void AReachHUD::Interface()
         104,70,13,Chalk,1,0,208,.72f);
     const auto Destination=R::guidance(*Land,*Snapshot,MySeat,Operator->RouteFocus);
     Guidance(Destination);
-    Compass(Destination.site);
+    Compass(Destination);
     if(bCold) MountainHazards();
     if(R::zone(P.at)==R::Zone::Tollwater)
     {

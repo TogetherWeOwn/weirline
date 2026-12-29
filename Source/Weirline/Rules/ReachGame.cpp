@@ -127,6 +127,14 @@ bool unlocked(const Camp& camp,int destination)
 }
 Vec landing(int destination) { return Landings[destination]; }
 const char* landingName(int destination) { return Destinations[destination]; }
+int nearestLanding(const Camp& camp,Vec target)
+{
+    int best=-1;
+    for(int i=0;i<int(std::size(Landings));++i)
+        if(zone(landing(i))==zone(target) && unlocked(camp,i) &&
+           (best<0 || distance(target,landing(i))<distance(target,landing(best)))) best=i;
+    return best;
+}
 bool near(const Land& land,Vec from,Vec to)
 {
     return distance(from,to)<=Interact && land.visible(from,to);

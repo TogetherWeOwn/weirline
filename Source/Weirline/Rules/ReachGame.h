@@ -172,6 +172,7 @@ inline constexpr Rail Rails[]={
 bool liveRail(const Land& land,const Camp& camp,int rail);
 int liveCount(const Land& land,const Camp& camp);
 bool unlocked(const Camp& camp,int destination);
+int nearestLanding(const Camp& camp,Vec target);
 Vec landing(int destination);
 const char* landingName(int destination);
 
