@@ -86,12 +86,14 @@ class Voyage
     {
         go("Contract board");push(Button::Accept,22);
         supplies(16,16);
+        for(int i=0;i<3;++i) push(Button::Buy,Trauma);
         craft(RifleAmmo);
         for(int i=1;i<16;++i) push(Button::Make,RifleAmmo);
         go("Home locker");
         if(journey==Itinerary::Market) push(Button::Equip,Automatic);
         push(Button::Withdraw,Helm);
         for(int i=0;i<8;++i) push(Button::PackStack,RifleAmmo);
+        push(Button::PackStack,Trauma);
         go("Slipway");photo("skiffs");push(Button::Travel,8);photo("quay");
         go("Rail fitter's roll");photo("supply");push(Button::TakeAll,0);
         go("Canal breaker");photo("canal");
@@ -168,10 +170,24 @@ class Voyage
         if(enemy<0)
         {
             if(dodge.size() || nearImpact) return Order{Status::Move,{dodge,p.aim}};
-            if(p.hp<72 && (p.dressings || p.bag.count[Wrap])) return key(Button::Treat);
+            if(p.hp<72 && (p.dressings || p.bag.count[Wrap] || p.bag.count[Trauma])) return key(Button::Treat);
             return {};
         }
         Vec aim=(s.threats[enemy].at-p.at).unit();
+        if(!dodge.size() && !nearImpact && zone(p.at)==Zone::Tollwater)
+        {
+            const auto& f=s.threats[enemy];
+            const auto kind=land.spawns[enemy].type;
+            const auto& role=species(kind);
+            if(!role.ranged && f.stance!=Stance::Recover && range<role.reach+1.f)
+            {
+                const Vec side{-aim.y,aim.x};
+                const bool rush=chargeRadius(kind)>0 && f.stance==Stance::Windup;
+                const Vec away=aim*(-1.f);
+                for(Vec dir:{rush?side:away,rush?side*(-1.f):side,rush?away:side*(-1.f)})
+                    if(land.sweep(p.at,p.at+dir*1.6f,s.camp.has(Winch))) {dodge=dir;break;}
+            }
+        }
         if(p.clip+p.reserve+p.bag.count[weapon(p.gun).ammo]==0)
         {
             if(dodge.size() || nearImpact) return Order{Status::Move,{dodge,aim}};
