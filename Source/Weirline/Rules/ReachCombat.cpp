@@ -208,7 +208,7 @@ void Game::strike(int id,bool melee)
             auto& f=state.threats[k];
             if(f.stance==Stance::Dead || zone(f.at)!=zone(p.at)) continue;
             const auto type=land.spawns[k].type;
-            const float radius=(type==Hostile::Matron || type==Hostile::Lamplighter || type==Hostile::Auger)?1.22f:
+            const float radius=boss(type)?1.22f:
                 (type==Hostile::Brute || type==Hostile::Rockback || type==Hostile::Ox)?.74f:.57f;
             float contact=bodyDistance(p.at,aim,f.at,radius+(melee?.5f:0.f));
             if(contact<range && land.visible(p.at,f.at)) {hit=k;range=contact;}

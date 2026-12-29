@@ -342,7 +342,7 @@ void AReachHUD::Sprites()
             const auto Kind=Land->spawns[I].type;
             const bool bShore=Kind>=R::Hostile::Hound;
             const bool bFrost=Kind>=R::Hostile::Lynx;
-            const bool bBoss=Kind==R::Hostile::Matron || Kind==R::Hostile::Lamplighter || Kind==R::Hostile::Auger;
+            const bool bBoss=R::boss(Kind);
             const bool bWarn=F.stance==R::Stance::Windup;
             const float Size=bBoss?4.45f:Kind==R::Hostile::Ox?3.9f:(Kind==R::Hostile::Brute || Kind==R::Hostile::Rockback)?3.25f:
                 Kind==R::Hostile::Skitter?1.95f:2.55f;

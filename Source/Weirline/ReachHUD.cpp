@@ -222,8 +222,21 @@ void AReachHUD::PrepareView(float Seconds)
     H=SY/K;
     PPM=45.f*Operator->Scale*(Walker->focus?.85f:1.f);
     const int32 Area=int32(R::zone(Walker->at));
-    const auto Lead=Walker->aim*(Walker->focus?5.8f:1.55f);
-    const auto Goal=R::constrainCamera(R::extent(R::zone(Walker->at)),{W/PPM,H/(PPM*R::tilt)},Walker->at,Walker->at+Lead);
+    const R::Vec Span{W/PPM,H/(PPM*R::tilt)};
+    R::Framing Frame{Walker->aim*(Walker->focus?5.8f:1.55f)};
+    for(int32 I=0;I<int32(Land->spawns.size());++I)
+    {
+        if(!R::boss(Land->spawns[I].type)) continue;
+        const auto At=Visuals.threat(I);
+        if(!At || R::zone(*At)!=R::zone(Walker->at)) continue;
+        const auto State=Snapshot->threats[I].stance;
+        if(State==R::Stance::Chase || State==R::Stance::Recover || State==R::Stance::Windup)
+            Frame=R::frameDuel(Span,Frame.lead,*At-Walker->at);
+        break;
+    }
+    ViewWidth=LastZone==Area?FMath::FInterpTo(ViewWidth,Frame.width,Seconds,6.f):Frame.width;
+    PPM/=ViewWidth;
+    const auto Goal=R::constrainCamera(R::extent(R::zone(Walker->at)),Span*ViewWidth,Walker->at,Walker->at+Frame.lead);
     const auto Gap=Goal-Center;
     if(LastZone!=Area || Gap.size()>11) Center=Goal;
     else Center=Center+Gap*FMath::Clamp(Seconds*13.f,.04f,1.f);

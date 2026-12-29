@@ -56,6 +56,7 @@ private:
     float AnchorX=0,AnchorY=0;
     int32 MySeat=-1;
     int32 LastZone=-1;
+    float ViewWidth=1;
     int32 LastMark=-2;
     int32 LastRoute=-300;
     bool bLoaded=false;

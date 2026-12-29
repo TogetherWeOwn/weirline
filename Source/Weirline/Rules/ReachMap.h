@@ -39,6 +39,10 @@ enum class Site : std::uint8_t
     Store, Workbench, Orders, Trader, Clinic, Mooring, Ladder, Cache, Beacon, Ferry, Engine, Survey, Stove, Source, MastHead
 };
 enum class Hostile : std::uint8_t { Forager, Rifle, Brute, Skitter, Warden, Smelter, Matron, Hound, Spear, Rockback, Lamplighter, Lynx, Hunter, Ox, Auger };
+constexpr bool boss(Hostile kind)
+{
+    return kind==Hostile::Matron || kind==Hostile::Lamplighter || kind==Hostile::Auger;
+}
 struct Station
 {
     const char* name;

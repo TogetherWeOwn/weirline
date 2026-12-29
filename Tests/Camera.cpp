@@ -5,7 +5,7 @@
 using namespace Weirline::Reach;
 int main()
 {
-    for(auto scene:{Zone::Lowlands,Zone::Condenser,Zone::PressureVault,Zone::Headland})
+    for(auto scene:{Zone::Lowlands,Zone::Condenser,Zone::PressureVault,Zone::Headland,Zone::Glacier})
         for(float width:{27.f,40.f,60.f,82.f})
             for(float ratio:{1.3333f,1.7778f,2.4f})
             {
@@ -31,5 +31,23 @@ int main()
     const Vec point{212,27};
     const Vec ahead=point+Vec{3,5};
     assert(constrainCamera(box,{40,31},point,ahead)==ahead);
+    const Vec runner{109.7f,181.52f},auger{125,195},span{32,25};
+    const auto offset=auger-runner;
+    for(float lead:{1.55f,5.8f})
+    {
+        const auto aim=offset.unit()*lead;
+        const auto wide=frameDuel(span,aim,offset);
+        const Vec room=span*wide.width;
+        const auto center=constrainCamera(extent(Zone::Glacier),room,runner,runner+wide.lead);
+        const float u=.5f+(auger.x-center.x)/room.x;
+        const float v=.516f+(auger.y-center.y)/room.y;
+        assert(u>.5f && u<.82f && v>.51f && v<.76f);
+        assert(.516f+(runner.y-center.y)/room.y>.31f);
+        const auto away=frameDuel(span,aim,offset*(-1));
+        const auto close=frameDuel(span,aim,aim);
+        const auto distant=frameDuel(span,aim,offset*2);
+        for(auto original:{away,close,distant,frameDuel(span,aim,{})})
+            assert(original.lead==aim && original.width==1);
+    }
     std::puts("Camera insets at the perimeter and keeps free aiming across wide and tall displays.");
 }
