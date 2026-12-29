@@ -145,7 +145,7 @@ class Voyage
             craft(Gaiters);push(Button::Make,Oiler);
             go("Home locker");
             for(int item:{Cam,Oiler,Gaiters}) push(Button::Withdraw,item);
-            for(int i=0;i<4;++i) push(Button::PackStack,RifleAmmo);
+            for(int i=0;i<8;++i) push(Button::PackStack,RifleAmmo);
             push(Button::PackStack,Trauma);
             photo("drainkit");
             go("Slipway");push(Button::Travel,9);

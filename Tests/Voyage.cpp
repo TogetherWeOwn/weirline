@@ -160,6 +160,7 @@ void drive(int skip,checks::Itinerary journey=checks::Itinerary::Turbine,int pau
                         assert(out.last.starts_with("WL6/"));
                         drive(0,checks::Itinerary::Dock,7,out);
                         drive(29,checks::Itinerary::SplitDock,0,out);
+                        drive(81,checks::Itinerary::SplitDock,2,out);
                         drive(0,checks::Itinerary::Dock,27,out,((Automatic-Carbine)<<16)|fittingBit(Automatic,Stock));
                     }
                 }
