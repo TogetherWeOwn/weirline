@@ -240,6 +240,8 @@ public:
         push(Button::Withdraw,Helm);
         for(int i=0;i<7;++i) push(Button::PackStack,RifleAmmo);
         photo("supplied");
+        push(Button::Detach,Scope);photo("fittings");
+        push(Button::Attach,Scope);photo("fitted");
         go("Slipway");photo("passage");push(Button::Travel,4);photo("harbour");
         go("Hold of the Dace");push(Button::TakeAll,0);
         go("Salt pan sounder");photo("sounder");
@@ -267,6 +269,7 @@ public:
         go("Drill spindle");photo("cell");
         go("Summit tram");photo("coldhome");
         go("Contract board");push(Button::Submit,18);photo("finish");
+        go("Home locker");push(Button::Detach,Stock);photo("outfitted");
     }
     Order next(const Land& land,const State& s,int me)
     {
@@ -309,7 +312,13 @@ public:
                (item.kind==Site::Source && !s.heat.pressure) ||
                (item.kind==Site::MastHead && !(s.camp.signal&bit(12))) ||
                (item.kind==Site::Engine && !p.bag.count[item.group==2?Battery:item.group?Helix:Core]))
-                return fail(stop.label);
+            {
+                if(p.hurt<=0 || p.panel!=Page::Field) return fail(stop.label);
+                arrival=false;
+                target=-1;
+                leg=0;
+                return {};
+            }
             onward(s.frame);
             return {};
         }

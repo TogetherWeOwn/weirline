@@ -10,6 +10,7 @@
 #include "Misc/Paths.h"
 #include "ReachHUD.h"
 #include "Checks/ReachCrewTrip.h"
+#include "Checks/ReachRescueTrip.h"
 #include "UnrealClient.h"
 
 namespace R=Weirline::Reach;
@@ -79,6 +80,10 @@ struct FReachDrive
         UE_LOG(LogTemp,Display,TEXT("Reach state %s gun=%d hp=%.1f kills=%d built=%llu circuit=%llu completed=%llu coins=%d core=%d keys=%d frame=%d"),
             Label,P.gun,P.hp,P.kills,uint64(Camp.built),uint64(Camp.signal),uint64(Camp.finished),Camp.coins,
             P.bag.count[R::Core],Camp.stock[R::Key],PC.Snapshot()->frame);
+        const auto& S=*PC.Snapshot();
+        UE_LOG(LogTemp,Display,TEXT("Reach gear %s removed=%d fitted=%d capacity=%d clinic=%d rescuer=%d wounded=%d slung=%d sealed=%d downs=%d"),
+            Label,int(P.removed),R::fittingMask(Camp,P,P.gun),R::capacity(Camp,P,P.gun),
+            P.clinic,P.rescuer,R::wounded(S,PC.Seat()),R::carriedBy(S,PC.Seat()),R::openRescues(S),Camp.downs);
         if(R::zone(P.at)==R::Zone::Glacier)
             UE_LOG(LogTemp,Display,TEXT("Reach cold %s warmth=%.1f steam=%d fire=%d cell=%d layer=%d"),
                 Label,P.warmth,PC.Snapshot()->heat.pressure,PC.Snapshot()->heat.fires[3],P.bag.count[R::Battery],P.bag.count[R::Coat]);
@@ -103,12 +108,15 @@ struct FReachDrive
     }
     TUniquePtr<R::checks::Voyage> Course;
     TUniquePtr<R::checks::CrewTrip> Relay;
+    TUniquePtr<R::checks::RescueTrip> Rescue;
     int32 CrewCount=0;
     int32 SeenFrame=-1;
     double LastPress=-1;
     void SteerTrip(AReachController& PC)
     {
-        if(CrewCount && !Relay) Relay=MakeUnique<R::checks::CrewTrip>();
+        if((Trial==TEXT("rescue") || Trial==TEXT("retrieve")) && !Rescue)
+            Rescue=MakeUnique<R::checks::RescueTrip>();
+        if(CrewCount && !Rescue && !Relay) Relay=MakeUnique<R::checks::CrewTrip>();
         if(!CrewCount && !Course)
         {
             using Route=R::checks::Itinerary;
@@ -119,7 +127,8 @@ struct FReachDrive
         if(SeenFrame==S.frame) return;
         SeenFrame=S.frame;
         if(FPlatformTime::Seconds()-LastPress<.082) {PC.Transmit({});return;}
-        const auto Next=CrewCount?Relay->next(PC.Geography(),S,PC.Seat(),CrewCount):Course->next(PC.Geography(),S,PC.Seat());
+        const auto Next=Rescue?Rescue->next(PC.Geography(),S,PC.Seat(),Trial==TEXT("retrieve")):
+            Relay?Relay->next(PC.Geography(),S,PC.Seat(),CrewCount):Course->next(PC.Geography(),S,PC.Seat());
         const int32 Progress=CrewCount?Phase:Course->step;
         using Status=R::checks::Status;
         if(Next.status==Status::Done) {Exit(PC,true);return;}
@@ -138,9 +147,11 @@ struct FReachDrive
         switch(Next.key)
         {
         case R::Button::TakeAll:
-            if(CrewCount) PC.Send(R::Button::TakeAll);
+            if(Relay) PC.Send(R::Button::TakeAll);
             else Press(PC,EKeys::Enter,EKeys::Gamepad_FaceButton_Bottom);
             break;
+        case R::Button::Lift:Press(PC,EKeys::R,EKeys::Gamepad_FaceButton_Left);break;
+        case R::Button::Recall:Press(PC,EKeys::E,EKeys::Gamepad_FaceButton_Bottom);break;
         case R::Button::Use:Press(PC,EKeys::E,EKeys::Gamepad_FaceButton_Bottom);break;
         case R::Button::Close:Press(PC,EKeys::Escape,EKeys::Gamepad_FaceButton_Right);break;
         case R::Button::Melee:Press(PC,EKeys::V,EKeys::Gamepad_RightThumbstick);break;
@@ -233,7 +244,8 @@ void AReachController::BeginDrive()
     FString Trial,Profile;
     if(!FParse::Value(FCommandLine::Get(),TEXT("ReachProof="),Trial) ||
        !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Profile) || !Profile.Contains(TEXT("ReachCheck-"))) return;
-    const int32 Count=Trial==TEXT("pair")?2:Trial==TEXT("quartet")?4:0;
+    const int32 Count=Trial==TEXT("quartet")?4:
+        (Trial==TEXT("pair") || Trial==TEXT("rescue") || Trial==TEXT("retrieve"))?2:0;
     if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("coast") && Trial!=TEXT("field") && Trial!=TEXT("winter") && Trial!=TEXT("trip") && Trial!=TEXT("boot") && Trial!=TEXT("resume")) return;
     Drive=MakeShared<FReachDrive>();
     Drive->Trial=Trial;
