@@ -275,7 +275,7 @@ void Game::populateRegion(Zone territory)
         f.at=f.destination=paths[k]=nest.at;
         if(c.cleared.test(k)) continue;
         f.stance=Stance::Roam;
-        f.hp=species(nest.type).hp*(1.f+.15f*(nest.level-1));
+        f.hp=maxHealth(nest);
         f.wait=random()*4.f;
     }
 }

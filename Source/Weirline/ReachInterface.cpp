@@ -202,6 +202,41 @@ void AReachHUD::Guidance(const R::Route& Destination)
     Glow(U,V,16,Ink(0x0D1A1D,.84f),2);
     Tile(EReachInk::Light,11,U-8,V-8,16,16,Color,FMath::RadiansToDegrees(FMath::Atan2(DX,-DY)));
 }
+void AReachHUD::BossPanel(const R::Duel& Fight,float X,float Y)
+{
+    const auto& Spawn=Land->spawns[Fight.id];
+    const auto& F=Snapshot->threats[Fight.id];
+    const auto& Stats=R::species(Spawn.type);
+    const float Max=R::maxHealth(Spawn);
+    const auto Accent=Fight.marked?Vermilion:Fight.tenths?Gold:Aqua;
+    PaneBox(X,Y,462,52,.96f);
+    Fill(X,Y,3,52,Accent);
+    const R::Vec Origin{X+29,Y+26};
+    const R::Vec Dir=R::Vec{Fight.toBoss.x,Fight.toBoss.y*R::tilt}.unit();
+    const R::Vec Side{-Dir.y,Dir.x};
+    Ring(Origin.x,Origin.y,15,1,1,PaleLine,1.7f,30);
+    const auto Head=Origin+Dir*10;
+    for(float Sign:{-1.f,1.f})
+    {
+        const auto End=Origin-Dir*5+Side*(7*Sign);
+        Stroke(End.x,End.y,Head.x,Head.y,3,Accent);
+    }
+    const auto Name=Words(Stats.name)+TEXT("  ")+Number(Spawn.level);
+    Label(Name,X+57,Y+10,18,Milk,1,0,164);
+    Label(Number(FMath::RoundToInt(Fight.toBoss.size()))+TEXT(" m"),X+277,Y+13,14,Chalk,1,1,51);
+    Bar(X+57,Y+35,220,5,F.hp/Max,Vermilion);
+    Fill(X+294,Y+9,1,34,PaleLine);
+    if(Fight.tenths)
+    {
+        Label(Fight.marked?TEXT("DODGE"):TEXT("IMPACT"),X+310,Y+13,15,Accent,1,0,76,1);
+        Label(FString::Printf(TEXT("%.1f s"),Fight.tenths*.1f),X+446,Y+9,19,Milk,2,1,58);
+        Bar(X+310,Y+35,136,5,F.wait/Stats.warn,Accent);
+    }
+    else
+        Label(F.stance==R::Stance::Recover?TEXT("RECOVERING"):TEXT("PURSUIT"),
+            X+378,Y+18,15,Chalk,1,.5f,136,1.15f);
+}
+
 void AReachHUD::Interface()
 {
     const bool Pad=Operator->bPad;
@@ -291,17 +326,21 @@ void AReachHUD::Interface()
     if(P.reload>0) Bar(Readout,Y+76,191,5,1-P.reload/R::reloadSeconds(C,P.gun),Gold);
     else for(int32 I=0;I<Capacity;++I)
         Fill(Readout+191.f*I/Capacity,Y+76,191.f/Capacity-2,5,I<P.clip?Gold:Ink(0x484D51));
-    PaneBox(Mid-231,Baseline-40,462,40,.87f);
-    Label(Pad?TEXT("Y    PACK       VIEW    CHART       A    USE       MENU    HELP"):
-        TEXT("TAB    PACK       M    CHART       E    USE       F1    HELP"),
-        Mid,Baseline-27,15,Chalk,1,.5f,438,.8f);
     const auto Cargo=Kg(P.bag.weight())+TEXT("  /  ")+Kg(P.bag.capacity(C));
     PaneBox(W-190,Y-39,164,34,.88f);
     Tile(EReachInk::Items,R::Pack,W-184,Y-37,29,29);
     Label(Cargo,W-38,Y-30,15,P.bag.empty()?Chalk:Gold,1,1,116);
 
+    auto Controls=[&]()
+    {
+        PaneBox(Mid-231,Baseline-40,462,40,.87f);
+        Label(Pad?TEXT("Y    PACK       VIEW    CHART       A    USE       MENU    HELP"):
+            TEXT("TAB    PACK       M    CHART       E    USE       F1    HELP"),
+            Mid,Baseline-27,15,Chalk,1,.5f,438,.8f);
+    };
     if(P.hp<=0)
     {
+        Controls();
         if(P.rescuer>=0)
         {
             PaneBox(Mid-254,H*.5f+74,508,98);
@@ -356,26 +395,35 @@ void AReachHUD::Interface()
             Prompt=Words(Offer.blocked);
         }
     }
+    const auto& Fight=Visuals.duel();
     if(P.task!=R::Task::Free)
     {
-        float CX=AnchorX,CY=AnchorY-PPM*2.35f;
-        Ring(CX,CY,19,1,1,Coal,6);
-        Ring(CX,CY,19,1,1-P.remaining/P.duration,Gold,4);
+        if(!Fight)
+        {
+            const float CX=AnchorX,CY=AnchorY-PPM*2.35f;
+            Ring(CX,CY,19,1,1,Coal,6);
+            Ring(CX,CY,19,1,1-P.remaining/P.duration,Gold,4);
+        }
         bHint=false;
         Prompt=Words(R::activity(P.task));
     }
+    if(Fight) BossPanel(*Fight,Mid-231,Y);
+    if(!Fight || Prompt.IsEmpty()) Controls();
     if(!Prompt.IsEmpty())
     {
-        const float Width=FMath::Min(448.f,Measure(Prompt,18,1)+(bHint?38.f:70.f));
-        const float Top=FMath::Min(H-188.f,AnchorY+PPM*2.6f);
-        PaneBox(AnchorX-Width*.5f,Top,Width,43);
-        if(bHint) Label(Prompt,AnchorX,Top+13,18,Chalk,1,.5f,Width-24);
+        const float Width=Fight?462.f:FMath::Min(448.f,Measure(Prompt,18,1)+(bHint?38.f:70.f));
+        const float Top=Fight?Baseline-43:FMath::Min(H-188.f,AnchorY+PPM*2.6f);
+        const float Across=Fight?Mid:AnchorX;
+        PaneBox(Across-Width*.5f,Top,Width,43);
+        if(bHint) Label(Prompt,Across,Top+13,18,Chalk,1,.5f,Width-24);
         else
         {
-            Fill(AnchorX-Width*.5f+9,Top+8,28,27,Gold);
+            Fill(Across-Width*.5f+9,Top+8,28,27,Gold);
             Label(P.task==R::Task::Free?(Pad?TEXT("A"):TEXT("E")):(Pad?TEXT("B"):TEXT("ESC")),
-                  AnchorX-Width*.5f+23,Top+14,16,Coal,2,.5f,24);
-            Label(Prompt,AnchorX-Width*.5f+49,Top+13,18,Milk,1,0,Width-57);
+                  Across-Width*.5f+23,Top+14,16,Coal,2,.5f,24);
+            Label(Prompt,Across-Width*.5f+49,Top+13,18,Milk,1,0,Width-57);
+            if(Fight && P.task!=R::Task::Free)
+                Bar(Across-Width*.5f+49,Top+35,Width-62,3,1-P.remaining/P.duration,Gold);
         }
     }
     if(P.noteTime>0 && !P.note.empty())

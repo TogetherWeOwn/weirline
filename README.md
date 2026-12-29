@@ -10,6 +10,8 @@ Move with WASD or the left stick. Aim with the mouse or right stick. E or A uses
 
 Use the field pack or locker to select an outfit and weapon in town. Track a signed job or recipe to follow its missing parts. A near-empty magazine can still get you home if you break line of sight. A flare calls a rescue skiff in the lowlands or at the coast, outside shelter. Keep still for five seconds. Movement or injury interrupts the call and leaves the flare in your pack.
 
+In a boss fight, the arrow between health and ammunition points toward the boss. The timer shows when the marked areas will be hit. **Dodge** means you are inside one. Move until it reads **Impact** and stay outside the circles until the blow lands. Nearby controls and work progress move below the timer. Solid cover breaks sight of the boss.
+
 The harbor lights tell you how many receivers are operating. The Lamplighter marks three danger circles. Cross the line between them before they fire. During squalls, clear the amber bands on the ground or shelter at a harbor. Keep a diving helmet in the pack to take less damage from harpoons and lightning.
 
 ## High basin
@@ -51,5 +53,7 @@ The Training tab at a board shows which lessons your renown has unlocked. Spend 
 ## Build and test
 
 Run `python -B Tools/check.py` in a clean checkout with Python 3.11 or later and a current C++20 compiler. The checks take a new character from Ropewalk through both machine rooms, the headland, High Basin, Tollwater and Graving Dock. Separate tests cover lost packs, crew departures and interrupted saves. Use `--sanitize` with Clang on Linux. See [Setup](Docs/Setup.md) for Windows builds and private art.
+
+Use a game and server from the same build. Crew protocol 13 sends the original attack point to both players. Older clients need a matching older server. This change keeps the existing campaign saves.
 
 Field tests with local processes check the shared simulation and the network protocol. Public hosting, account identity and long-distance connections need separate verification.

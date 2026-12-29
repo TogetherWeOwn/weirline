@@ -429,9 +429,11 @@ void AReachHUD::Sprites()
             const auto At=*Visuals.threat(I);
             Avatar(At,F.aim,int32(Kind)-Offset,Size,F.stride,F.moving,bWarn,F.hurt,
                    false,bDock?EReachInk::DockFolk:bMarket?EReachInk::Tollfolk:bFrost?EReachInk::Frostkin:bShore?EReachInk::Littoral:EReachInk::Cast);
+            if(Visuals.duel() && Visuals.duel()->id==I && Walker->hp>0 && Walker->panel==R::Page::Field)
+                break;
             Place(At,X,Y);
             const auto& Stats=R::species(Kind);
-            const float Max=Stats.hp*(1.f+.15f*(Land->spawns[I].level-1));
+            const float Max=R::maxHealth(Land->spawns[I]);
             const float Upper=Y-Size*PPM*.84f;
             if(bWarn || F.hp<Max || F.stance==R::Stance::Chase || bBoss)
             {

@@ -242,16 +242,8 @@ void AReachHUD::PrepareView(float Seconds)
     const int32 Area=int32(R::zone(Walker->at));
     const R::Vec Span{W/PPM,H/(PPM*R::tilt)};
     R::Framing Frame{Walker->aim*(Walker->focus?5.8f:1.55f)};
-    for(int32 I=0;I<int32(Land->spawns.size());++I)
-    {
-        if(!R::boss(Land->spawns[I].type)) continue;
-        const auto At=Visuals.threat(I);
-        if(!At || R::zone(*At)!=R::zone(Walker->at)) continue;
-        const auto State=Snapshot->threats[I].stance;
-        if(State==R::Stance::Chase || State==R::Stance::Recover || State==R::Stance::Windup)
-            Frame=R::frameDuel(Span,Frame.lead,*At-Walker->at);
-        break;
-    }
+    if(const auto& Fight=Visuals.duel())
+        Frame=R::frameDuel(Span,Frame.lead,Fight->toBoss);
     ViewWidth=LastZone==Area?FMath::FInterpTo(ViewWidth,Frame.width,Seconds,6.f):Frame.width;
     PPM/=ViewWidth;
     const auto Goal=R::constrainCamera(R::extent(R::zone(Walker->at)),Span*ViewWidth,Walker->at,Walker->at+Frame.lead);

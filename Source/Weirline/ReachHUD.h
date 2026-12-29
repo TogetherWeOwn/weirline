@@ -75,6 +75,7 @@ private:
     void Sprites();
     void Weather();
     void Interface();
+    void BossPanel(const Weirline::Reach::Duel& Fight,float X,float Y);
     void FloodChart(Weirline::Reach::Vec Low,float X,float Y,float Width,float Height,float Factor);
     void Compass(const Weirline::Reach::Route& Destination);
     void Guidance(const Weirline::Reach::Route& Destination);

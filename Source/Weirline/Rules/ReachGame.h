@@ -36,6 +36,10 @@ struct Species
 };
 const Weapon& weapon(int id);
 const Species& species(Hostile id);
+inline float maxHealth(const Nest& nest)
+{
+    return species(nest.type).hp*(1.f+.15f*(nest.level-1));
+}
 int magazine(const Camp& camp,int id);
 inline float reloadSeconds(const Camp& camp,int id)
 {

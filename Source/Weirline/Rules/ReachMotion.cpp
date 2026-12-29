@@ -8,6 +8,7 @@ void Motion::reset()
 {
     runners={};
     foes.clear();
+    fight.reset();
     lastFrame=lastOwner=lastDay=-1;
     remaining=age=0;
 }
@@ -73,6 +74,7 @@ void Motion::update(const Land& land,const State& state,int owner,float seconds)
                    e.kind==Cue::Burst || e.kind==Cue::Swing)) moving=false;
         place(track,p,6.6f,moving,false);
     }
+    fight.reset();
     foes.resize(std::min(state.threats.size(),land.spawns.size()));
     for(std::size_t id=0;id<foes.size();++id)
     {
@@ -80,7 +82,15 @@ void Motion::update(const Land& land,const State& state,int owner,float seconds)
         const auto& f=state.threats[id];
         if(f.hp<=0 || f.stance==Stance::Dead || !land.visible(eye,f.at)) {track={};continue;}
         const bool moving=f.moving && f.stance!=Stance::Windup && f.stance!=Stance::Recover;
-        place(track,f,species(land.spawns[id].type).speed,moving,true);
+        const auto kind=land.spawns[id].type;
+        place(track,f,species(kind).speed,moving,true);
+        const bool armed=f.stance==Stance::Windup;
+        if(boss(kind) && (armed || f.stance==Stance::Chase || f.stance==Stance::Recover))
+        {
+            const int hundredths=int(std::lround(100.f*f.wait));
+            const int left=armed?std::max(1,(hundredths+9)/10):0;
+            fight=Duel{int(id),*track.shown-eye,left,armed && blast(kind,f).hits(eye)};
+        }
     }
     lastOwner=owner;
     lastFrame=state.frame;
