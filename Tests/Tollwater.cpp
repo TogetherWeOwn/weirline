@@ -91,6 +91,37 @@ static void rail()
         if(resumed.land.spawns[n].type==Hostile::Weighmaster) resumed.state.camp.cleared.mark(n);
     assert(!actionAt(resumed.land,resumed.state,0,safe).blocked);
 }
+static void stranded(const Camp& clear)
+{
+    Ledger disk;
+    Game g(disk,clear);
+    auto& p=g.state.crew[g.join()];
+    const int safe=indexOf(g.land,Site::Cache,24);
+    const int ferry=indexOf(g.land,Site::Ferry,0,Zone::Lowlands);
+    p.at=g.land.sites[safe].at;
+    assert(g.act(0,Button::Use));
+    advance(g,33);
+    assert(g.act(0,Button::Take,FreightSeal) && g.act(0,Button::Close));
+    p.hp=0;
+    p.fallen=20;
+    assert(g.act(0,Button::Recall));
+    g.tick();
+    assert(p.hp==28 && zone(p.at)==Zone::Lowlands && p.bag.empty());
+    assert(openRescues(g.state)==1 && g.state.drops.front().load.count[FreightSeal]==1);
+    const auto revision=g.state.camp.revision;
+    assert(objective(g.land,g.state,0)==ferry);
+    Frame client;
+    assert(decode(encode(g.state,0),g.land,client));
+    assert(objective(g.land,client.state,0)==ferry);
+    p.at=g.land.sites[ferry].at;
+    assert(g.act(0,Button::Use) && g.act(0,Button::Travel,8));
+    advance(g,65);
+    assert(p.at==SouthQuay);
+    p.at=g.land.sites[safe].at;
+    assert(g.act(0,Button::Use));
+    assert(openRescues(g.state)==0 && p.bag.count[FreightSeal]==1 && g.state.camp.revision==revision);
+    assert(g.land.sites.at(objective(g.land,g.state,0)).kind==Site::Mooring);
+}
 static void cargo()
 {
     Ledger disk;
@@ -109,6 +140,7 @@ static void cargo()
     clear.finished|=bit(12)|bit(13);
     for(int n:initial.land.isolators) clear.visited.mark(n);
     for(int n=0;n<int(initial.land.spawns.size());++n) clear.cleared.mark(n);
+    stranded(clear);
     Game g(disk,clear);
     auto& p=g.state.crew[g.join()];
     auto& q=g.state.crew[g.join()];
