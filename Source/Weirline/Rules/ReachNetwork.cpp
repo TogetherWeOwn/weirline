@@ -43,7 +43,7 @@ struct Output
         byte(p.moving);byte(p.sprint);byte(p.focus);
         fine(p.hp);fine(p.warmth);fine(p.fallen);fine(p.hurt);stride(p.stride);
         byte(p.gun);byte(p.outfit);byte(int(p.task));
-        fine(p.remaining);fine(p.duration);
+        fine(p.remaining);fine(p.duration);byte(p.rescuer+1);
         if(!self) return;
         fine(p.vest);fine(p.stamina);fine(p.water);fine(p.bleeding);
         fine(p.reload);fine(p.cooldown);fine(p.recovery);fine(p.confirmed);fine(p.invulnerable);
@@ -108,7 +108,7 @@ struct InputStream
         p.moving=byte(1)!=0;p.sprint=byte(1)!=0;p.focus=byte(1)!=0;
         p.hp=fine();p.warmth=fine();p.fallen=fine();p.hurt=fine();p.stride=fine();
         p.gun=byte(Longshot);p.outfit=byte(Wardrobe-1);p.task=Task(byte(int(Task::Link)));
-        p.remaining=fine();p.duration=fine();
+        p.remaining=fine();p.duration=fine();p.rescuer=byte(CrewSize)-1;
         if(p.gun<Carbine || p.hp>100 || p.warmth>100) ok=false;
         if(!self) return;
         p.vest=fine();p.stamina=fine();p.water=fine();p.bleeding=fine();
@@ -122,7 +122,7 @@ struct InputStream
         pile(p.contents);p.noteTime=fine();p.note=text(256);
     }
 };
-constexpr int WireVersion=6;
+constexpr int WireVersion=7;
 }
 Bytes encode(const State& state,int owner)
 {
@@ -190,6 +190,13 @@ bool decode(std::span<const std::uint8_t> data,const Land& land,Frame& out)
     s.camp=*c;
     for(int id=0;id<CrewSize;++id) in.runner(s.crew[id],id==local.owner,land);
     if(!in.ok || !s.crew[local.owner].here) return false;
+    for(int id=0;id<CrewSize;++id)
+    {
+        const auto& p=s.crew[id];
+        if(p.rescuer<0) continue;
+        const auto& helper=s.crew[p.rescuer];
+        if(!helper.here || helper.hp<=0 || p.hp>0 || helper.at!=p.at || wounded(s,p.rescuer)!=id) return false;
+    }
     s.threats.resize(land.spawns.size());
     while(in.ok)
     {
@@ -211,7 +218,7 @@ bool decode(std::span<const std::uint8_t> data,const Land& land,Frame& out)
         d.owner=key-1;d.at=in.point();d.sealed=in.byte(1)!=0;d.carrier=in.byte(CrewSize)-1;
         if(!in.ok) return false;
         if(d.carrier>=0 && (!d.sealed || d.carrier==d.owner || !s.crew[d.carrier].here ||
-            carriedBy(s,d.carrier)>=0)) return false;
+            carriedBy(s,d.carrier)>=0 || wounded(s,d.carrier)>=0)) return false;
         if(!d.sealed || d.owner==local.owner)
         {
             in.pile(d.load.count);

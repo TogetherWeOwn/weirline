@@ -135,7 +135,7 @@ int patient(const State& state,const Land& land,int id)
     for(int other=0;other<CrewSize;++other)
     {
         const auto& p=state.crew[other];
-        if(id!=other && p.here && p.hp<=0 && near(land,state.crew[id].at,p.at)) return other;
+        if(id!=other && p.here && p.hp<=0 && p.fallen>Tick && p.rescuer<0 && near(land,state.crew[id].at,p.at)) return other;
     }
     return -1;
 }
@@ -300,19 +300,27 @@ bool Game::store(Camp next)
 bool Game::spend(int id,Deal op,int item,int revision)
 {
     auto& p=state.crew[id];
-    const int cargo=op==Deal::Bank || op==Deal::SignalRescue ? carriedBy(state,id) : -1;
+    const bool deliver=op==Deal::Bank || op==Deal::SignalRescue;
+    const int cargo=deliver?carriedBy(state,id):-1;
+    const int mate=deliver?wounded(state,id):-1;
+    const Bag* extra=cargo>=0?&state.drops[cargo].load:mate>=0?&state.crew[mate].bag:nullptr;
     Bag joint;
-    if(cargo>=0)
+    if(extra)
     {
         if(op==Deal::SignalRescue && !p.bag.count[Flare]) return false;
         joint=p.bag;
-        for(int i=0;i<Goods;++i) joint.count[i]+=state.drops[cargo].load.count[i];
+        for(int i=0;i<Goods;++i) joint.count[i]+=extra->count[i];
     }
-    const Result verdict=transact(state.camp,cargo>=0?joint:p.bag,save,{revision,op,item,id+1});
+    const Result verdict=transact(state.camp,extra?joint:p.bag,save,{revision,op,item,id+1});
     if(verdict!=Result::Good)
     {
         p.message(report(verdict));
         return false;
+    }
+    if(mate>=0)
+    {
+        state.crew[mate].bag={};
+        p.bag={};
     }
     if(cargo>=0)
     {
@@ -455,7 +463,7 @@ void Game::finish(int id)
     {
         if(!valid(target)) return;
         auto& other=state.crew[target];
-        if(other.hp>0 || !near(land,p.at,other.at)) return;
+        if(other.hp>0 || other.fallen<=Tick || other.rescuer>=0 || !near(land,p.at,other.at)) return;
         other.hp=48;
         other.bleeding=other.fallen=0;
         other.invulnerable=2.2f;
@@ -467,10 +475,7 @@ void Game::finish(int id)
     if(task==Task::Dress) {consume(id,target);return;}
     if(task==Task::Rescue)
     {
-        if(!spend(id,Deal::SignalRescue,0,state.camp.revision)) return;
-        p.at=Home;
-        restore(p);
-        effect(Cue::Lift,p.at,p.at,id);
+        landCrew(id,Deal::SignalRescue);
         return;
     }
     if(!inRange(site,land.sites.size()) || !near(land,p.at,land.sites[site].at)) return;
@@ -514,11 +519,7 @@ void Game::finish(int id)
         effect(Cue::Collect,p.at,p.at,id);
         break;
     case Task::Extract:
-        if((!p.bag.empty() || carriedBy(state,id)>=0) && !spend(id,Deal::Bank,0,state.camp.revision)) return;
-        p.at=Home;
-        restore(p);
-        p.message("Ropewalk   /   Cargo safe",4);
-        effect(Cue::Lift,p.at,p.at,id);
+        landCrew(id,Deal::Bank);
         break;
     case Task::Descend:
         p.at=s.to;
@@ -619,6 +620,7 @@ bool Game::act(int id,Button key,int arg,int revision)
     {
         if(key==Button::Recall && (arg==0 || arg==1))
         {
+            p.rescuer=-1;
             if(arg==1) p.clinic=-1;
             p.fallen=Tick;
             return true;
@@ -643,6 +645,7 @@ bool Game::act(int id,Button key,int arg,int revision)
     if(key==Button::Map) return toggle(Page::Chart);
     if(key==Button::Guide) return toggle(Page::Guide);
     if(key==Button::Use) return p.panel==Page::Field && use(id);
+    if(key==Button::Lift) return arg==0 && lift(id);
     if(key==Button::TakeAll) return claim(id,-1);
     if(key==Button::Attach || key==Button::Detach || key==Button::LoadKit) return fit(id,key,arg);
     if(key==Button::SetDown && p.panel==Page::Bag && arg==0) return setDown(id);
@@ -720,7 +723,17 @@ bool Game::act(int id,Button key,int arg,int revision)
     switch(p.panel)
     {
     case Page::Store:
-        if(key==Button::Bank) return spend(id,Deal::Bank,0,revision);
+        if(key==Button::Bank)
+        {
+            if(wounded(state,id)>=0)
+            {
+                if(revision!=state.camp.revision) {p.message(report(Result::Stale));return false;}
+                if(!landCrew(id,Deal::Bank)) return false;
+                close(p);
+                return true;
+            }
+            return spend(id,Deal::Bank,0,revision);
+        }
         if(key==Button::PackStack) return spend(id,Deal::PackStack,arg,revision);
         if(key==Button::Withdraw) return spend(id,Deal::Withdraw,arg,revision);
         if(key==Button::Rest)

@@ -11,6 +11,14 @@ int carriedBy(const State& state,int who)
     return -1;
 }
 
+int wounded(const State& state,int who)
+{
+    if(who<0) return -1;
+    for(int i=0;i<CrewSize;++i)
+        if(state.crew[i].here && state.crew[i].rescuer==who) return i;
+    return -1;
+}
+
 int openRescues(const State& state)
 {
     return int(std::count_if(state.drops.begin(),state.drops.end(),[](const Pickup& d){return d.sealed;}));
@@ -25,7 +33,7 @@ int parcel(const State& state,const Land& land,Vec p,int who)
 {
     int index=-1;
     float best=Interact;
-    const bool occupied=carriedBy(state,who)>=0;
+    const bool occupied=carriedBy(state,who)>=0 || wounded(state,who)>=0;
     for(int k=0;k<int(state.drops.size());++k)
     {
         const auto& d=state.drops[k];
@@ -55,8 +63,34 @@ void Game::drop(const Bag& bag,Vec at,int owner,bool sealed)
     state.drops.push_back({at,bag,owner,sealed});
 }
 
+bool Game::lift(int id)
+{
+    auto& p=state.crew[id];
+    if(p.panel!=Page::Field || carriedBy(state,id)>=0 || wounded(state,id)>=0) return false;
+    const int who=patient(state,land,id);
+    if(who<0) return false;
+    auto& mate=state.crew[who];
+    mate.rescuer=id;
+    mate.at=p.at;
+    p.reload=0;
+    p.message("Carry your partner to a hoist");
+    mate.message("Crew "+std::to_string(id+1)+" has you");
+    effect(Cue::Aid,p.at,p.at,id);
+    return true;
+}
+
 bool Game::setDown(int id)
 {
+    const int who=wounded(state,id);
+    if(who>=0)
+    {
+        auto& mate=state.crew[who];
+        mate.at=state.crew[id].at;
+        mate.rescuer=-1;
+        mate.message("Wait for help or return to the clinic",4);
+        state.crew[id].message("Partner set down");
+        return true;
+    }
     int index=carriedBy(state,id);
     if(index<0) return false;
     auto& p=state.crew[id];
@@ -73,7 +107,7 @@ bool Game::retrieve(int id,int index)
     auto& d=state.drops[index];
     if(d.sealed && d.owner!=id)
     {
-        if(d.carrier>=0 || carriedBy(state,id)>=0) return false;
+        if(d.carrier>=0 || carriedBy(state,id)>=0 || wounded(state,id)>=0) return false;
         d.carrier=id;
         p.message("Pack slung. Bring it to a hoist or its owner",5);
         if(valid(d.owner))
@@ -97,6 +131,31 @@ bool Game::retrieve(int id,int index)
     else p.message(picked?"Some supplies remain":"Make space in your pack");
     if(picked) effect(Cue::Collect,p.at,p.at,id);
     return picked;
+}
+
+bool Game::landCrew(int id,Deal op)
+{
+    auto& p=state.crew[id];
+    const int who=wounded(state,id);
+    const bool loaded=!p.bag.empty() || carriedBy(state,id)>=0 ||
+        (who>=0 && !state.crew[who].bag.empty());
+    if((loaded || op==Deal::SignalRescue) && !spend(id,op,0,state.camp.revision)) return false;
+    if(who>=0)
+    {
+        auto& mate=state.crew[who];
+        mate.rescuer=-1;
+        restore(mate);
+        mate.hp=48;
+        mate.vest=0;
+        mate.at=Home+Vec{1,1};
+        mate.message("Rescued. Your cargo is in the locker",6);
+        orders[who]={};
+    }
+    p.at=Home;
+    restore(p);
+    p.message(who>=0?"Crew home. Both packs secure":"Ropewalk   /   Cargo safe",4);
+    effect(Cue::Lift,p.at,p.at,id);
+    return true;
 }
 
 void Game::evacuate(int id)

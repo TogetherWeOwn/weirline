@@ -70,6 +70,7 @@ void Game::advance(int id)
     p.sprint=p.moving=p.focus=false;
     if(p.hp<=0)
     {
+        if(p.rescuer>=0) return;
         decay(p.fallen);
         if(p.fallen>0) return;
         evacuate(id);
@@ -138,7 +139,7 @@ void Game::advance(int id)
     else if(cmd.move.size()>.1f && !cmd.focus && !cmd.fire) p.aim=cmd.move.unit();
     if(p.stamina>28) o.exhausted=false;
     p.focus=cmd.focus;
-    const bool hauling=carriedBy(state,id)>=0;
+    const bool hauling=carriedBy(state,id)>=0 || wounded(state,id)>=0;
     const bool running=!hauling && cmd.sprint && !o.exhausted && !p.focus && !cmd.fire && p.reload<=0 && cmd.move.size()>.2f;
     if(running)
     {
@@ -453,5 +454,6 @@ void Game::tick()
     std::erase_if(state.effects,[this](const Effect& e){return state.frame-e.born>12;});
     for(int k=0;k<CrewSize;++k) if(valid(k)) advance(k);
     for(int k=0;k<int(state.threats.size());++k) pursue(k);
+    for(auto& p:state.crew) if(p.rescuer>=0) p.at=state.crew[p.rescuer].at;
 }
 }

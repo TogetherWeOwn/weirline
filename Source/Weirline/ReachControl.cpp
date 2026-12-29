@@ -201,7 +201,12 @@ bool AReachController::Trigger(const FKey& Key)
     }
     if(Back) Send(P->task!=R::Task::Free || P->reload>0?R::Button::Close:R::Button::Guide);
     else if(Accept || Key==EKeys::E || Key==EKeys::F) Send(R::Button::Use);
-    else if(Other) Send(R::Button::Reload);
+    else if(Other)
+    {
+        const bool Aid=R::patient(*Snapshot(),LocalLand,CrewId)>=0 && R::carriedBy(*Snapshot(),CrewId)<0 &&
+            R::wounded(*Snapshot(),CrewId)<0;
+        Send(Aid?R::Button::Lift:R::Button::Reload);
+    }
     else if(Key==EKeys::C || Key==EKeys::Gamepad_DPad_Left || Key==EKeys::Gamepad_LeftShoulder) Send(R::Button::Treat);
     else if(Key==EKeys::V || Key==EKeys::Gamepad_RightThumbstick || Key==EKeys::Gamepad_RightShoulder) Send(R::Button::Melee);
     else if(Key==EKeys::LeftShift || Key==EKeys::Gamepad_LeftThumbstick)

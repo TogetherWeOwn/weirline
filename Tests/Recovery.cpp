@@ -183,8 +183,61 @@ static void downAgain()
     assert(rec.disk.day==2 && !openRescues(g.state));
 }
 
+static void transport()
+{
+    Record rec;
+    Game g(rec,{});
+    assert(g.join()==0 && g.join()==1 && g.join()==2);
+    auto& a=g.state.crew[0];
+    auto& b=g.state.crew[1];
+    auto& c=g.state.crew[2];
+    a.bag.count[Battery]=1;
+    b.bag.count[Cable]=2;
+    down(a,Home);
+    b.at=c.at=Home;
+    assert(!g.act(0,Button::Lift));
+    assert(g.act(2,Button::Use));
+    assert(g.act(1,Button::Lift));
+    assert(!g.act(1,Button::Lift));
+    run(g,100);
+    assert(a.hp==0 && a.fallen==20 && a.rescuer==1);
+    assert(wounded(see(g,1).state,1)==0 && !b.bag.count[Battery]);
+    assert(!g.act(2,Button::Lift));
+    assert(!g.act(2,Button::Use));
+    assert(g.act(1,Button::Bag) && checks::findOption(g.land,g.state,1,Button::SetDown,0));
+    assert(g.act(1,Button::SetDown));
+    assert(g.act(1,Button::Close));
+    assert(g.act(2,Button::Lift));
+    g.leave(2);
+    assert(a.rescuer<0 && g.join()==2);
+    assert(g.act(1,Button::Lift));
+    for(int tick=0;tick<90;++tick) {g.input(1,{{1,0},{1,0},true});g.tick();}
+    g.input(1,{});
+    assert(!b.sprint && a.fallen==20 && distance(b.at,WestLock)<.7f && b.at==a.at);
+    rec.up=false;
+    assert(g.act(1,Button::Use) && b.task==Task::Extract);
+    run(g,85);
+    assert(rec.disk==Camp{} && b.bag.count[Cable]==2 && a.bag.count[Battery]==1 && a.rescuer==1);
+    rec.up=true;
+    assert(g.act(1,Button::Use));
+    run(g,85);
+    assert(a.hp==48 && a.rescuer<0 && a.bag.empty() && b.bag.empty());
+    assert(rec.disk.revision==1 && rec.disk.deliveries==1 && !rec.disk.downs);
+    assert(rec.disk.stock[Battery]==1 && rec.disk.stock[Cable]==2 && b.at==Home && distance(a.at,b.at)<2);
+    down(a,b.at);
+    assert(g.act(1,Button::Lift));
+    assert(g.act(0,Button::Recall));
+    assert(!g.act(2,Button::Lift));
+    g.tick();
+    assert(a.hp==28 && a.rescuer<0 && rec.disk.downs==1);
+    down(a,b.at);
+    assert(g.act(1,Button::Lift));
+    g.leave(0);
+    assert(wounded(g.state,1)<0);
+}
 int main()
 {
+    transport();
     clinics();
     rescue();
     isolated();

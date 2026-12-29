@@ -13,7 +13,7 @@ enum class Button : std::uint8_t
 {
     Use, Close, Bag, Map, Guide, TakeAll, Take, Drop, Consume, Treat, Reload, Melee,
     Bank, Rest, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Equip, Heal, Travel, Recall, Outfit, CollectField, Train,
-    Rally, SetDown, Attach, Detach, LoadKit
+    Rally, SetDown, Attach, Detach, LoadKit, Lift
 };
 enum class Task : std::uint8_t { Free, Open, Extract, Descend, Revive, Return, Dress, Signal, Restart, Rescue, Survey, Stoke, Prime, Link };
 enum class Cue : std::uint8_t { Shot, Burst, Blast, Enemy, Hit, Fall, Alert, Lift, Trade, Collect, Reload, Aid, Step, Swing, Fracture, Steam, Ignite };
@@ -58,7 +58,7 @@ struct Runner
     Page panel=Page::Field;
     Task task=Task::Free;
     float remaining=0, duration=0;
-    int site=-1, target=-1, clinic=-1;
+    int site=-1, target=-1, clinic=-1, rescuer=-1;
     Pile contents{};
     std::string note;
     float noteTime=0;
@@ -140,6 +140,7 @@ struct State
 int closest(const Land& land,Vec p);
 int patient(const State& state,const Land& land,int id);
 int carriedBy(const State& state,int who);
+int wounded(const State& state,int who);
 Vec location(const State& state,const Pickup& pack);
 int parcel(const State& state,const Land& land,Vec p,int who=-1);
 int rescuePoint(const Land& land,const Runner& p);
@@ -184,6 +185,8 @@ private:
     void effect(Cue what,Vec at,Vec to,int who);
     void drop(const Bag& bag,Vec at,int owner,bool sealed=false);
     bool setDown(int id);
+    bool lift(int id);
+    bool landCrew(int id,Deal op);
     bool retrieve(int id,int index);
     bool fit(int id,Button key,int arg);
     void evacuate(int id);

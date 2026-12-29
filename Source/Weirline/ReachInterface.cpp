@@ -232,6 +232,14 @@ void AReachHUD::Interface()
 
     if(P.hp<=0)
     {
+        if(P.rescuer>=0)
+        {
+            PaneBox(Mid-254,H*.5f+74,508,98);
+            Label(TEXT("CARRIED BY CREW  ")+Number(P.rescuer+1),Mid,H*.5f+94,22,Aqua,1,.5f);
+            Label(Pad?TEXT("A   Leave for the clinic and drop pack"):TEXT("E   Leave for the clinic and drop pack"),
+                Mid,H*.5f+139,17,Milk,1,.5f,465);
+            return;
+        }
         const int32 Clinic=R::rescuePoint(*Land,P);
         const auto Name=Clinic>=0?Words(Land->sites[Clinic].name):FString(TEXT("Ropewalk"));
         float Top=H*.5f+52;
@@ -243,16 +251,19 @@ void AReachHUD::Interface()
             Mid,Top+104,16,Gold,0,.5f,500);
         return;
     }
-    if(R::carriedBy(*Snapshot,MySeat)>=0)
+    const bool Evac=R::wounded(*Snapshot,MySeat)>=0;
+    if(Evac || R::carriedBy(*Snapshot,MySeat)>=0)
     {
         PaneBox(W-301,Y-84,275,39,.95f);
-        Label(TEXT("HAULING   /   NO SPRINT"),W-162,Y-71,14,Aqua,1,.5f,252,1.3f);
+        Label(Evac?TEXT("CARRYING PARTNER"):TEXT("HAULING   /   NO SPRINT"),W-162,Y-71,14,Aqua,1,.5f,252,1.3f);
     }
     FString Prompt;
     int32 Fellow=R::patient(*Snapshot,*Land,MySeat);
     int32 Bag=R::parcel(*Snapshot,*Land,P.at,MySeat);
     int32 PlaceId=R::closest(*Land,P.at);
-    if(Fellow>=0) Prompt=TEXT("Revive crewmate");
+    if(Fellow>=0)
+        Prompt=Evac || R::carriedBy(*Snapshot,MySeat)>=0?TEXT("Revive crewmate"):
+            Pad?TEXT("Revive     /     X   Carry"):TEXT("Revive     /     R   Carry");
     else if(Bag>=0 && (PlaceId<0 || R::distance(R::location(*Snapshot,Snapshot->drops[Bag]),P.at)<=R::distance(Land->sites[PlaceId].at,P.at)+.05f))
     {
         const auto& D=Snapshot->drops[Bag];

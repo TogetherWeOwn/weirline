@@ -346,7 +346,7 @@ void AReachHUD::Sprites()
         if(auto At=Visuals.threat(I)) Queue(*At,3,I,5);
     }
     for(int32 I=0;I<R::CrewSize;++I)
-        if(auto At=Visuals.crew(I)) Queue(*At,4,I,4);
+        if(Snapshot->crew[I].rescuer<0) if(auto At=Visuals.crew(I)) Queue(*At,4,I,4);
     Depth.Sort([](const FReachDraw& A,const FReachDraw& B)
     {return A.Y!=B.Y?A.Y<B.Y:A.Group!=B.Group?A.Group<B.Group:A.Index<B.Index;});
     for(const auto& Part:Depth)
@@ -477,6 +477,14 @@ void AReachHUD::Sprites()
             const bool bMe=I==MySeat;
             Ring(X,Y,PPM*.53f,.52f,1,bMe?Ink(0xF9D990,.72f):Aqua,1.5f,24);
             Avatar(At,P.aim,P.outfit*4+(P.gun-R::Carbine),3.15f,P.stride,P.moving,P.recovery>.035f,P.hurt,P.hp<=0,EReachInk::Rangers);
+            const auto Passenger=R::wounded(*Snapshot,I);
+            if(Passenger>=0)
+            {
+                const auto& Mate=Snapshot->crew[Passenger];
+                Avatar(At+R::Vec{-.55f,-1.34f},P.aim,Mate.outfit*4+(Mate.gun-R::Carbine),
+                       2.95f,0,false,false,0,true,EReachInk::Rangers);
+                Tile(EReachInk::Items,R::Trauma,X-PPM*1.35f,Y-PPM*2.7f,PPM*.9f,PPM*.9f);
+            }
             if(R::carriedBy(*Snapshot,I)>=0)
             {
                 Ring(X-PPM*.62f,Y-PPM*1.6f,PPM*.47f,1,1,Aqua,1.7f,25);
