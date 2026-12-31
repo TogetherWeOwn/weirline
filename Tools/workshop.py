@@ -95,20 +95,47 @@ def verify_cargo(root: Path = ROOT) -> dict:
     return record
 
 
-def _png_rows(width, height, bits, interlace):
+def _png_passes(width, height, bits, interlace):
     # Adam7 sends seven smaller images, each with a filter byte on every row.
     passes = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
               (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)) if interlace else ((0, 0, 1, 1),)
     for x, y, dx, dy in passes:
         columns = len(range(x, width, dx))
-        if columns:
-            for _ in range(y, height, dy):
-                yield 1 + (columns * bits + 7) // 8
+        rows = len(range(y, height, dy))
+        if columns and rows:
+            yield columns, rows, 1 + (columns * bits + 7) // 8
 
 
-def _png_raster(data, rows, color, depth):
+def _unfilter_indexed_row(row, previous, mode):
+    # Each filter step uses one byte, even when a byte holds several indices.
+    row = bytearray(row)
+    left = upper_left = 0
+    for index, above in enumerate(previous):
+        if mode == 1:
+            predictor = left
+        elif mode == 2:
+            predictor = above
+        elif mode == 3:
+            predictor = (left + above) // 2
+        else:
+            distance_left = abs(above - upper_left)
+            distance_above = abs(left - upper_left)
+            distance_corner = abs(left + above - 2 * upper_left)
+            if distance_left <= distance_above and distance_left <= distance_corner:
+                predictor = left
+            elif distance_above <= distance_corner:
+                predictor = above
+            else:
+                predictor = upper_left
+        row[index] = left = (row[index] + predictor) & 255
+        upper_left = above
+    return row
+
+
+def _png_raster(data, passes, color, depth):
     compressed = bytearray()
-    palette = image = finished = False
+    palette = 0
+    image = finished = False
     offset = 8
     while offset < len(data) - len(PNG_END):
         size = int.from_bytes(data[offset:offset + 4], "big")
@@ -121,9 +148,9 @@ def _png_raster(data, rows, color, depth):
         if kind == b"PLTE":
             if palette or image or color in (0, 4) or not 3 <= size <= 768 or size % 3:
                 return False
-            if color == 3 and size // 3 > 1 << depth:
+            palette = size // 3
+            if color == 3 and palette > 1 << depth:
                 return False
-            palette = True
         elif kind == b"IDAT":
             if finished or (color == 3 and not palette):
                 return False
@@ -134,7 +161,7 @@ def _png_raster(data, rows, color, depth):
                 return False
             finished = image
         offset = end + 4
-    expected = sum(rows)
+    expected = sum(rows * size for _, rows, size in passes)
     stream = zlib.decompressobj()
     try:
         pixels = stream.decompress(compressed, expected + 1)
@@ -143,10 +170,23 @@ def _png_raster(data, rows, color, depth):
     if not stream.eof or stream.unused_data or len(pixels) != expected:
         return False
     offset = 0
-    for size in rows:
-        if pixels[offset] > 4:
-            return False
-        offset += size
+    mask = (1 << depth) - 1
+    check_indices = color == 3 and palette <= mask
+    for columns, rows, size in passes:
+        previous = bytes(size - 1) if check_indices else b""
+        for _ in range(rows):
+            mode = pixels[offset]
+            if mode > 4:
+                return False
+            if check_indices:
+                row = pixels[offset + 1:offset + size]
+                if mode:
+                    row = _unfilter_indexed_row(row, previous, mode)
+                if any(((row[bit // 8] >> (8 - depth - bit % 8)) & mask) >= palette
+                       for bit in range(0, columns * depth, depth)):
+                    return False
+                previous = row
+            offset += size
     return True
 
 
@@ -164,8 +204,8 @@ def _verify_round_image(file: Path, limit: int, *, icon: bool = False) -> None:
     if icon and (width, height, color) != (192, 192, 6):
         raise ValueError(f"Expected a 192 × 192 RGBA icon in {file}. See Docs/Assets.md.")
     channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color]
-    rows = list(_png_rows(width, height, depth * channels, interlace))
-    if not _png_raster(data, rows, color, depth):
+    passes = list(_png_passes(width, height, depth * channels, interlace))
+    if not _png_raster(data, passes, color, depth):
         raise ValueError(f"Invalid image data in {file}. See Docs/Assets.md.")
 
 

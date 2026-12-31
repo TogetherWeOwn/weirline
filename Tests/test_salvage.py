@@ -104,6 +104,40 @@ class SalvagePreflight(unittest.TestCase):
         with self.assertRaises(ReachedEditor):
             salvage.exercise("pad", False)
 
+    def test_clinic_checks_decoded_palette_indices_before_launch(self):
+        image = self.clinic / "Dry.png"
+        fixtures = (
+            ("one bit", 1, 1, 1, False, b"\x00\x80", 1),
+            ("four bits", 2, 1, 4, False, b"\x00\x23", 3),
+            ("Sub", 2, 1, 8, False, b"\x01\x02\x01", 3),
+            ("Up", 1, 2, 8, False, b"\x00\x02\x02\x01", 3),
+            ("Average", 2, 2, 8, False, b"\x00\x01\x04\x03\x02\x02", 5),
+            ("Paeth", 2, 2, 8, False, b"\x00\x03\x05\x04\xfe\x03", 6),
+            ("Adam7 later pass", 2, 1, 2, True, b"\x00\x40\x00\x80", 2),
+        )
+        for valid in (False, True):
+            for case, width, height, depth, interlaced, raster, index in fixtures:
+                with self.subTest(case=case, valid=valid):
+                    palette = chunk(b"PLTE", bytes(3 * (index + valid)))
+                    data = palette + chunk(b"IDAT", zlib.compress(raster))
+                    image.write_bytes(png(width, height, chunks=data, depth=depth, color=3,
+                                          interlaced=interlaced))
+                    if valid:
+                        with self.assertRaises(ReachedEditor):
+                            salvage.exercise("mouse", False)
+                    else:
+                        self.reject(image.name)
+
+    def test_clinic_ignores_padding_and_resets_filters_between_adam7_passes(self):
+        image = self.clinic / "Dry.png"
+        palette = chunk(b"PLTE", bytes(6))
+        # Two one-pixel passes. The second Up row has no predecessor.
+        raster = b"\x00\x7f\x02\x7f"
+        chunks = palette + chunk(b"IDAT", zlib.compress(raster))
+        image.write_bytes(png(2, 1, chunks=chunks, depth=2, color=3, interlaced=True))
+        with self.assertRaises(ReachedEditor):
+            salvage.exercise("mouse", False)
+
     def test_unusable_image_data_fails_before_launch(self):
         for file, width in ((self.clinic / "Dry.png", 1), (self.icons / "crate.png", 192)):
             original = file.read_bytes()

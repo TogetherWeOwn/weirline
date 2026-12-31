@@ -49,6 +49,14 @@ FBenchTask BenchTask(const FDepotView& Box, int32 Id, bool bPlate)
                     FBenchTask{TEXT("Wear filter"),Order::Equip};
 }
 
+bool OpensOnPlate(const FDepotView& Box, int32 Id)
+{
+    const bool bPlateOnly = !Box.Raw && !Box.Clean && (Box.Bent || Box.Plates ||
+        (Box.bSpentPlate && Box.CanRestore()));
+    const bool bShowPlate = Box.Place==ECorePlace::Banked ? Box.bPlate : bPlateOnly;
+    return Box.Armored==Id || (!Box.Masks.Contains(Id) && bShowPlate);
+}
+
 struct FBenchLayout
 {
     const float Scale;
@@ -62,6 +70,18 @@ struct FBenchLayout
     static constexpr float CardY = 117.f, CardW = 368.f, CardH = 279.f;
     static constexpr float ButtonX = 512.f, ButtonY = 450.f, ButtonW = 272.f, ButtonH = 62.f;
 };
+}
+
+const TCHAR* AWeirlineHUD::LockerHint(const FDepotView& Box, int32 Id)
+{
+    const auto Task = BenchTask(Box,Id,OpensOnPlate(Box,Id));
+    if (Task.Order == FSalvageOrder::RefitPlate || Task.Order == FSalvageOrder::Rebuild)
+        return TEXT("  LOCKER   /   REPAIR");
+    if (Task.Order == FSalvageOrder::WearPlate || Task.Order == FSalvageOrder::Equip)
+        return TEXT("  LOCKER   /   FIT GEAR");
+    if (Task.Order == FSalvageOrder::ServicePlate || Task.Order == FSalvageOrder::ServiceFilter)
+        return TEXT("  LOCKER   /   RESTORE");
+    return Box.Place==ECorePlace::Banked ? TEXT("  OPEN LOCKER") : TEXT("  LOCKER");
 }
 
 void AWeirlineController::Inspect(bool bPlate)
@@ -91,10 +111,7 @@ void AWeirlineController::SalvagePack(const FDepotView& Box, bool bAtItem)
     const auto P = GetPawn()->GetActorLocation();
     if (!Weirline::InReach({FMath::RoundToInt32(P.X),FMath::RoundToInt32(P.Y)},Weirline::Depot)) return;
     if (GetWorld()->GetGameState<AWeirlineState>()->Read().HeldBy(Id)) return;
-    const bool bPlateOnly = !Box.Raw && !Box.Clean && (Box.Bent || Box.Plates ||
-        (Box.bSpentPlate && Box.CanRestore()));
-    const bool bShowPlate = Box.Place==ECorePlace::Banked ? Box.bPlate : bPlateOnly;
-    Inspect(Box.Armored==Id || (!Box.Masks.Contains(Id) && bShowPlate));
+    Inspect(OpensOnPlate(Box,Id));
 }
 
 bool AWeirlineController::CanFitMagazine() const
