@@ -52,7 +52,9 @@ For a windowed run, restore the [development kit](Assets.md) and run `python -B 
 
 ## Match the build to the test
 
-After a successful editor build, `Saved/Proof/build.json` records the engine revision and hashes of the project sources, default configuration, descriptor, worker, editor executables and game module. The automated runs check those files before and after play and include the record in their result. If anything changes, build again. Manual play does not need this record.
+After a successful editor build, `Saved/Proof/build.json` records the engine revision and hashes of the project sources, default configuration, descriptor, worker, editor executables and game module. The automated runs check those files before and after play and include the record in their result.
+
+`solo` and `join` check the record before launch. If it is missing or out of date, run `python -B Tools/dev.py build` and try again. `host` and `edit` skip this check.
 
 The hashes catch an accidental stale binary. They do not authenticate a build or account for local engine edits, saved settings or optional content. Use a clean checkout for measurements you share.
 
