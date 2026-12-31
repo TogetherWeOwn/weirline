@@ -40,6 +40,25 @@ int32 Attendant(const R::Runner& P)
     }
 }
 }
+void AReachHUD::FloodChart(R::Vec Low,float X,float Y,float Width,float Height,float Factor)
+{
+    if(R::zone(Walker->at)!=R::Zone::Dock) return;
+    for(auto Side:{R::Bay::West,R::Bay::East})
+    {
+        const auto Corner=(R::bayCorner(Side)-Low)*Factor;
+        const float L=FMath::Max(0.f,Corner.x),T=FMath::Max(0.f,Corner.y);
+        const float U=FMath::Min(Width,Corner.x+R::BaySide*Factor);
+        const float V=FMath::Min(Height,Corner.y+R::BaySide*Factor);
+        if(L>=U || T>=V) continue;
+        if(Side==Snapshot->camp.rig.drained)
+            Fill(X+L,Y+T,U-L,V-T,Ink(0xDBAD72,.13f));
+        else
+        {
+            Fill(X+L,Y+T,U-L,V-T,Ink(0x116584,.43f));
+            for(float I=T+6;I<V-1;I+=8) Fill(X+L,Y+I,U-L,1,Ink(0x9DE6EC,.23f));
+        }
+    }
+}
 void AReachHUD::Compass(const R::Route& Destination)
 {
     const float Size=164;
@@ -54,6 +73,7 @@ void AReachHUD::Compass(const R::Route& Destination)
     DrawTexture(Atlas[int32(Surface)],X*K,Y*K,Size*K,Size*K,(LowX-Bounds.low.x)/SX,
         (LowY-Bounds.low.y)/SY,2*Radius/SX,2*Radius/SY,Ink(0xE2E1DB),BLEND_Translucent);
     float Factor=Size/(2*Radius);
+    FloodChart({LowX,LowY},X,Y,Size,Size,Factor);
     auto In=[&](R::Vec P,float& U,float& V)
     {
         U=X+(P.x-LowX)*Factor;V=Y+(P.y-LowY)*Factor;
@@ -78,7 +98,8 @@ void AReachHUD::Compass(const R::Route& Destination)
         }
     if(Destination.site>=0 || Destination.pack>=0)
     {
-        const auto Point=Destination.site>=0?Land->sites[Destination.site].at:
+        const auto Point=Destination.hint==R::RouteHint::Challenge?R::pressTarget(*Land,*Snapshot,Walker->at):
+            Destination.site>=0?Land->sites[Destination.site].at:
             R::location(*Snapshot,Snapshot->drops[Destination.pack]);
         if(In(Point,U,V)) Ring(U,V,7+2*FMath::Sin(3*Now),1,1,Destination.pack>=0?Aqua:Gold,2,18);
     }
@@ -101,17 +122,25 @@ void AReachHUD::Guidance(const R::Route& Destination)
     const auto Focus=Operator->RouteFocus;
     const bool Returning=Destination.pack>=0;
     const bool Nearby=Returning && Goal<0;
+    const bool Hunting=Destination.hint==R::RouteHint::Challenge;
     R::Station Urgent{"Your sealed pack",{},R::Site::Cache,0};
     if(Nearby)
     {
         const auto& Pack=Snapshot->drops[Destination.pack];
         Urgent.at=R::location(*Snapshot,Pack);
-        if(Pack.carrier>=0) Urgent.name="Collect from crewmate";
+        if(!Pack.sealed) Urgent.name="Dropped parts";
+        else if(Pack.carrier>=0) Urgent.name="Collect from crewmate";
         Goal=-10-Destination.pack;
     }
-    if(!Returning && Goal<0) return;
-    const auto& Site=Nearby?Urgent:Land->sites[Goal];
-    if(Goal!=LastMark || Snapshot->frame-LastRoute>=22)
+    else if(Hunting)
+    {
+        Urgent.at=R::pressTarget(*Land,*Snapshot,Walker->at);
+        Urgent.name="The Riveter";
+        Goal=-2;
+    }
+    else if(Goal<0) return;
+    const auto& Site=Nearby || Hunting?Urgent:Land->sites[Goal];
+    if(Goal!=LastMark || Snapshot->frame-LastRoute>=(Hunting?6:22))
     {
         Route.Reset();
         for(auto Pt:Land->path(Walker->at,Site.at,Snapshot->camp.has(R::Winch))) Route.Add(Pt);
@@ -126,12 +155,14 @@ void AReachHUD::Guidance(const R::Route& Destination)
     const bool Manual=Focus.method==R::Local::Pin && Focus.id==Goal;
     FString Heading;
     auto Line=Words(Site.name);
-    if(Returning)
-    {
-        Heading=TEXT("RECOVER GEAR");
-        if(Destination.passage>=0)
-            Line+=FString(TEXT("  /  "))+Words(R::landingName(Destination.passage));
-    }
+    if(Destination.passage>=0)
+        Line+=FString(TEXT("  /  "))+Words(R::landingName(Destination.passage));
+    if(Returning) Heading=TEXT("RECOVER GEAR");
+    else if(Hunting) Heading=TEXT("CLEAR THE PRESS");
+    else if(Destination.hint==R::RouteHint::PackCam) Heading=TEXT("PACK BRONZE CAM");
+    else if(Destination.hint==R::RouteHint::PackSpindle) Heading=TEXT("PACK SPINDLE");
+    else if(Destination.hint==R::RouteHint::LiftContract) Heading=TEXT("A FASTER LIFT");
+    else if(Destination.hint==R::RouteHint::TakeSteps) Heading=TEXT("ENTER GRAVING DOCK");
     else if(Manual) Heading=TEXT("MARKED");
     else if(Destination.hint==R::RouteHint::NextShift)
     {
@@ -191,6 +222,25 @@ void AReachHUD::Interface()
     Guidance(Destination);
     Compass(Destination);
     if(bCold) MountainHazards();
+    if(R::zone(P.at)==R::Zone::Dock)
+    {
+        PaneBox(26,177,300,65,.91f);
+        for(int32 I=0;I<2;++I)
+        {
+            const auto Side=I?R::Bay::East:R::Bay::West;
+            const bool Dry=C.rig.drained==Side;
+            const bool Inside=R::bayAt(P.at)==Side;
+            const auto Paint=Dry?Gold:Inside?Milk:Aqua;
+            const float Start=26+I*150.f;
+            const int32 Part=I?R::Spindle:R::Cam;
+            Fill(Start,177,3.5f,65,Paint);
+            Label(FString(I?TEXT("EAST"):TEXT("WEST"))+(Dry?TEXT("   DRY"):Inside?TEXT("   WADING"):TEXT("   WET")),
+                Start+12,186,15,Paint,1,0,131,.92f);
+            Tile(EReachInk::Items,Part,Start+9,204,32,32);
+            const auto* Status=R::dockCargo(*Land,*Snapshot,MySeat,Side);
+            Label(UTF8_TO_TCHAR(Status),Start+45,214,13,C.rig.fitted[I]?Aqua:Chalk,1,0,94,.85f);
+        }
+    }
     if(R::zone(P.at)==R::Zone::Tollwater)
     {
         const int32 Live=R::liveCount(*Land,C);
@@ -279,19 +329,23 @@ void AReachHUD::Interface()
     }
     FString Prompt;
     bool bHint=false;
-    int32 Fellow=R::patient(*Snapshot,*Land,MySeat);
-    int32 Bag=R::parcel(*Snapshot,*Land,P.at,MySeat);
-    int32 PlaceId=R::closest(*Land,P.at);
-    if(Fellow>=0)
+    const auto FieldChoice=R::fieldUse(*Land,*Snapshot,MySeat);
+    if(FieldChoice.kind==R::UseKind::Revive)
         Prompt=Evac || R::carriedBy(*Snapshot,MySeat)>=0?TEXT("Revive crewmate"):
             Pad?TEXT("Revive     /     X   Carry"):TEXT("Revive     /     R   Carry");
-    else if(Bag>=0 && (PlaceId<0 || R::distance(R::location(*Snapshot,Snapshot->drops[Bag]),P.at)<=R::distance(Land->sites[PlaceId].at,P.at)+.05f))
+    else if(FieldChoice.kind==R::UseKind::Recover)
     {
-        const auto& D=Snapshot->drops[Bag];
+        const auto& D=Snapshot->drops[FieldChoice.index];
         Prompt=!D.sealed?TEXT("Collect supplies"):D.owner==MySeat?TEXT("Recover your gear"):TEXT("Carry sealed pack");
     }
-    else if(PlaceId>=0)
+    else if(FieldChoice.kind==R::UseKind::MakeSpace)
     {
+        bHint=true;
+        if(P.noteTime<=0 || P.note!="Make space in your pack") Prompt=TEXT("Make space in your pack");
+    }
+    else if(FieldChoice.kind==R::UseKind::Operate)
+    {
+        const int32 PlaceId=FieldChoice.index;
         const auto& S=Land->sites[PlaceId];
         const auto Offer=R::actionAt(*Land,*Snapshot,MySeat,PlaceId);
         if(!Offer.blocked)
@@ -358,6 +412,7 @@ void AReachHUD::Chart(const R::Menu& Sheet,int32 Selected,float X,float Y,float 
     const auto Relative=[&](R::Vec V){ return (V-Bounds.low)*Factor+R::Vec{A,B}; };
     const auto Layer=Terrain();
     Tile(Layer,0,A,B,Span.x*Factor,Span.y*Factor,Ink(0xE9E7DF));
+    FloodChart(Bounds.low,A,B,Span.x*Factor,Span.y*Factor,Factor);
     if(!LastZone && Snapshot->camp.has(R::Winch))
         Tile(EReachInk::Span,0,A+72*Factor,B+81*Factor,16*Factor,6*Factor);
     const auto& Action=Sheet.rows[Selected].primary;

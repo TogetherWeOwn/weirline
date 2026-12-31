@@ -94,7 +94,7 @@ UProceduralMeshComponent* AReachStage::CreateModel(UTexture2D* Texture)
     return Model;
 }
 
-bool AReachStage::Open(UTexture2D* DeckMap)
+bool AReachStage::Open(UTexture2D* DeckMap,UTexture2D* GearMap)
 {
     TArray<uint8> Data;
     if(!Projection || !FFileHelper::LoadFileToArray(Data,*FieldPath(TEXT("grip.bin"))) || Data.Num()!=int32(sizeof(Grip))) return false;
@@ -104,7 +104,8 @@ bool AReachStage::Open(UTexture2D* DeckMap)
             if(!FMath::IsFinite(Value) || FMath::Abs(Value)>2) return false;
     LightMaps.Add(Paint(TEXT("body"),4096,2560));
     LightMaps.Add(Paint(TEXT("held"),4096,8192));
-    if(!LightMaps[0] || !LightMaps[1]) return false;
+    LightMaps.Add(GearMap);
+    if(!LightMaps[0] || !LightMaps[1] || !GearMap) return false;
     FReachShape Crossing;
     if(!DeckMap || !Crossing.Load(TEXT("bridge"))) return false;
     Deck=CreateModel(DeckMap);
@@ -122,11 +123,82 @@ bool AReachStage::Open(UTexture2D* DeckMap)
     return true;
 }
 
+bool AReachStage::LoadBays()
+{
+    static constexpr const TCHAR* Keys[]={TEXT("wet-west"),TEXT("wet-east")};
+    const auto Box=R::extent(R::Zone::Dock);
+    const auto Hub=(Box.low+Box.high)*.5f;
+    while(Water.Num()<int32(UE_ARRAY_COUNT(Keys)))
+    {
+        const int32 Slot=Water.Num();
+        FReachShape Shape;
+        if(!Shape.Load(Keys[Slot])) return false;
+        UTexture2D* Light=Paint(Keys[Slot],1392,1008);
+        if(!Light) return false;
+        auto* Model=CreateModel(Light);
+        TArray<FVector2D> UV;
+        UV.Reserve(Shape.Vertices.Num());
+        for(const auto& V:Shape.Vertices)
+            UV.Emplace(.5+V.Y/2900.,.5-(V.X*R::tilt+(V.Z-23.)*R::rise)/2100.);
+        Model->CreateMeshSection(0,Shape.Vertices,Shape.Index,{},UV,{},{},false);
+        const auto Corner=R::bayCorner(Slot?R::Bay::East:R::Bay::West);
+        const auto Middle=Corner+R::Vec{R::BaySide*.5f,R::BaySide*.5f};
+        Model->SetWorldLocation(FVector((Hub.y-Middle.y)*100,(Middle.x-Hub.x)*100,0));
+        Water.Add(Model);
+    }
+    return true;
+}
+
+bool AReachStage::ShowFixtures(const R::Land& Land,const R::State& Game,int32 Seat,R::Vec Hub)
+{
+    if(Fixtures.IsEmpty())
+    {
+        for(int32 I=0;I<int32(Land.sites.size());++I)
+        {
+            if(R::fixtureCell(Land,Game,Seat,I)<0) continue;
+            auto& Object=Fixtures.AddDefaulted_GetRef();
+            Object.Site=I;
+            Object.Mesh=CreateModel(LightMaps[2]);
+            const auto At=Land.sites[I].display;
+            Object.Mesh->SetWorldLocation(FVector((Hub.y-At.y)*100,(At.x-Hub.x)*100,0)+FVector(-R::rise,0,R::tilt)*720.);
+        }
+    }
+    for(auto& Object:Fixtures)
+    {
+        const int32 Cell=R::fixtureCell(Land,Game,Seat,Object.Site);
+        if(Cell==Object.Cell) continue;
+        if(Cell<8 || Cell>28) return false;
+        auto* Shape=FixtureShapes.Find(Cell);
+        if(!Shape)
+        {
+            FReachShape Fresh;
+            if(!Fresh.Load(FString::Printf(TEXT("fixture-%02d"),Cell))) return false;
+            Shape=&FixtureShapes.Add(Cell,MoveTemp(Fresh));
+        }
+        TArray<FVector2D> UV;
+        UV.Reserve(Shape->Vertices.Num());
+        for(const auto& V:Shape->Vertices)
+        {
+            const auto P=R::fixtureLight(float(V.Y*.01),float(V.X*.01),float(V.Z*.01),Cell);
+            if(FMath::FloorToInt(P.x*8)!=Cell%8 || FMath::FloorToInt(P.y*4)!=Cell/8) return false;
+            UV.Emplace(P.x,P.y);
+        }
+        Object.Mesh->SetWorldScale3D(FVector(R::fixtureWidth(Cell)));
+        Object.Mesh->CreateMeshSection(0,Shape->Vertices,Shape->Index,{},UV,{},{},false);
+        Object.Mesh->SetVisibility(true);
+        UE_LOG(LogTemp,Display,TEXT("Weirline dock model site=%d cell=%d"),Object.Site,Cell);
+        Object.Cell=Cell;
+    }
+    return true;
+}
+
 bool AReachStage::Travel(R::Zone Area)
 {
     const int32 Id=int32(Area);
     if(Id==Current) return true;
-    static constexpr const TCHAR* Names[]={TEXT("surface"),TEXT("hall"),TEXT("vault"),TEXT("headland"),TEXT("glacier"),TEXT("tollwater")};
+    static constexpr const TCHAR* Names[]={TEXT("surface"),TEXT("hall"),TEXT("vault"),TEXT("headland"),TEXT("glacier"),TEXT("tollwater"),TEXT("dock")};
+    static_assert(UE_ARRAY_COUNT(Names)==int(R::Zone::Dock)+1);
+    if(Area==R::Zone::Dock && !LoadBays()) return false;
     if(Id<0 || Id>=int32(UE_ARRAY_COUNT(Names))) return false;
     const FString Name=Names[Id];
     const R::Fence Bounds=R::extent(Area);
@@ -144,6 +216,7 @@ bool AReachStage::Travel(R::Zone Area)
     CastChecked<UMaterialInstanceDynamic>(Terrain->GetMaterial(0))->SetTextureParameterValue(TEXT("Texture"),GroundMap);
     Terrain->CreateMeshSection(0,Shape.Vertices,Shape.Index,{},UV,{},{},false);
     Terrain->SetVisibility(true);
+    for(auto& Object:Fixtures) Object.Mesh->SetVisibility(Area==R::Zone::Dock);
     Current=Id;
     UE_LOG(LogTemp,Display,TEXT("Weirline landscape %s at %dx%d"),*Name,Width,Height);
     return true;
@@ -206,13 +279,17 @@ bool AReachStage::Showing(int32 Slot) const
     return Figures.IsValidIndex(Slot*2) && Figures[Slot*2]->IsVisible();
 }
 
-bool AReachStage::Follow(const R::State& Game,const R::Motion& Actors,int32 OwnerIndex,R::Vec Center,float Width,float Height)
+bool AReachStage::Follow(const R::Land& Land,const R::State& Game,const R::Motion& Actors,
+                         int32 OwnerIndex,R::Vec Center,float Width,float Height)
 {
     const auto Area=R::zone(Game.crew[OwnerIndex].at);
     if(!Travel(Area)) return false;
     const R::Fence Limits=R::extent(Area);
     const R::Vec Hub=(Limits.low+Limits.high)*.5f;
+    if(Area==R::Zone::Dock && !ShowFixtures(Land,Game,OwnerIndex,Hub)) return false;
     const FVector TowardsEye(-R::rise,0,R::tilt);
+    for(int32 I=0;I<Water.Num();++I)
+        Water[I]->SetVisibility(Area==R::Zone::Dock && Game.camp.rig.drained!=(I?R::Bay::East:R::Bay::West));
     Deck->SetVisibility(Area==R::Zone::Lowlands && Game.camp.has(R::Winch));
     if(Deck->IsVisible())
         Deck->SetWorldLocation(FVector((Hub.y-84)*100,(80-Hub.x)*100,0)+TowardsEye*175);

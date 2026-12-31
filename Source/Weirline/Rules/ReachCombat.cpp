@@ -29,6 +29,18 @@ bool Blast::hits(Vec p) const
 }
 Blast blast(Hostile kind,const Foe& f)
 {
+    if(kind==Hostile::Riveter)
+    {
+        const auto axis=f.aim.unit()*2.9f;
+        const Vec side{-axis.y,axis.x};
+        const auto c=f.marked;
+        return {{c,c+axis+side,c+axis-side,c-axis+side,c-axis-side},5,2.1f};
+    }
+    if(kind==Hostile::TorchHand)
+    {
+        const auto axis=f.aim.unit()*2.1f;
+        return {{f.marked,f.marked-axis,f.marked-axis*2},3,1.35f};
+    }
     if(kind==Hostile::Weighmaster)
     {
         const auto axis=f.aim.unit();
@@ -171,7 +183,10 @@ void Game::advance(int id)
     }
     else p.stamina=std::min(100.f,p.stamina+Tick*(p.water>0?12.f:3.f));
     const float weight=float(p.bag.weight())/p.bag.capacity(c);
-    const float speed=(running?6.6f:p.focus?2.45f:4.15f)*(1.f-.23f*weight)*(p.reload>0?.83f:1.f)*(hauling?.81f:1.f);
+    const bool wet=c.rig.wet(p.at);
+    const float wade=wet?(p.bag.count[Gaiters]?.96f:.61f):1.f;
+    const float haul=hauling?(p.bag.count[Sling]?.98f:.81f):1.f;
+    const float speed=(running?6.6f:p.focus?2.45f:4.15f)*(1.f-.23f*weight)*(p.reload>0?.83f:1.f)*haul*wade;
     Vec at=land.move(p.at,cmd.move*(speed*Tick),c.has(Winch));
     float diff=distance(at,p.at);
     if(diff>.002f)
@@ -183,7 +198,7 @@ void Game::advance(int id)
         p.at=at;
         if(int(p.stride*1.03f)!=footstep)
         {
-            if(running && !safe) noise(p.at,6);
+            if(running && !safe) noise(p.at,wet && !p.bag.count[Gaiters]?14.f:6.f);
             effect(Cue::Step,p.at,p.at,id);
         }
     }
@@ -232,7 +247,7 @@ void Game::strike(int id,bool melee)
             if(f.stance==Stance::Dead || zone(f.at)!=zone(p.at)) continue;
             const auto type=land.spawns[k].type;
             const float radius=boss(type)?1.22f:
-                (type==Hostile::Brute || type==Hostile::Rockback || type==Hostile::Ox || type==Hostile::Breaker)?.74f:.57f;
+                (type==Hostile::Brute || type==Hostile::Rockback || type==Hostile::Ox || type==Hostile::Breaker || type==Hostile::HullGuard)?.74f:.57f;
             float contact=bodyDistance(p.at,aim,f.at,radius+(melee?.5f:0.f));
             if(contact<range && land.visible(p.at,f.at)) {hit=k;range=contact;}
         }
@@ -244,7 +259,7 @@ void Game::strike(int id,bool melee)
         f.hurt=.15f;
         effect(Cue::Hit,f.at,f.at,id);
         const auto type=land.spawns[hit].type;
-        const bool shell=(type==Hostile::Rockback || type==Hostile::Breaker) && f.stance!=Stance::Recover &&
+        const bool shell=(type==Hostile::Rockback || type==Hostile::Breaker || type==Hostile::HullGuard) && f.stance!=Stance::Recover &&
                          f.aim.dot(aim)<-.35f;
         const float damage=melee?(p.bag.count[IceAxe]?54.f:27.f):w.damage*(c.has(Tools)?1.12f:1.f)*(shotgun?1.f-.45f*range/reach:1.f);
         f.hp-=damage*(shell?.42f:1.f);
@@ -292,6 +307,14 @@ void Game::defeat(int index,int by)
     case Hostile::FloodDog:prize.count[Cloth]=1;prize.count[Pitch]=1;break;
     case Hostile::YardScout:prize.count[Fuse]=1;prize.count[RifleAmmo]=25;break;
     case Hostile::Breaker:prize.count[Spool]=1;prize.count[Wrap]=2;break;
+    case Hostile::TowRat:prize.count[Cork]=1;prize.count[Cloth]=1;break;
+    case Hostile::TorchHand:prize.count[Grease]=1;prize.count[RifleAmmo]=24;break;
+    case Hostile::HullGuard:prize.count[Cable]=2;prize.count[Wrap]=2;break;
+    case Hostile::Riveter:
+        prize.count[Oiler]=1;prize.count[Trauma]=2;
+        for(auto& mate:state.crew)
+            if(mate.here) mate.message(state.camp.rig.assembled()?"Riveter down. The press is ready":"Riveter down. Fit both parts at the north press",5);
+        break;
     case Hostile::Weighmaster:
         prize.count[Spool]=2;prize.count[HeavyAmmo]=12;prize.count[Trauma]=1;
         for(auto& p:state.crew) if(p.here && zone(p.at)==Zone::Tollwater)
@@ -384,7 +407,8 @@ void Game::pursue(int index)
         const float rush=chargeRadius(nest.type);
         if(pattern.count)
         {
-            const auto strike=nest.type==Hostile::Auger?Cue::Fracture:nest.type==Hostile::Weighmaster?Cue::Weight:Cue::Enemy;
+            const auto strike=nest.type==Hostile::Auger?Cue::Fracture:
+                nest.type==Hostile::Weighmaster || nest.type==Hostile::Riveter?Cue::Weight:Cue::Enemy;
             for(int i=0;i<pattern.count;++i) effect(strike,f.at,pattern.centers[i],-1);
         }
         else effect(role.ranged?Cue::Enemy:Cue::Swing,f.at,end,-1);

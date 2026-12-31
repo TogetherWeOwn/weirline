@@ -41,7 +41,7 @@ namespace
 {
 float travel(Vec a,Vec b,bool span)
 {
-    if(zone(a)==Zone::Glacier) return distance(a,b);
+    if(zone(a)==Zone::Glacier || zone(a)==Zone::Dock) return distance(a,b);
     if(zone(a)==Zone::Tollwater)
     {
         const float cut=MarketOrigin.x+44;
@@ -71,7 +71,7 @@ struct Directions
         const auto& t=land.sites[index];
         if(t.kind!=Site::Cache || camp.visited.test(index)) return false;
         if(material<0) return true;
-        if(!cacheSupply(t.group,material)) return false;
+        if(camp.reserved(material) || !cacheSupply(t.group,material)) return false;
         auto it=camp.partial.find(index);
         return it==camp.partial.end() || it->second[material]>0;
     }
@@ -84,6 +84,7 @@ struct Directions
             const auto& t=land.sites[i];
             if(t.kind!=kind || zone(t.at)!=area || (group>=0 && t.group!=group)) continue;
             if(kind==Site::Survey && camp.visited.test(i)) continue;
+            if(kind==Site::Cache && t.group>=WestCradle && group<0 && actionAt(land,state,who,i).blocked) continue;
             if(kind==Site::Cache && t.group==24 && group!=24 && (liveCount(land,camp) || weigherAlive(land,camp))) continue;
             if(kind==Site::Cache && (!contains(i,material) ||
                (t.group==10 && !(camp.signal&bit(6))) || (t.group==13 && !(camp.signal&bit(11))) || (t.group==19 && !(camp.signal&bit(13))))) continue;
@@ -100,7 +101,8 @@ struct Directions
         for(int i=0;i<int(state.drops.size());++i)
         {
             const auto& d=state.drops[i];
-            if(!d.sealed || d.owner!=who || (item>=0 && !d.load.count[item])) continue;
+            const bool loosePart=!d.sealed && (item==Cam || item==Spindle || item==Regulator);
+            if((!loosePart && (!d.sealed || d.owner!=who)) || (item>=0 && !d.load.count[item])) continue;
             const auto here=location(state,d);
             if(zone(here)!=area)
             {
@@ -116,7 +118,11 @@ struct Directions
         const auto target=location(state,state.drops[pack]);
         const auto there=zone(target);
         if(there==area) return route;
-        if(area==Zone::Lowlands && (there==Zone::Condenser || there==Zone::PressureVault))
+        if(area==Zone::Tollwater && there==Zone::Dock)
+            route.site=nearest(Site::Ladder,2);
+        else if(area==Zone::Dock && there==Zone::Tollwater)
+            route.site=nearest(Site::Ladder,3);
+        else if(area==Zone::Lowlands && (there==Zone::Condenser || there==Zone::PressureVault))
             route.site=nearest(Site::Ladder);
         else if(area==Zone::Lowlands)
         {
@@ -156,6 +162,69 @@ struct Directions
         int safe=nearest(Site::Cache,24,FreightSeal);
         return safe>=0?safe:hoist();
     }
+    int toDock() const
+    {
+        if(!camp.dispatchOpen()) return freight();
+        if(area==Zone::Tollwater) return nearest(Site::Ladder,2);
+        if(area==Zone::Lowlands) return nearest(Site::Ferry);
+        return hoist();
+    }
+    Route dock() const
+    {
+        if(!camp.done(18)) return contract(18);
+        if(!camp.done(22)) return contract(22);
+        if(p.bag.count[Regulator] || carriedBy(state,who)>=0 || wounded(state,who)>=0) return hoist();
+        const int board=nearest(Site::Orders);
+        if(camp.stock[Regulator]) return {board>=0?board:hoist(),board>=0?RouteHint::LiftContract:RouteHint::None};
+        for(int item:{Regulator,Cam,Spindle})
+            if(auto pack=recovery(item)) return *pack;
+        if(!camp.signedUp(LiftJob) && area==Zone::Lowlands) return {board,RouteHint::LiftContract};
+        const bool available[2]={camp.rig.fitted[0] || p.bag.count[Cam]>0,camp.rig.fitted[1] || p.bag.count[Spindle]>0};
+        if(area==Zone::Lowlands)
+        {
+            for(int i:{0,1})
+            {
+                const int item=i?Spindle:Cam;
+                if(!available[i] && !camp.stock[item] && exhausted(item)) return emptySource();
+            }
+            if(camp.rig.assembled() && exhausted(Regulator)) return emptySource();
+        }
+        const int locker=nearest(Site::Store);
+        if(locker>=0)
+        {
+            if(!available[0] && camp.stock[Cam]) return {locker,RouteHint::PackCam};
+            if(!available[1] && camp.stock[Spindle]) return {locker,RouteHint::PackSpindle};
+        }
+        if(area==Zone::Lowlands)
+        {
+            Route route{toDock()};
+            route.passage=9;
+            return route;
+        }
+        if(area==Zone::Tollwater) return {toDock(),RouteHint::TakeSteps};
+        if(area!=Zone::Dock) return hoist();
+        const auto dry=camp.rig.drained;
+        const int first=dry==Bay::East?1:0;
+        for(int n:{first,1-first})
+        {
+            if(available[n]) continue;
+            const auto part=n==0?Cam:Spindle;
+            const auto source=nearest(Site::Cache,n==0?WestCradle:EastCrate,part);
+            if(source<0) continue;
+            const auto bay=n==0?Bay::West:Bay::East;
+            if(dry==bay) return source;
+            return nearest(Site::Pump,int(bay));
+        }
+        const auto guard=riveterAlive(land,camp)?RouteHint::Challenge:RouteHint::None;
+        for(int n:{0,1})
+            if(!camp.rig.fitted[n] && available[n]) return {nearest(Site::Socket,n),guard};
+        if(camp.rig.assembled())
+        {
+            const int cradle=nearest(Site::Cache,RegulatorCradle,Regulator);
+            if(cradle>=0) return {cradle,guard};
+        }
+        return {hoist(),RouteHint::CheckCrew};
+    }
     int field(int id) const
     {
         const auto& job=fieldJobs()[id];
@@ -166,6 +235,8 @@ struct Directions
         }
         if(job.area!=area)
         {
+            if(job.area==Zone::Dock) return toDock();
+            if(area==Zone::Dock) return hoist();
             if(job.area==Zone::Tollwater) return freight();
             if(area==Zone::Tollwater) return hoist();
             if(job.area==Zone::Glacier) return summit();
@@ -218,7 +289,7 @@ struct Directions
     }
     int deeper() const
     {
-        if(area==Zone::Headland || area==Zone::Glacier || area==Zone::Tollwater) return hoist();
+        if(area==Zone::Headland || area==Zone::Glacier || area==Zone::Tollwater || area==Zone::Dock) return hoist();
         if(area==Zone::Lowlands) return nearest(Site::Ladder);
         if(area==Zone::Condenser)
         {
@@ -238,6 +309,7 @@ struct Directions
         if(id==Helix) return headland();
         const int inArea=nearest(Site::Cache,-1,id);
         if(inArea>=0) return inArea;
+        if(id>=Cam) return toDock();
         if(area!=Zone::Lowlands) return hoist();
         if(id>=FreightSeal) return freight();
         if(id>=Coat) return summit();
@@ -259,12 +331,12 @@ struct Directions
             if(camp.stock[part.kind]<part.amount && p.bag.count[part.kind]) return hoist();
         for(const auto& part:{recipe->one,recipe->two})
             if(camp.stock[part.kind]<part.amount) return supplies(part.kind);
-        return area==Zone::Lowlands?nearest(Site::Workbench):hoist();
+        return area==Zone::Lowlands || area==Zone::Dock?nearest(Site::Workbench):hoist();
     }
     bool exhausted(int item) const
     {
         if(item==Key) return !matronAlive(land,state);
-        if(item!=Core && item!=Helix && item!=Battery && item!=FreightSeal) return false;
+        if(item!=Core && item!=Helix && item!=Battery && item!=FreightSeal && item!=Cam && item!=Spindle && item!=Regulator) return false;
         for(int i=0;i<int(land.sites.size());++i)
             if(contains(i,item)) return false;
         return true;
@@ -273,20 +345,17 @@ struct Directions
     {
         if(!p.bag.empty() || carriedBy(state,who)>=0 || wounded(state,who)>=0) return hoist();
         if(auto pack=recovery()) return *pack;
-        const bool cargo=std::any_of(state.drops.begin(),state.drops.end(),[](const Pickup& d){return d.active();});
-        const bool crew=std::any_of(state.crew.begin(),state.crew.end(),[&](const Runner& mate){
-            return &mate!=&p && mate.here && !readyForShift(mate);
-        });
-        const bool check=cargo || crew || !state.allCargoVisible;
-        return {nearest(Site::Store),check?RouteHint::CheckCrew:RouteHint::NextShift};
+        return {nearest(Site::Store),checkCrew(state,who)?RouteHint::CheckCrew:RouteHint::NextShift};
     }
     Route contract(int j) const
     {
+        if(j==LiftJob) return dock();
         auto need=jobs()[j].delivery;
         if(camp.stock[need.kind]>=need.amount) return area==Zone::Lowlands?nearest(Site::Orders):hoist();
         if(need.kind==Core && !p.bag.count[Core] && !camp.has(Dynamo)) return assembly(Dynamo);
         if(p.bag.count[need.kind]) return hoist();
-        if(need.kind==Coat || need.kind==Heater || need.kind==Gauge || need.kind==Flare || need.kind==Boots || need.kind==Ration)
+        if(need.kind==Coat || need.kind==Heater || need.kind==Gauge || need.kind==Flare || need.kind==Boots || need.kind==Ration ||
+           need.kind==Oiler || need.kind==Sling)
             return assembly(need.kind);
         int item=need.kind;
         if(item==Helix && camp.done(12) && !(camp.signal&bit(7)) && !camp.stock[Key])
@@ -299,6 +368,20 @@ struct Directions
         return supplies(need.kind);
     }
 };
+}
+
+const char* dockCargo(const Land& land,const State& s,int who,Bay side)
+{
+    if(side==Bay::None) return "";
+    const auto& p=s.crew[who];
+    const int part=side==Bay::West?Cam:Spindle;
+    if(s.camp.rig.fitted[part-Cam]) return "FITTED";
+    if(p.bag.count[part]) return "IN PACK";
+    if(s.camp.stock[part]) return "STORED";
+    const Directions route{land,s,p,zone(p.at),who};
+    if(route.recovery(part)) return "RECOVER";
+    if(!route.exhausted(part)) return part==Cam?"CAM":"SPINDLE";
+    return checkCrew(s,who)?"CHECK CREW":"NEXT SHIFT";
 }
 
 Route guidance(const Land& land,const State& s,int who,Focus focus)
@@ -317,10 +400,11 @@ Route guidance(const Land& land,const State& s,int who,Focus focus)
         if(focus.method==Local::TrackRecipe) return d.assembly(focus.id);
     }
     if(carriedBy(s,who)>=0 || wounded(s,who)>=0) return d.hoist();
-    if(p.bag.count[Battery] || p.bag.count[Core] || p.bag.count[Helix] || p.bag.count[FreightSeal] || p.bag.slots()>=p.bag.pockets(c) ||
+    if(p.bag.count[Battery] || p.bag.count[Core] || p.bag.count[Helix] || p.bag.count[FreightSeal] || p.bag.count[Regulator] || p.bag.slots()>=p.bag.pockets(c) ||
        5*p.bag.weight()>=4*p.bag.capacity(c)) return d.hoist();
     if(auto pack=d.recovery()) return *pack;
-    if(area==Zone::Tollwater) return c.done(22)?d.hoist():d.freight();
+    if(area==Zone::Dock || (area==Zone::Tollwater && c.dispatchOpen())) return c.done(LiftJob)?Route(d.hoist()):d.dock();
+    if(area==Zone::Tollwater) return d.freight();
     if(area==Zone::Glacier) return c.done(18)?d.hoist():d.summit();
     if(area==Zone::Headland) return c.done(13)?d.hoist():d.headland();
     if(area==Zone::PressureVault) return c.has(Dynamo)?d.deeper():d.hoist();
@@ -333,13 +417,13 @@ Route guidance(const Land& land,const State& s,int who,Focus focus)
     if(!c.has(Winch)) return d.assembly(Winch);
     for(int j=0;j<int(jobs().size());++j)
         if(c.signedUp(j) && c.stock[jobs()[j].delivery.kind]>=jobs()[j].delivery.amount)
-            return d.nearest(Site::Orders);
+            return j==LiftJob?d.dock():Route(d.nearest(Site::Orders));
     for(int j=0;j<int(jobs().size());++j)
         if(c.signedUp(j)) return d.contract(j);
     for(int i=Cable;i<=Chip;++i) if(p.bag.count[i]) return d.hoist();
     if(!c.done(12) && c.has(Dynamo)) return d.contract(12);
     if(!c.done(12)) return d.nearest(Site::Orders);
-    for(int j:{13,18,22}) if(!c.done(j)) return d.contract(j);
+    for(int j:{13,18,22,LiftJob}) if(!c.done(j)) return d.contract(j);
     for(int k=1;k<=3;++k) if(!unlocked(c,k)) return d.nearest(Site::Beacon,k);
     return -1;
 }
@@ -465,6 +549,7 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
                 "Refresh patrols and supplies. "+to_string(openRescues(s))+
                 " sealed packs remain. All unclaimed cargo will be lost. Bring the crew home and bank all packs.",
                 action("Start shift",Button::Rest,0,true)});
+            if(c.done(LiftJob)) add({Regulator,"Lift regulator","FITTED","All hoists run 0.8 seconds faster. Stacks with Boat drill."});
             for(int i=Winch;i<=Dynamo;++i) if(c.has(i)) add({i,good(i).name,"BUILT",good(i).use});
         }
         else
@@ -539,7 +624,7 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             "Deliver the cold cell to open Tollwater. Carry spare fuses. Disconnect the three live rail sections to reach the bonded safe.",
             unlocked(c,8)?action("Ride",Button::Travel,8):Option{}});
         add({FreightSeal,landingName(9),unlocked(c,9)?"OPEN":"LOCKED",
-            "Deliver the bonded seal under Freight release to ride straight to the eastern district.",
+            "Deliver the bonded seal under Freight release. The steps east of the broker lead into Graving Dock.",
             unlocked(c,9)?action("Ride",Button::Travel,9):Option{}});
         for(const auto& pack:s.drops)
         {
@@ -560,12 +645,19 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             if(zone(site.at)!=zone(p.at)) continue;
             const bool cache=site.kind==Site::Cache;
             const int cat=cache?1:site.kind==Site::Beacon || site.kind==Site::Engine || site.kind==Site::Ladder ||
-                site.kind==Site::MastHead || site.kind==Site::Source || site.kind==Site::Survey?2:0;
+                site.kind==Site::MastHead || site.kind==Site::Source || site.kind==Site::Survey ||
+                site.kind==Site::Pump || site.kind==Site::Socket?2:0;
             if(tab!=cat) continue;
-            add({cache?Pack:site.kind==Site::Mooring?Winch:Compass,site.name,
+            const bool dock=site.kind==Site::Pump || site.kind==Site::Socket || (cache && site.group>=WestCradle) ||
+                (site.kind==Site::Ladder && site.group>=2);
+            const auto use=actionAt(land,s,who,i);
+            const int icon=site.kind==Site::Socket?(site.group==0?Cam:Spindle):site.kind==Site::Pump?Oiler:
+                cache?Pack:site.kind==Site::Mooring?Winch:Compass;
+            add({icon,site.name,
+                dock && use.blocked?use.label:
                 site.kind==Site::Survey && c.visited.test(i)?"RECORDED":
                 cache && c.visited.test(i)?"EMPTY":cache && c.partial.contains(i)?"PARTIAL":to_string(int(distance(p.at,site.at)))+" m",
-                district(site.at),pin(i)});
+                dock && use.blocked?use.blocked:district(site.at),pin(i)});
         }
         break;
     case Page::Guide:
@@ -591,7 +683,10 @@ Menu menu(const Land& land,const State& s,int who,int tab,const Preferences& pre
             add({Fuse,"Ride to Tollwater","12","Deliver the cold cell. At South Quay, mark the three breakers from Passages on your chart. Each one makes a flooded rail crossing safe for the rest of the shift."});
             add({Rattle,"Divert a patrol","FIELD","Face an open lane. In the pack, toss a tin clacker. Idle patrols investigate the sound when it lands. Enemies already chasing you stay on target."});
             add({FreightSeal,"Stop the Weighmaster","13","Step back from the fork of three impacts. With all breakers off and the Weighmaster down, open the bonded safe. Extract and deliver the seal."});
-            add({Cot,"Begin another shift","14","Bank cargo first. Next shift in the locker replenishes cases, patrols and live rails. Upgrades and unlocked routes persist."});
+            add({Cam,"Enter Graving Dock","14","Take the steps east of the Dispatch broker. On the central walkway, drain the west bay for a cam and the east bay for a spindle. Clear the first bay before opening the second drain."});
+            add({Oiler,"Choose your load","DOCK","The gate locker holds your banked parts. Carry a pump oiler for a quiet diversion and cork gaiters for speed in water. Bank the first part for safety or take both north."});
+            add({Regulator,"A faster lift","15","Move between the Riveter's corner strikes. Fit both parts at the north press. Take the regulator to a hoist and deliver at a board. Every hoist is now 0.8 seconds faster."});
+            add({Cot,"Begin another shift","16","Bank cargo first. Next shift replenishes cases and patrols, restores live rails and floods both bays. Fitted parts, upgrades and unlocked routes persist."});
             add({Wrap,"Rescue a partner","CREW","Revive a partner or use X or R to carry them home. Bring a sealed pack to its owner or a hoist. You cannot sprint while hauling it. Set it down in your pack."});
         }
         else if(tab==1)

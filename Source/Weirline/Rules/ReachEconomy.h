@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ReachMap.h"
 #include <array>
 #include <cstdint>
 #include <map>
@@ -19,7 +20,8 @@ enum Item : int
     Ticket, Token, Compass, Lantern, Stew, Fish, Flask, Key,
     Helm, TideBook, Gauge, Helix, Kelp, Tonic, Gimbal, Flare,
     Coat, Broth, IceAxe, Battery, Quartz, Insulator, Lining, Heater,
-    FreightSeal, Fuse, Spool, Salt, Pitch, Boots, Rattle, Ration, Goods
+    FreightSeal, Fuse, Spool, Salt, Pitch, Boots, Rattle, Ration,
+    Cam, Spindle, Regulator, Cork, Grease, Gaiters, Oiler, Sling, Goods
 };
 struct Good
 {
@@ -75,7 +77,17 @@ struct Locations
 };
 
 enum class Skill : std::uint8_t { Wayfinding, Triage, Portage, Locksmith, BoatDrill, SteadyHands, Count };
-inline constexpr int FieldCount=22;
+inline constexpr int FieldCount=25;
+inline constexpr int LiftJob=26;
+struct DockRig
+{
+    Bay drained=Bay::None;
+    std::array<bool,2> fitted{};
+    std::array<bool,3> bankedAtDawn{};
+    bool assembled() const { return fitted[0] && fitted[1]; }
+    bool wet(Vec at) const { const auto b=bayAt(at); return b!=Bay::None && b!=drained; }
+    bool operator==(const DockRig&) const=default;
+};
 inline constexpr int RecordLimit=16384;
 struct Camp
 {
@@ -85,12 +97,22 @@ struct Camp
     std::uint64_t accepted=0, finished=0, signal=0;
     std::uint64_t paid=0, skills=0;
     bool trained(Skill id) const { return (skills&bit(int(id)))!=0; }
+    DockRig rig;
     Locations visited{}, cleared{};
     std::map<int,Pile> partial;
     Pile stock{};
     std::array<int,Dynamo-Armor+1> makers{};
     bool has(int id) const { return kit(id) && (built&bit(id)); }
     bool done(int id) const { return (finished&bit(id))!=0; }
+    bool dispatchOpen() const { return done(18) && done(22); }
+    bool reserved(int item) const
+    {
+        if(item<Cam || item>Regulator) return false;
+        const int offset=item-Cam;
+        const bool installed=item==Regulator?done(LiftJob):rig.fitted[offset];
+        return installed || stock[item] || rig.bankedAtDawn[offset];
+    }
+    float liftSeconds() const { return (trained(Skill::BoatDrill)?2.f:2.7f)-(done(LiftJob)?.8f:0.f); }
     bool signedUp(int id) const { return (accepted&bit(id))!=0; }
     int room() const { return has(Locker)?9999:240; }
     bool operator==(const Camp&) const=default;
@@ -115,7 +137,7 @@ public:
     virtual bool write(const Camp& next)=0;
     virtual ~Register()=default;
 };
-enum class Deal : std::uint8_t { Bank, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Rest, Switch, Restart, SignalRescue, Link, ReleaseCell };
+enum class Deal : std::uint8_t { Bank, Make, Accept, Submit, Buy, Sell, Withdraw, PackStack, Rest, Switch, Restart, SignalRescue, Link, ReleaseCell, Drain, FitPart };
 enum class Result : std::uint8_t { Good, Known, Short, Space, Money, Locked, Stale, Invalid, Offline };
 struct Request
 {

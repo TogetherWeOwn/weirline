@@ -21,7 +21,7 @@ struct FReachDraw
     float Y;
     int32 Group,Index;
 };
-enum class EReachInk : uint8 { Surface, Hall, Vault, Span, Banks, Buildings, Cast, Items, Type, Light, Headland, Rangers, Littoral, Soundings, Glacier, Foundry, Frostkin, Faces, Plates, Cargo, Tollwater, Port, Tollfolk, Count };
+enum class EReachInk : uint8 { Surface, Hall, Vault, Span, Banks, Buildings, Cast, Items, Type, Light, Headland, Rangers, Littoral, Soundings, Glacier, Foundry, Frostkin, Faces, Plates, Cargo, Tollwater, Port, Tollfolk, DockChart, DockGear, DockFolk, Count };
 
 UCLASS()
 class AReachHUD : public AHUD
@@ -75,6 +75,7 @@ private:
     void Sprites();
     void Weather();
     void Interface();
+    void FloodChart(Weirline::Reach::Vec Low,float X,float Y,float Width,float Height,float Factor);
     void Compass(const Weirline::Reach::Route& Destination);
     void Guidance(const Weirline::Reach::Route& Destination);
     void Window();
