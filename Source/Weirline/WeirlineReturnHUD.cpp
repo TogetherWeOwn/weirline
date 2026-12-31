@@ -15,7 +15,7 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
     const FString RefitKey=PC.Bind(Cmd::Refit,TEXT("C"));
     const FString BackKey=PC.Bind(Cmd::Back,TEXT("Q"));
     using Weirline::Store::Whistle;
-    using Weirline::Store::VentSeconds;
+    using Weirline::Store::Cooling;
     using Weirline::Store::NorthLimit;
     using Weirline::Store::EastLimit;
     const auto& Box = State.Locker();
@@ -49,6 +49,15 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
         Caption(TEXT("LOCKER UNAVAILABLE  /  EXIT AND RETRY"),Mid-204*S,Edge,408*S,Heat);
         return;
     }
+    if (bSalvage && PC.Health().Injured() && !bStored)
+    {
+        const double Now = State.GetServerWorldTimeSeconds();
+        const FString Help = State.Read().HeldBy(Id) || bCarrying ? BackKey + TEXT("  SET DOWN TO TREAT") :
+            PC.SafeAfter() > Now || PC.LoadingUntil() > Now ? FString(TEXT("WAIT TO TREAT")) :
+            bAtDepot ? RefitKey + TEXT("  DEPOT CARE") :
+            PC.Health().HasWrap() ? RefitKey + TEXT("  USE WRAP") : FString(TEXT("RETURN FOR CARE"));
+        Caption(FString(TEXT("LIMP   /   ")) + Help,Edge,Edge+156*S,320*S,Heat);
+    }
     if (bSalvage && Box.Place==ECorePlace::None)
     {
         if (bAtDepot && !State.Read().HeldBy(Id))
@@ -80,12 +89,13 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
     const double Clock = State.GetServerWorldTimeSeconds();
     const double Until = Box.Strike - Clock;
     const auto Vent = Surge(Box.Vent);
-    const bool bHot = Vent == Surge::Released && Until > -VentSeconds;
+    const double RecoveryTime = Box.CooldownSeconds();
+    const bool bHot = Vent == Surge::Released && Until > -RecoveryTime;
     if (Vent == Surge::Warning || bHot)
     {
         const bool bWide = FMath::Abs(Pos.Y) > EastLimit || Pos.X < -NorthLimit;
         const auto Shade = bHot ? Heat : bWide || bReady ? Mint : BrassTone;
-        const double Progress = FMath::Clamp(bHot ? -Until / VentSeconds : 1. - Until / Whistle,0.,1.);
+        const double Progress = FMath::Clamp(bHot ? -Until / RecoveryTime : 1. - Until / Whistle,0.,1.);
         const auto Map = [&](double X, double Y, FVector2D& Point)
         {
             return PC.ProjectWorldLocationToScreen(FVector(X,Y,7),Point);
@@ -117,7 +127,7 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
             }
         }
         const float Left = Mid-168*S;
-        const FString Warning = bHot ? TEXT("HOT   /   WAIT FOR STEAM") :
+        const FString Warning = bHot ? (Box.PumpStage()==Cooling::Online ? TEXT("PUMP   /   COOLING CASE") : TEXT("HOT   /   WAIT FOR STEAM")) :
             bWide ? TEXT("SAFE HERE   /   HOLD THIS LINE") :
             bReady ? TEXT("SURGE   /   FILTER ON") : TEXT("SURGE   /   STEP OUTSIDE LINES");
         Caption(Warning,Left,Edge,336*S,Shade);
@@ -189,6 +199,7 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
     else Action = TEXT("FOLLOW YOUR CREW");
     Caption(Action,Mid-162*S,Base-46*S,324*S,White);
     Caption(bStored ? (State.GetNetMode() == NM_Standalone ? TEXT("SAVED HERE") : TEXT("CREW STOCK")) :
+            PC.Health().Injured() ? FString(TEXT("WALK ONLY")) :
             PC.Controls().bActive ? PC.Bind(Cmd::Sprint,TEXT("SHIFT"))+TEXT("  SPRINT") : FString(TEXT("WASD    SHIFT")),
             W-Edge-182*S,Base-46*S,182*S,Mint);
 }

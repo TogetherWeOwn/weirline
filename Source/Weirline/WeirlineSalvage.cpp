@@ -37,6 +37,12 @@ FBenchTask BenchTask(const FDepotView& Box, int32 Id, bool bPlate)
     if (bBanked && Ready) return {TEXT("Ready for next trip"),{}};
     if (!bBanked && (bPlate ? Box.Armored == Id : Box.Masks.Contains(Id)))
         return {TEXT("Put away"),Order::Remove};
+    if (!Ready && (bPlate ? Box.bSpentPlate : Box.bSpentFilter))
+    {
+        if (!Box.Credits) return {TEXT("Needs 1 credit"),{}};
+        return bPlate ? FBenchTask{TEXT("Restore for 1 credit"),Order::ServicePlate} :
+                        FBenchTask{TEXT("Restore for 1 credit"),Order::ServiceFilter};
+    }
     if (!Ready) return {TEXT("None in stock"),{}};
     if (Box.Armored == Id || Box.Masks.Contains(Id)) return {TEXT("Put other gear away"),{}};
     return bPlate ? FBenchTask{TEXT("Wear plate"),Order::WearPlate} :
@@ -89,6 +95,17 @@ void AWeirlineController::SalvagePack(const FDepotView& Box, bool bAtItem)
             (Box.Place==ECorePlace::Banked ? Box.bPlate : !(Box.Raw || Box.Clean) && (Box.Bent || Box.Plates))));
 }
 
+bool AWeirlineController::CanFitMagazine() const
+{
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    if (!State || !Inspecting() || !GetPawn() || !Rifle.CanSwitch() || State->Read().Revision != 0) return false;
+    const auto& Box = State->Locker();
+    const auto P = GetPawn()->GetActorLocation();
+    return !Box.bFault && Box.PumpStage() == Weirline::Store::Cooling::Online &&
+           Box.Place == ECorePlace::None &&
+           Weirline::InReach({FMath::RoundToInt32(P.X),FMath::RoundToInt32(P.Y)},Weirline::Depot);
+}
+
 void AWeirlineController::HandleInspection(Weirline::Input::Command Key)
 {
     using Cmd = FSalvageKey;
@@ -99,6 +116,7 @@ void AWeirlineController::HandleInspection(Weirline::Input::Command Key)
         Pad.bAwaitCenter=true;
         return;
     }
+    if (Key == Cmd::Reload && CanFitMagazine() && Rifle.SwitchKit()) return Snapshot();
     if (Key == Cmd::Refit) InspectGear=FSalvageGear::Filter;
     if (Key == Cmd::Depart) InspectGear=FSalvageGear::Plate;
     if (Key != Cmd::Use) return;
@@ -120,6 +138,7 @@ void AWeirlineController::HandleInspection(Weirline::Input::Command Key)
 void AWeirlineController::InspectKey(const FKey& Key)
 {
     using Cmd = FSalvageKey;
+    if (Key==EKeys::R) return HandleInspection(Cmd::Reload);
     if (Key==EKeys::F8) return HandleInspection(Cmd::Feedback);
     if (Key==EKeys::Q || Key==EKeys::B || Key==EKeys::Escape) return HandleInspection(Cmd::Back);
     if (Key==EKeys::Left || Key==EKeys::C || Key==EKeys::MouseScrollUp) return HandleInspection(Cmd::Refit);
@@ -142,6 +161,7 @@ void AWeirlineController::InspectKey(const FKey& Key)
     const FBenchLayout L(W,H);
     X=(X-L.Left)/L.Scale;
     Y=(Y-L.Top)/L.Scale;
+    if (X>=28 && X<784 && Y>=399 && Y<425) return HandleInspection(Cmd::Reload);
     if (Y>=L.CardY && Y<L.CardY+L.CardH)
         for (bool bPlate : {false,true})
             if (X>=L.CardX(bPlate) && X<L.CardX(bPlate)+L.CardW)
@@ -193,6 +213,17 @@ void AWeirlineHUD::DrawSalvage(const FDepotView& Box, const AWeirlineController&
     Label(bCache ? TEXT("Which part will you carry?") : bBanked ? TEXT("Case saved at the depot") :
           TEXT("Choose your protection"),28,48,610,44,Paper);
     Icon(TEXT("crate"),697,13,88);
+    using Cooling = Weirline::Store::Cooling;
+    const auto Stage = Box.PumpStage();
+    const bool bOnline = Stage == Cooling::Online;
+    const FString Goal = bOnline ? FString::Printf(TEXT("Pump online    /    %lld %s"),Box.Credits,
+        Box.Credits == 1 ? TEXT("credit") : TEXT("credits")) :
+        Stage == Cooling::NeedsFilter ? TEXT("Cooling pump    /    Build a filter to finish") :
+        Stage == Cooling::NeedsPlate ? TEXT("Cooling pump    /    Repair a plate to finish") :
+        TEXT("Cooling pump    /    Build a filter and repair a plate");
+    Bar(28,96,34,7,Stage == Cooling::Idle ? Line : Mint);
+    Bar(66,96,34,7,bOnline ? Mint : Line);
+    Label(Goal,114,89,554,21,bOnline ? Mint : Brass);
     if (PC.Study()) Label(PC.Study()->Prompt(),471,19,207,21,Dim,true);
     for (bool bPlate : {false,true})
     {
@@ -215,8 +246,12 @@ void AWeirlineHUD::DrawSalvage(const FDepotView& Box, const AWeirlineController&
         Icon(bPlate ? TEXT("plate") : TEXT("filter"),X+122,Y+46,124);
         Label(bPlate ? TEXT("Stops one lookout hit") : TEXT("Stops one steam surge"),
               X+12,Y+172,344,26,Paper,true);
-        Label(bPlate ? TEXT("Keep moving with the motor.") : TEXT("Cross straight back with the case."),
-              X+14,Y+203,340,20,Dim,true);
+        const bool bWanted = bOnline && bCache && Box.bPlateOrder == bPlate;
+        const bool bSpent = !bCache && !Parts && !Ready && !bWorn && (bPlate ? Box.bSpentPlate : Box.bSpentFilter);
+        const TCHAR* Detail = bWanted ? TEXT("Supply order    /    +1 credit at depot") :
+            bSpent ? TEXT("Spent    /    Restore for 1 credit") :
+            bPlate ? TEXT("Keep moving with the motor.") : TEXT("Cross straight back with the case.");
+        Label(Detail,X+14,Y+203,340,20,bWanted ? Brass : bSpent ? Mint : Dim,true);
         Bar(X+16,Y+235,336,1,Line);
         const auto Count=FString::Printf(TEXT("%s%d %s    /    %d ready%s"),
             bCache ? TEXT("At depot    ") : TEXT(""),Parts,Parts==1 ? TEXT("part") : TEXT("parts"),
@@ -224,11 +259,25 @@ void AWeirlineHUD::DrawSalvage(const FDepotView& Box, const AWeirlineController&
         Label(Count,X+12,Y+243,344,22,bWorn ? Mint : Tone,true);
     }
     const auto Task=BenchTask(Box,Id,PC.PlateFocused());
-    const FString Info=bCache ? TEXT("One slot. Bank the part at the depot and repair it for the next trip.") :
+    const FString Info=bOnline && bCache ? TEXT("Keep either part. Bank the requested part for a repair credit.") :
+        bOnline && bBanked ? TEXT("Cases cool faster. Restore used gear with credits or save them.") :
+        bOnline ? (Box.bPlateOrder ? TEXT("Supply order    /    Bring back a dented plate for 1 credit.") :
+                                     TEXT("Supply order    /    Bring back a used cartridge for 1 credit.")) :
+        bCache ? TEXT("One slot. Bank the part at the depot and repair it for the next trip.") :
         bBanked ? (Box.Bent || Box.Raw ? TEXT("Repair a part now or keep it in the locker for later.") :
                   TEXT("Close the bench. On your next trip, open the locker before lifting the motor.")) :
         TEXT("Wear one item. Unused gear returns to the locker after the trip.");
-    Label(Box.bFault ? FString(TEXT("Save failed. Leave the route and retry.")) : Info,28,407,756,24,Box.bFault ? Brass : Mint);
+    const bool bFit = PC.CanFitMagazine();
+    if (bFit)
+    {
+        const FString Toggle = PC.Bind(Cmd::Reload,TEXT("R")) + TEXT("   Change magazine");
+        Bar(28,399,756,26,Field);
+        Label(PC.ShortMagazine() ? TEXT("Short    /    3 rounds    /    Quick fire and reload") :
+                                  TEXT("Standard    /    5 rounds    /    More shots per reload"),38,401,494,21,Paper);
+        Label(Toggle,543,401,229,21,Brass,true);
+    }
+    Label(Box.bFault ? FString(TEXT("Save failed. Leave the route and retry.")) : Info,28,bFit ? 427 : 407,
+          756,bFit ? 20 : 24,Box.bFault ? Brass : Mint);
     Bar(28,462,158,52,Field);
     Label(PC.Bind(Cmd::Back,TEXT("Q"))+TEXT("   Close"),35,473,144,28,Paper,true);
     const auto Hint=PC.Bind(Cmd::Refit,TEXT("Left"))+TEXT(" / ")+PC.Bind(Cmd::Depart,TEXT("Right"))+TEXT("    Select");

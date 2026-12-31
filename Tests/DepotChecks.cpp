@@ -258,11 +258,18 @@ void Salvage()
     Check(Second.Trip.Advance(Courier,{0,0},3.,Store) == Effect::Released);
     Check(Second.Trip.Shelf().First(State::Worn,Gear::Plate,Courier) == 2);
     Second.Ask(Partner,{0,0},Intent::Lift,Response::Hot,3.);
+    Second.Ask(Partner,{0,0},Intent::Lift,Response::Hot,4.09);
     Second.Ask(Partner,{0,0},Intent::Lift,Response::Applied,5.);
     Second.Ask(Partner,Depot,Intent::Deposit,Response::Applied);
     Check(Store.Entries.back().What == Kind::Bank && Store.Entries.back().Who == Partner);
     Second.Ask(Partner,Depot,Intent::RefitPlate,Response::Unavailable);
+    Check(Store.Replay().Project() == Cooling::NeedsFilter);
+    Store.Offline = true;
+    Second.Ask(Partner,Depot,Intent::Rebuild,Response::Failed);
+    Check(Second.Trip.Shelf().Project() == Cooling::NeedsFilter);
+    Store.Offline = false;
     Second.Ask(Partner,Depot,Intent::Rebuild,Response::Applied);
+    Check(Store.Replay().Project() == Cooling::Online);
     Second.Ask(Courier,Depot,Intent::Equip,Response::Occupied);
     Second.Ask(Courier,Depot,Intent::Remove,Response::Applied);
     Second.Ask(Partner,Depot,Intent::Equip,Response::Applied);
@@ -298,6 +305,51 @@ void Salvage()
     Check(Interrupted.Trip.Shelf().Count(State::Raw) == 0);
     Check(Interrupted.Trip.Shelf().Count(State::Spent,Gear::Filter) == 1);
     Check(Interrupted.Trip.Shelf().Count(State::Spent,Gear::Plate) == 1);
+    Check(Interrupted.Trip.OpenCache(Installed));
+    Interrupted.Ask(Courier,Pump,Intent::TakePlate,Response::Applied);
+    Check(Interrupted.Trip.Advance(Courier,{600,0},1.,Store) == Effect::Warning);
+    Check(Interrupted.Trip.Advance(Courier,{0,0},2.7,Store) == Effect::Released);
+    Interrupted.Ask(Courier,{0,0},Intent::Lift,Response::Hot,3.24);
+    Interrupted.Ask(Courier,{0,0},Intent::Lift,Response::Applied,3.25);
+    Interrupted.Ask(Courier,Depot,Intent::Deposit,Response::Applied);
+    Check(Store.Replay().Credits() == 0 && Store.Replay().Wanted() == Gear::Filter);
+    Interrupted.Ask(Courier,Depot,Intent::ServicePlate,Response::Unavailable);
+
+    Run Abandoned(Store);
+    Check(Abandoned.Trip.OpenCache(Installed));
+    Abandoned.Ask(Courier,Pump,Intent::TakeCore,Response::Applied);
+    Check(Store.Replay().Credits() == 0);
+
+    Run Delivery(Store);
+    Check(Delivery.Trip.OpenCache(Installed));
+    Delivery.Ask(Courier,Pump,Intent::TakeCore,Response::Applied);
+    Store.Offline = true;
+    Delivery.Ask(Courier,Depot,Intent::Deposit,Response::Failed);
+    Check(Delivery.Trip.Shelf().Credits() == 0);
+    Store.Offline = false;
+    Delivery.Ask(Courier,Depot,Intent::Deposit,Response::Applied);
+    Delivery.Ask(Courier,Depot,Intent::Deposit,Response::Unavailable);
+    Check(Store.Replay().Credits() == 1 && Store.Replay().Wanted() == Gear::Plate);
+
+    Run Trade(Store);
+    Trade.Ask(Courier,Pump,Intent::ServicePlate,Response::TooFar);
+    Store.Offline = true;
+    Trade.Ask(Courier,Depot,Intent::ServicePlate,Response::Failed);
+    Check(Trade.Trip.Shelf().Credits() == 1);
+    Store.Offline = false;
+    Trade.Ask(Courier,Depot,Intent::ServicePlate,Response::Applied);
+    Check(Store.Replay().Credits() == 0);
+    Trade.Ask(Courier,Depot,Intent::ServiceFilter,Response::Unavailable);
+    Trade.Ask(Courier,Depot,Intent::WearPlate,Response::Applied);
+    Check(Trade.Trip.BlockHit(Courier,Store) == Response::Applied);
+    Check(Trade.Trip.OpenCache(Installed));
+    Trade.Ask(Courier,Pump,Intent::TakePlate,Response::Applied);
+    Trade.Ask(Courier,Depot,Intent::Deposit,Response::Applied);
+    Check(Store.Replay().Credits() == 1 && Store.Replay().Wanted() == Gear::Filter);
+    Trade.Ask(Courier,Depot,Intent::ServiceFilter,Response::Applied);
+    Check(Store.Replay().Credits() == 0);
+    Run Equipped(Store);
+    Equipped.Ask(Courier,Depot,Intent::Equip,Response::Applied);
 }
 }
 

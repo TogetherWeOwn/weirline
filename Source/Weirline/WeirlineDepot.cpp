@@ -64,7 +64,7 @@ public:
                 if (!Rows.GetColumnTypeByIndex(Index,Type) || Type != ESQLiteColumnType::Integer ||
                     !Rows.GetColumnValueByIndex(Index,Values[Index])) return false;
             }
-            const auto Last = bSalvage ? Weirline::Store::Kind::BankPlate : Weirline::Store::Kind::Recall;
+            const auto Last = bSalvage ? Weirline::Store::Kind::Service : Weirline::Store::Kind::Recall;
             if (Values[2] < 0 || Values[2] > int64(Last) ||
                 Values[3] < -1 || Values[3] > MAX_int32) return false;
             if (!Inventory.Post({Values[0],Values[1],Weirline::Store::Kind(Values[2]),
@@ -107,10 +107,11 @@ bool FDepotView::NetSerialize(FArchive& Ar, UPackageMap*, bool& bSuccess)
 {
     uint8 Slot = uint8(Place);
     Ar << Revision << Sequence << Slot << Carrier << Site.X << Site.Y << Raw << Clean << Masks
-       << Strike << Vent << bFault << Bent << Plates << Armored << bPlate;
+       << Strike << Vent << bFault << Bent << Plates << Armored << bPlate << CoolingStage
+       << Credits << bPlateOrder << bSpentPlate << bSpentFilter;
     Place = ECorePlace(Slot);
-    bSuccess = !Ar.IsError() && Slot <= uint8(ECorePlace::Cache) && Raw >= 0 && Clean >= 0 &&
-        Bent >= 0 && Plates >= 0 && Armored >= INDEX_NONE &&
+    bSuccess = Credits >= 0 && !Ar.IsError() && Slot <= uint8(ECorePlace::Cache) && Raw >= 0 && Clean >= 0 &&
+        CoolingStage <= uint8(Weirline::Store::Cooling::Online) && Bent >= 0 && Plates >= 0 && Armored >= INDEX_NONE &&
         Vent <= uint8(Weirline::Store::Effect::Fault) && FMath::IsFinite(Strike);
     return bSuccess;
 }
@@ -152,6 +153,11 @@ void AWeirlineGameMode::PublishDepot()
     D.bPlate = Home.Contents()==Gear::Plate;
     D.bFault = Book->Failed();
     D.Strike = Home.Strike();
+    D.CoolingStage = uint8(Home.Shelf().Project());
+    D.Credits = Home.Shelf().Credits();
+    D.bPlateOrder = Home.Shelf().Wanted() == Gear::Plate;
+    D.bSpentPlate = Home.Shelf().First(State::Spent,Gear::Plate) != 0;
+    D.bSpentFilter = Home.Shelf().First(State::Spent,Gear::Filter) != 0;
     D.Vent = uint8(Home.LastEffect());
     for (const auto& Member : View->PlayerArray)
     {
@@ -232,8 +238,25 @@ void AWeirlineController::NextTrip()
 
 void AWeirlineController::Refit()
 {
-    if (!Room.bInside && !Weirline::Local::Salvage(*GetWorld()))
-        RequestCore(uint8(Weirline::Store::Intent::Rebuild));
+    if (Room.bInside) return;
+    if (!Weirline::Local::Salvage(*GetWorld()))
+        return RequestCore(uint8(Weirline::Store::Intent::Rebuild));
+    if (!Care.Injured() || !GetPawn() || !PlayerState || Inspecting()) return;
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    if (!State || !Rifle.CanLift(GetWorld()->GetTimeSeconds())) return;
+    const auto Id = PlayerState->GetPlayerId();
+    const auto Here = GetPawn()->GetActorLocation();
+    const bool bLoaded = State->Read().HeldBy(Id) || State->Locker().Holding(Id);
+    using Treatment = Weirline::Crossing::Treatment;
+    switch (Care.Treat({FMath::RoundToInt32(Here.X),FMath::RoundToInt32(Here.Y)},bLoaded))
+    {
+    case Treatment::Healthy: return;
+    case Treatment::Hands: Message = TEXT("SET DOWN YOUR LOAD"); break;
+    case Treatment::Return: Message = TEXT("NO WRAP   /   RETURN TO DEPOT"); break;
+    case Treatment::Dressed: Message = TEXT("WRAPPED   /   SPRINT RESTORED"); break;
+    case Treatment::Supplied: Message = TEXT("TREATED   /   WRAP REFILLED"); break;
+    }
+    MessageUntil = GetWorld()->GetTimeSeconds() + 1.65;
 }
 
 void AWeirlineController::RequestCore(uint8 Intent)

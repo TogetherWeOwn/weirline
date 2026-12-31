@@ -6,9 +6,11 @@
 namespace Weirline::Store
 {
 using Number = std::int64_t;
-enum class Kind : std::uint8_t { Start, Bank, Refit, Wear, Return, Spend, Restore, Recall, BankPlate };
+enum class Kind : std::uint8_t { Start, Bank, Refit, Wear, Return, Spend, Restore, Recall, BankPlate, Service };
 enum class State : std::uint8_t { Raw, Clean, Worn, Spent };
 enum class Gear : std::uint8_t { Filter, Plate };
+
+enum class Cooling : std::uint8_t { Idle, NeedsPlate, NeedsFilter, Online };
 
 struct Receipt
 {
@@ -38,6 +40,9 @@ class Locker
 public:
     bool Post(Receipt Entry);
     Number Revision() const { return Last; }
+    Cooling Project() const { return Stage; }
+    Number Credits() const { return Balance; }
+    Gear Wanted() const { return Request; }
     Number Journey() const { return Trip; }
     bool Paid() const { return Banked; }
     const Unit* Find(Number Id) const;
@@ -51,6 +56,9 @@ private:
     Number Last = 0;
     Number Trip = 0;
     bool Banked = false;
+    Cooling Stage = Cooling::Idle;
+    Gear Request = Gear::Filter;
+    Number Balance = 0;
     std::vector<Unit> Stock;
 };
 
@@ -60,7 +68,8 @@ struct Choice { bool operator==(const Choice&) const = default; };
 using Load = std::variant<Gone,AtRest,InTransit,Delivered,Choice>;
 enum class Intent : std::uint8_t
 {
-    Lift, Lower, Deposit, Rebuild, Equip, Remove, TakeCore, TakePlate, RefitPlate, WearPlate
+    Lift, Lower, Deposit, Rebuild, Equip, Remove, TakeCore, TakePlate, RefitPlate, WearPlate,
+    ServiceFilter, ServicePlate
 };
 enum class Response : std::uint8_t { Applied, Stale, TooFar, Hot, Occupied, Unavailable, Failed };
 enum class Effect : std::uint8_t { None, Warning, Missed, Released, Protected, Fault };
@@ -79,6 +88,11 @@ struct Journal
 
 inline constexpr double Whistle = 1.65;
 inline constexpr double VentSeconds = 1.45;
+constexpr double Cooldown(Cooling Stage)
+{
+    return Stage == Cooling::Online ? .60 : VentSeconds;
+}
+
 inline constexpr int NorthLimit = 255;
 inline constexpr int EastLimit = 164;
 inline constexpr int Sensor = 615;

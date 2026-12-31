@@ -216,6 +216,20 @@ struct FDepotView
     UPROPERTY()
     bool bPlate = false;
     UPROPERTY()
+    uint8 CoolingStage = 0;
+    UPROPERTY()
+    int64 Credits = 0;
+    UPROPERTY()
+    bool bPlateOrder = false;
+    UPROPERTY()
+    bool bSpentPlate = false;
+    UPROPERTY()
+    bool bSpentFilter = false;
+
+    Weirline::Store::Cooling PumpStage() const { return Weirline::Store::Cooling(CoolingStage); }
+    double CooldownSeconds() const { return Weirline::Store::Cooldown(PumpStage()); }
+
+    UPROPERTY()
     double Strike = 0;
     UPROPERTY()
     uint8 Vent = 0;

@@ -61,6 +61,11 @@ bool Locker::Post(Receipt Entry)
         if (Banked || Entry.Item != Entry.Serial || Entry.Who.Id < 0) return false;
         Stock.push_back({Entry.Item, Entry.Who});
         if (Entry.What == Kind::BankPlate) Stock.back().Kit = Gear::Plate;
+        if (Stage == Cooling::Online && Stock.back().Kit == Request)
+        {
+            ++Balance;
+            Request = Request == Gear::Filter ? Gear::Plate : Gear::Filter;
+        }
         Banked = true;
     }
     else
@@ -75,6 +80,17 @@ bool Locker::Post(Receipt Entry)
             if (Piece.Status != State::Raw) return false;
             Piece.Status = State::Clean;
             Piece.Maker = Entry.Who;
+            if (Stage == Cooling::Idle)
+                Stage = Piece.Kit == Gear::Plate ? Cooling::NeedsFilter : Cooling::NeedsPlate;
+            else if ((Stage == Cooling::NeedsPlate && Piece.Kit == Gear::Plate) ||
+                     (Stage == Cooling::NeedsFilter && Piece.Kit == Gear::Filter))
+                Stage = Cooling::Online;
+            break;
+        case Kind::Service:
+            if (!Balance || Piece.Status != State::Spent) return false;
+            --Balance;
+            Piece.Status = State::Clean;
+            Piece.UsedAt = 0;
             break;
         case Kind::Wear:
             if (Piece.Status != State::Clean || First(State::Worn,Entry.Who)) return false;
@@ -182,7 +198,7 @@ Response Journey::Act(Player Who, Point Here, Order Request, double Now, Journal
         const auto* Ground = std::get_if<AtRest>(&Core);
         if (!Ground) return Response::Occupied;
         if (!InReach(Here, Ground->Where)) return Response::TooFar;
-        if (Signal == Effect::Released && Now < Burst + VentSeconds) return Response::Hot;
+        if (Signal == Effect::Released && Now < Burst + Cooldown(Inventory.Project())) return Response::Hot;
         const auto Origin = Ground->Where;
         Core = InTransit{Who, Origin};
         ++Version;
@@ -204,6 +220,11 @@ Response Journey::Act(Player Who, Point Here, Order Request, double Now, Journal
     case Intent::RefitPlate: return Commit(Kind::Refit, Inventory.First(State::Raw, Gear::Plate));
     case Intent::Equip: return Commit(Kind::Wear, Inventory.First(State::Clean, Gear::Filter));
     case Intent::WearPlate: return Commit(Kind::Wear, Inventory.First(State::Clean, Gear::Plate));
+    case Intent::ServiceFilter:
+    case Intent::ServicePlate:
+        if (!Inventory.Credits()) return Response::Unavailable;
+        return Commit(Kind::Service, Inventory.First(State::Spent,
+            Request.What == Intent::ServicePlate ? Gear::Plate : Gear::Filter));
     case Intent::Remove: return Commit(Kind::Return, Inventory.First(State::Worn,Who));
     default: return Response::Unavailable;
     }

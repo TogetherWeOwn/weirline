@@ -76,13 +76,28 @@ void AWeirlineController::ExerciseSalvage()
     {
     case Step::Start:
         if (!Box.Enabled() || Age<1. || ProofFolder.IsEmpty()) return;
+        UE_LOG(LogTemp,Display,TEXT("WL pump stage=%d cooldown=%.2f"),int32(Box.CoolingStage),Box.CooldownSeconds());
         if (!bSecond)
         {
+            if (FParse::Param(Args,TEXT("WLShortKit"))) return Tap(EKeys::B,Step::SelectKit);
             Next(Step::Outside);
             return;
         }
         if (!(bFirstPlate ? Box.Plates : Box.Clean)) return;
         Tap(EKeys::B,Step::Rack);
+        break;
+    case Step::SelectKit:
+        if (!CanFitMagazine() || Age<.3) return;
+        Tap(EKeys::R,Step::CheckKit);
+        break;
+    case Step::CheckKit:
+        if (!ShortMagazine() || Ammo!=3 || Age<.3) return;
+        Frame(TEXT("short"));
+        Next(Step::ShutKit);
+        break;
+    case Step::ShutKit:
+        if (Inspecting()) return Tap(EKeys::Q,Step::ShutKit);
+        Next(Step::Outside);
         break;
     case Step::Rack:
         if (!Inspecting() || Age<.3) return;
@@ -182,11 +197,12 @@ void AWeirlineController::ExerciseSalvage()
         break;
     case Step::Cool:
         if (!bHotRefused || Box.Place!=ECorePlace::Ground ||
-            State->GetServerWorldTimeSeconds() < Box.Strike+Weirline::Store::VentSeconds+.22) return;
+            State->GetServerWorldTimeSeconds() < Box.Strike+Box.CooldownSeconds()+.22) return;
         Tap(EKeys::B,Step::Take);
         break;
     case Step::Take:
         if (!Box.Holding(Id)) return;
+        UE_LOG(LogTemp,Display,TEXT("WL case recovered after=%.3f"),State->GetServerWorldTimeSeconds()-Box.Strike);
         ExerciseKey(EKeys::S,true);
         Next(Step::Walk);
         break;
@@ -223,6 +239,21 @@ void AWeirlineController::ExerciseSalvage()
         if (bSelectPlate ? Box.Bent : Box.Raw) return Tap(EKeys::E,Step::Save);
         if (!(bSelectPlate ? Box.Plates : Box.Clean) || Age<.35) return;
         Frame(TEXT("ready"));
+        Next(FParse::Param(Args,TEXT("WLServicePlate")) ? Step::Service : Step::Finish);
+        break;
+    case Step::Service:
+        if (!Inspecting() || Box.Credits != 1 || !Box.bPlateOrder || !Box.bSpentPlate || Box.Plates) return;
+        if (!PlateFocused()) return Tap(EKeys::N,Step::Service);
+        if (Age<.35) return;
+        Frame(TEXT("trade"));
+        Next(Step::Spend);
+        break;
+    case Step::Spend:
+        Tap(EKeys::E,Step::Restored);
+        break;
+    case Step::Restored:
+        if (!Inspecting() || Box.Credits || Box.Plates != 1 || !Box.bPlateOrder || Age<.35) return;
+        Frame(TEXT("restored"));
         Next(Step::Finish);
         break;
     case Step::Finish:

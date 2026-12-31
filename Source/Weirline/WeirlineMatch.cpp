@@ -413,6 +413,7 @@ void AWeirlineGameMode::HandleReturn(const Weirline::Crossing::Retort& Shot)
                 break;
             }
             Event.StruckId = Shot.Who.Id;
+            if (Weirline::Local::Salvage(*GetWorld())) PC->Care.Hit();
             PC->Rifle.Stagger(GetWorld()->GetTimeSeconds());
             PC->Snapshot();
             Detach(*PC);

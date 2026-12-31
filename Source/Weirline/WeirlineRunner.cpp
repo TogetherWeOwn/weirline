@@ -114,8 +114,10 @@ void AWeirlineRunner::Tick(float DeltaSeconds)
             ForceNetUpdate();
         }
     }
+    const auto* PC = Cast<AWeirlineController>(GetController());
+    const bool bCanSprint = !bWinded && !(PC && PC->Health().Injured());
     GetCharacterMovement()->MaxWalkSpeed = State->Relief().Out(Id) ? 0.f :
-        Weirline::Speed(bLoaded || bAssisting, bSprinting && !bWinded, View.Rate());
+        Weirline::Speed(bLoaded || bAssisting, bSprinting && bCanSprint, View.Rate());
     const auto* Yard = State->GetYard();
     if (!Yard || !Yard->HasArt())
     {
