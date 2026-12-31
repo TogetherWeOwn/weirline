@@ -14,7 +14,15 @@ python -B Tools/dev.py walk --frames standard
 
 The first command verifies the local receipt, size, layout and digest. A local receipt cannot establish where a file came from. The second runs the same C++ parser the game uses and checks the delivery paths. The third starts the built game and records the kit used by that run. Compare the captures at their actual size. A kit read or screenshot alone cannot prove visual quality.
 
-## Return cargo
+## Return clinic and cargo
+
+The return route requires the full clinic kit in `Local/Round/`. Restore these files from the same workshop build.
+
+- `Book.txt` has one `key|title|body` entry per line. Each field is required. Titles are limited to 25 characters and bodies to 180. The required keys are `Arrival`, `Off`, `On`, `Full`, `Tag`, `Easy`, `Tight`, `Sign`, `Signed`, `Lock`, `Morning`, `Read`, `Mismatch`, `Listen`, `Drunk`, `Untouched`, `Pipe`, `Cup`, `FoundPipe`, `FoundCup`, `Reserve`, `Audit`, `Taps`, `Cot`, `Desk` and `Dock`.
+- The eight base cues are `prime.pcm`, `fill.pcm`, `cap.pcm`, `tally.pcm`, `latch.pcm`, `paper.pcm`, `cup.pcm` and `boot.pcm`. Each contains raw 16-bit samples and is 2 to 960,000 bytes long.
+- The sixteen room images are `Dry.png`, `Flow.png`, `Rise.png`, `Book.png`, `New.png`, `Beds.png`, `Off.png`, `On.png`, `porter.png`, `flask.png`, `tight.png`, `loose.png`, `drunk.png`, `key.png`, `tag.png` and `cup.png`. Each is at most 2048 pixels per side and 6,500,000 bytes.
+
+The `Local/Round/Pressure/` effects and `Local/Round/filter.png` are optional for salvage.
 
 Put the private workshop's `Haul.png`, `Core.png` and `cargo.json` in `Local/Round/Cargo` for the return trip. The torso sheet has five rows of eighteen 192-pixel cells. It uses the motor's boot frames, grip positions and stride. The ground drawing uses one cell, with its bottom contact at 75% of the height. Both images use 8-bit RGBA with no interlace. The clinic alone still works without this kit.
 
@@ -75,4 +83,4 @@ WLR1 has a 16-byte header with the magic, little-endian layout, sample rate and 
 
 ## Salvage bench
 
-The local salvage route uses the yard, lookout and carry kits. Keep the three original square RGBA icons under `Local/Salvage/` as `crate.png`, `filter.png` and `plate.png`, each 192 pixels on a side. Keep the editable sources and export receipts in the private workshop. The [two-trip drive](../.agents/skills/verify-weirline/features/salvage.md) checks all three imports on both trips. Inspect the cache, dropped case and bench at play size.
+The local salvage route uses the yard, lookout, clinic and return cargo kits. Keep the three original square RGBA icons under `Local/Salvage/` as `crate.png`, `filter.png` and `plate.png`, each 192 pixels on a side and at most 500,000 bytes. Keep the editable sources and export receipts in the private workshop. The [two-trip drive](../.agents/skills/verify-weirline/features/salvage.md) checks the required local files before launch and verifies all three icon imports on both trips. Inspect the cache, dropped case and bench at play size.

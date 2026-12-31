@@ -1,0 +1,95 @@
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zlib
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
+import salvage
+
+
+PAGES = ("Arrival Off On Full Tag Easy Tight Sign Signed Lock Morning Read Mismatch Listen Drunk "
+         "Untouched Pipe Cup FoundPipe FoundCup Reserve Audit Taps Cot Desk Dock").split()
+
+
+def png(width, height):
+    def chunk(name, data):
+        return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+
+    pixels = bytes((width * 4 + 1) * height)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
+
+
+class ReachedEditor(Exception):
+    pass
+
+
+class SalvagePreflight(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.clinic = self.root / "Local/Round"
+        self.icons = self.root / "Local/Salvage"
+        self.clinic.mkdir(parents=True)
+        self.icons.mkdir()
+        self.book = self.clinic / "Book.txt"
+        self.pages = [f"{key}|Synthetic|Fixture" for key in PAGES]
+        self.book.write_text("\n".join(self.pages), encoding="utf-8-sig")
+        for cue in "prime fill cap tally latch paper cup boot".split():
+            (self.clinic / f"{cue}.pcm").write_bytes(b"\0\0")
+        for image in "Dry Flow Rise Book New Beds Off On porter flask tight loose drunk key tag cup".split():
+            (self.clinic / f"{image}.png").write_bytes(png(1, 1))
+        for icon in ("crate", "filter", "plate"):
+            (self.icons / f"{icon}.png").write_bytes(png(192, 192))
+
+        self.enterContext(patch.object(salvage.dev, "ROOT", self.root))
+        self.enterContext(patch.object(salvage.dev, "engine_root"))
+        self.enterContext(patch.object(salvage.build_info, "verified"))
+        self.enterContext(patch.object(salvage.workshop, "verify", return_value={"layout": "aaaaaaaa"}))
+        self.enterContext(patch.object(salvage.workshop, "verify_lock"))
+        self.enterContext(patch.object(salvage.workshop, "verify_cargo"))
+        self.editor = self.enterContext(patch.object(salvage.dev, "start_editor", side_effect=ReachedEditor))
+
+    def reject(self, message):
+        with self.assertRaisesRegex(ValueError, message):
+            salvage.exercise("mouse", False)
+        self.editor.assert_not_called()
+        self.assertFalse((self.root / "Saved").exists())
+
+    def test_complete_kit_passes_on_repeat_with_optional_files_out_of_scope(self):
+        with self.assertRaises(ReachedEditor):
+            salvage.exercise("mouse", False)
+        (self.clinic / "Pressure").mkdir()
+        (self.clinic / "Pressure/pressure.pcm").write_bytes(b"?")
+        (self.clinic / "filter.png").write_bytes(b"?")
+        self.book.write_text("\r\n".join(self.pages + ["arrival|Repeat|Fixture"]), encoding="utf-16")
+        with self.assertRaises(ReachedEditor):
+            salvage.exercise("pad", True)
+        self.assertEqual(self.editor.call_count, 2)
+
+    def test_missing_kit_files_fail_before_launch(self):
+        for file in (self.book, self.clinic / "boot.pcm", self.clinic / "Dry.png", self.icons / "plate.png"):
+            with self.subTest(file=file.name):
+                original = file.read_bytes()
+                file.unlink()
+                self.reject(file.name)
+                file.write_bytes(original)
+
+    def test_invalid_page_and_duplicate_in_place_of_required_page_fail(self):
+        self.book.write_text("\n".join(self.pages + ["Extra|Title|"]), encoding="utf-8")
+        self.reject("Book.txt")
+        self.book.write_text("\n".join(self.pages[:-1] + [self.pages[0]]), encoding="utf-8")
+        self.reject("Dock")
+
+    def test_inconsistent_cue_image_and_icon_fail(self):
+        for file, bad in ((self.clinic / "boot.pcm", b"odd"),
+                          (self.clinic / "Dry.png", png(2049, 1)),
+                          (self.clinic / "Flow.png", png(1, 1)[:-12]),
+                          (self.icons / "crate.png", png(192, 191))):
+            with self.subTest(file=file.name):
+                original = file.read_bytes()
+                file.write_bytes(bad)
+                self.reject(file.name)
+                file.write_bytes(original)

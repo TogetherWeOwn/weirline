@@ -10,6 +10,8 @@ import sys
 from build_info import digest
 
 ROOT = Path(__file__).resolve().parents[1]
+PNG_IHDR = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"
+PNG_END = bytes.fromhex("0000000049454e44ae426082")
 
 
 def verify(root: Path = ROOT) -> dict:
@@ -85,11 +87,60 @@ def verify_cargo(root: Path = ROOT) -> dict:
         file = where / name
         if not file.is_file() or not 33 < file.stat().st_size <= width*height*5:
             raise ValueError(f"Unexpected size of {name}")
-        header = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">IIBBBBB",width,height,8,6,0,0,0)
+        header = PNG_IHDR + struct.pack(">IIBBBBB",width,height,8,6,0,0,0)
         with file.open("rb") as source:
             if source.read(len(header)) != header or digest(file) != record[name]:
                 raise ValueError(f"Check the layout and receipt for {name}")
     return record
+
+
+def _verify_round_image(file: Path, limit: int, *, icon: bool = False) -> None:
+    if not file.is_file() or not 45 <= file.stat().st_size <= limit:
+        raise ValueError(f"Missing or unexpected size of {file}. See Docs/Assets.md.")
+    with file.open("rb") as source:
+        header = source.read(29)
+        source.seek(-len(PNG_END), 2)
+        if len(header) != 29 or not header.startswith(PNG_IHDR) or source.read() != PNG_END:
+            raise ValueError(f"Incomplete or invalid PNG in {file}. See Docs/Assets.md.")
+    width, height, depth, color, compression, filtering, interlace = struct.unpack(">IIBBBBB", header[16:])
+    depths = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8), 4: (8, 16), 6: (8, 16)}
+    if (not 1 <= width <= 2048 or not 1 <= height <= 2048 or depth not in depths.get(color, ())
+            or compression != 0 or filtering != 0 or interlace not in (0, 1)):
+        raise ValueError(f"Unexpected PNG header in {file}. See Docs/Assets.md.")
+    if icon and (width, height, color) != (192, 192, 6):
+        raise ValueError(f"Expected a 192 × 192 RGBA icon in {file}. See Docs/Assets.md.")
+
+
+def verify_salvage(root: Path = ROOT) -> None:
+    clinic = root / "Local/Round"
+    book = clinic / "Book.txt"
+    if not book.is_file():
+        raise ValueError("Restore Local/Round/Book.txt. See Docs/Assets.md.")
+    data = book.read_bytes()
+    encoding = "utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+    pages = set()
+    for line_number, line in enumerate(data.decode(encoding, errors="replace").splitlines(), 1):
+        fields = line.split("|")
+        if (len(fields) != 3 or not all(fields) or len(fields[1].encode("utf-16-le")) > 2 * 25
+                or len(fields[2].encode("utf-16-le")) > 2 * 180):
+            raise ValueError(f"Invalid page at Local/Round/Book.txt line {line_number}. See Docs/Assets.md.")
+        pages.add(fields[0].lower())
+    required = ("Arrival Off On Full Tag Easy Tight Sign Signed Lock Morning Read Mismatch Listen Drunk "
+                "Untouched Pipe Cup FoundPipe FoundCup Reserve Audit Taps Cot Desk Dock")
+    missing = [key for key in required.split() if key.lower() not in pages]
+    if missing:
+        raise ValueError(f"Missing pages in Local/Round/Book.txt: {', '.join(missing)}. See Docs/Assets.md.")
+
+    for cue in "prime fill cap tally latch paper cup boot".split():
+        file = clinic / f"{cue}.pcm"
+        size = file.stat().st_size if file.is_file() else 0
+        if not 2 <= size <= 960000 or size % 2:
+            raise ValueError(f"Missing or invalid PCM size for {file}. See Docs/Assets.md.")
+    images = "Dry Flow Rise Book New Beds Off On porter flask tight loose drunk key tag cup"
+    for image in images.split():
+        _verify_round_image(clinic / f"{image}.png", 6500000)
+    for icon in ("crate", "filter", "plate"):
+        _verify_round_image(root / "Local/Salvage" / f"{icon}.png", 500000, icon=True)
 
 
 def confirm(root: Path, candidate: dict, rows: list[str]):

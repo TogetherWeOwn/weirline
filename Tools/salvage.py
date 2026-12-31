@@ -137,6 +137,7 @@ def exercise(controls, plate, orders=False):
     kit = workshop.verify()
     workshop.verify_lock(kit["layout"])
     workshop.verify_cargo()
+    workshop.verify_salvage(root)
     book = uuid.uuid4().hex.upper()
     require(not (root / f"Saved/Depot/test-{book}.sqlite").exists(), "Locker already exists")
     flags = ("-WLRepeat", "-WLPlate") if plate else ("-WLRepeat",)
