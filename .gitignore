@@ -29,3 +29,6 @@
 **/Local/
 **/Plugins/
 **/Build/
+!/Inbox/schema.sql
+!/Inbox/worker.mjs
+!/Inbox/worker.test.mjs
