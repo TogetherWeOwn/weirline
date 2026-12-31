@@ -1,4 +1,5 @@
 #include "Depot.h"
+#include "SalvageBench.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -370,6 +371,56 @@ void Salvage()
     Run Equipped(Store);
     Equipped.Ask(Courier,Depot,Intent::Equip,Response::Applied);
 }
+
+void LockerFocus()
+{
+    const auto Expect = [](const SalvageBench& Bench, Gear Focus, BenchAction Action, const char* Case)
+    {
+        if (Bench.InitialGear() == Focus && Bench.InitialTask() == Action) return;
+        std::cerr << "Locker focus failed: " << Case << '\n';
+        std::abort();
+    };
+
+    for (const auto Delivered : {Gear::Filter, Gear::Plate})
+    {
+        const auto Other = Delivered == Gear::Plate ? Gear::Filter : Gear::Plate;
+        SalvageBench Bench{};
+        auto& Card = Delivered == Gear::Plate ? Bench.Plate : Bench.Filter;
+        auto& OtherCard = Delivered == Gear::Plate ? Bench.Filter : Bench.Plate;
+        Bench.Delivered = Delivered;
+        Bench.Banked = true;
+        Card.Raw = true;
+        OtherCard.Worn = true;
+        Expect(Bench,Delivered,BenchAction::Repair,"reopen with opposite gear worn");
+        Card.Ready = true;
+        Expect(Bench,Delivered,BenchAction::Repair,"banked repair with ready stock");
+        Card.Raw = false;
+        OtherCard.Raw = true;
+        Expect(Bench,Delivered,BenchAction::ReadyNextTrip,"delivered card after repair");
+
+        Bench = {};
+        Card.Raw = true;
+        OtherCard.Ready = true;
+        Expect(Bench,Delivered,BenchAction::Repair,"new trip with opposite gear ready");
+        OtherCard.Raw = true;
+        Expect(Bench,Delivered,BenchAction::Repair,"opposite raw stock has a ready spare");
+        Card.Ready = true;
+        Expect(Bench,Gear::Filter,BenchAction::Wear,"both ready cards block repair on a new trip");
+        Bench = {};
+        Card.Worn = true;
+        OtherCard.Spent = true;
+        Bench.HasCredit = true;
+        Check(Bench.Task(Other) == BenchAction::Restore);
+        Expect(Bench,Delivered,BenchAction::PutAway,"worn card with opposite restoration available");
+        Card.Worn = false;
+        Expect(Bench,Other,BenchAction::Restore,"only restorable gear");
+    }
+
+    SalvageBench Both{};
+    Both.Filter.Raw = Both.Plate.Raw = true;
+    Expect(Both,Gear::Filter,BenchAction::Repair,"both cards can repair");
+}
+
 }
 
 int main()
@@ -378,5 +429,6 @@ int main()
     Detour();
     OldJournal();
     Salvage();
+    LockerFocus();
     std::cout << "Depot checks passed\n";
 }

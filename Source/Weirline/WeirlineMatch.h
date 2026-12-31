@@ -238,7 +238,6 @@ struct FDepotView
 
     bool Enabled() const { return Revision > 0; }
     bool Holding(int32 Id) const { return Place == ECorePlace::Held && Carrier == Id; }
-    bool CanRestore() const { return Credits > 0 && (bSpentPlate || bSpentFilter); }
     bool NetSerialize(FArchive& Ar, UPackageMap*, bool& bSuccess);
 };
 

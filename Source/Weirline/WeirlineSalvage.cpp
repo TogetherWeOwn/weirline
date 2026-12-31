@@ -1,5 +1,7 @@
 #include "WeirlinePlayer.h"
 
+#include "Rules/SalvageBench.h"
+
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
@@ -14,6 +16,16 @@ namespace
 using FSalvageGear = Weirline::Store::Gear;
 using FSalvageOrder = Weirline::Store::Intent;
 using FSalvageKey = Weirline::Input::Command;
+using Weirline::Store::BenchAction;
+using Weirline::Store::SalvageBench;
+
+SalvageBench LockerBench(const FDepotView& Box, int32 Id)
+{
+    return {{Box.Raw > 0, Box.Clean > 0, Box.Masks.Contains(Id), Box.bSpentFilter},
+            {Box.Bent > 0, Box.Plates > 0, Box.Armored == Id, Box.bSpentPlate},
+            Box.bPlate ? FSalvageGear::Plate : FSalvageGear::Filter, Box.Place == ECorePlace::Banked,
+            Box.Place == ECorePlace::Cache, Box.bFault, Box.Credits > 0};
+}
 
 struct FBenchTask
 {
@@ -24,37 +36,28 @@ struct FBenchTask
 FBenchTask BenchTask(const FDepotView& Box, int32 Id, bool bPlate)
 {
     using Order = FSalvageOrder;
-    if (Box.bFault) return {TEXT("Locker unavailable"),{}};
-    if (Box.Place == ECorePlace::Cache)
+    const auto Kit = bPlate ? FSalvageGear::Plate : FSalvageGear::Filter;
+    switch (LockerBench(Box,Id).Task(Kit))
+    {
+    case BenchAction::Unavailable: return {TEXT("Locker unavailable"),{}};
+    case BenchAction::Take:
         return bPlate ? FBenchTask{TEXT("Take plate"),Order::TakePlate} :
                         FBenchTask{TEXT("Take cartridge"),Order::TakeCore};
-    const int32 Unfinished = bPlate ? Box.Bent : Box.Raw;
-    const int32 Ready = bPlate ? Box.Plates : Box.Clean;
-    const bool bBanked = Box.Place == ECorePlace::Banked;
-    if (Unfinished && (bBanked || !Ready))
+    case BenchAction::Repair:
         return bPlate ? FBenchTask{TEXT("Repair plate"),Order::RefitPlate} :
                         FBenchTask{TEXT("Build filter"),Order::Rebuild};
-    if (bBanked && Ready) return {TEXT("Ready for next trip"),{}};
-    if (!bBanked && (bPlate ? Box.Armored == Id : Box.Masks.Contains(Id)))
-        return {TEXT("Put away"),Order::Remove};
-    if (!Ready && (bPlate ? Box.bSpentPlate : Box.bSpentFilter))
-    {
-        if (!Box.Credits) return {TEXT("Needs 1 credit"),{}};
-        return bPlate ? FBenchTask{TEXT("Restore for 1 credit"),Order::ServicePlate} :
-                        FBenchTask{TEXT("Restore for 1 credit"),Order::ServiceFilter};
+    case BenchAction::ReadyNextTrip: return {TEXT("Ready for next trip"),{}};
+    case BenchAction::PutAway: return {TEXT("Put away"),Order::Remove};
+    case BenchAction::Restore:
+        return {TEXT("Restore for 1 credit"),bPlate ? Order::ServicePlate : Order::ServiceFilter};
+    case BenchAction::NeedsCredit: return {TEXT("Needs 1 credit"),{}};
+    case BenchAction::OtherGearWorn: return {TEXT("Put other gear away"),{}};
+    case BenchAction::Wear:
+        return bPlate ? FBenchTask{TEXT("Wear plate"),Order::WearPlate} :
+                        FBenchTask{TEXT("Wear filter"),Order::Equip};
+    case BenchAction::Empty: break;
     }
-    if (!Ready) return {TEXT("None in stock"),{}};
-    if (Box.Armored == Id || Box.Masks.Contains(Id)) return {TEXT("Put other gear away"),{}};
-    return bPlate ? FBenchTask{TEXT("Wear plate"),Order::WearPlate} :
-                    FBenchTask{TEXT("Wear filter"),Order::Equip};
-}
-
-bool OpensOnPlate(const FDepotView& Box, int32 Id)
-{
-    const bool bPlateOnly = !Box.Raw && !Box.Clean && (Box.Bent || Box.Plates ||
-        (Box.bSpentPlate && Box.CanRestore()));
-    const bool bShowPlate = Box.Place==ECorePlace::Banked ? Box.bPlate : bPlateOnly;
-    return Box.Armored==Id || (!Box.Masks.Contains(Id) && bShowPlate);
+    return {TEXT("None in stock"),{}};
 }
 
 struct FBenchLayout
@@ -74,12 +77,12 @@ struct FBenchLayout
 
 const TCHAR* AWeirlineHUD::LockerHint(const FDepotView& Box, int32 Id)
 {
-    const auto Task = BenchTask(Box,Id,OpensOnPlate(Box,Id));
-    if (Task.Order == FSalvageOrder::RefitPlate || Task.Order == FSalvageOrder::Rebuild)
+    const auto Task = LockerBench(Box,Id).InitialTask();
+    if (Task == BenchAction::Repair)
         return TEXT("  LOCKER   /   REPAIR");
-    if (Task.Order == FSalvageOrder::WearPlate || Task.Order == FSalvageOrder::Equip)
+    if (Task == BenchAction::Wear)
         return TEXT("  LOCKER   /   FIT GEAR");
-    if (Task.Order == FSalvageOrder::ServicePlate || Task.Order == FSalvageOrder::ServiceFilter)
+    if (Task == BenchAction::Restore)
         return TEXT("  LOCKER   /   RESTORE");
     return Box.Place==ECorePlace::Banked ? TEXT("  OPEN LOCKER") : TEXT("  LOCKER");
 }
@@ -104,14 +107,14 @@ void AWeirlineController::SalvagePack(const FDepotView& Box, bool bAtItem)
     if (Box.Holding(Id))
     {
         RequestCore(uint8(FSalvageOrder::Deposit));
-        if (Box.Place==ECorePlace::Banked) Inspect(Box.bPlate);
+        if (Box.Place==ECorePlace::Banked) Inspect(LockerBench(Box,Id).InitialGear() == FSalvageGear::Plate);
         return;
     }
     if (bAtItem) return RequestCore(uint8(FSalvageOrder::Lift));
     const auto P = GetPawn()->GetActorLocation();
     if (!Weirline::InReach({FMath::RoundToInt32(P.X),FMath::RoundToInt32(P.Y)},Weirline::Depot)) return;
     if (GetWorld()->GetGameState<AWeirlineState>()->Read().HeldBy(Id)) return;
-    Inspect(OpensOnPlate(Box,Id));
+    Inspect(LockerBench(Box,Id).InitialGear() == FSalvageGear::Plate);
 }
 
 bool AWeirlineController::CanFitMagazine() const
