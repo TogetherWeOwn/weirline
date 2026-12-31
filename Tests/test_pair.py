@@ -1,8 +1,15 @@
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
+from queue import Queue
 import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
+import drivers
+import pair
 from pair import verify
 
 
@@ -132,6 +139,153 @@ def crew_trace():
     for name, player in (("bank", 15), ("gate", 16)):
         lines[name] = [row.replace("self=12", f"self={player}") for row in lines["left"] if "WL view" in row]
     return lines
+
+
+class Child:
+    def __init__(self, rows=(), *, ignores_terminate=False):
+        self.rows = Queue()
+        for row in rows:
+            self.rows.put((row + "\n").encode())
+        self.stdout = nullcontext(iter(self.rows.get, None))
+        self.returncode = None
+        self.ignores_terminate = ignores_terminate
+        self.terminations = 0
+        self.kills = 0
+        self.reaped = False
+
+    def poll(self):
+        return self.returncode
+
+    def exit(self, code):
+        self.returncode = code
+        self.rows.put(None)
+
+    def terminate(self):
+        self.terminations += 1
+        if not self.ignores_terminate:
+            self.exit(-15)
+
+    def kill(self):
+        self.kills += 1
+        self.exit(-9)
+
+    def wait(self, *, timeout):
+        if self.returncode is None:
+            raise drivers.sp.TimeoutExpired("fixture child", timeout)
+        self.reaped = True
+        return self.returncode
+
+
+@contextmanager
+def fake_processes(*children):
+    threads = []
+
+    def reader(**kwargs):
+        thread = Thread(**kwargs)
+        threads.append(thread)
+        return thread
+
+    try:
+        with (
+            patch.object(drivers.socket, "socket"),
+            patch.object(drivers, "start_editor", return_value=["fixture child"]),
+            patch.object(drivers.sp, "BELOW_NORMAL_PRIORITY_CLASS", 0, create=True),
+            patch.object(drivers.sp, "Popen", side_effect=children),
+            patch.object(drivers.threading, "Thread", side_effect=reader),
+        ):
+            yield
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.exit(0)
+        for thread in threads:
+            thread.join(timeout=5)
+
+
+class PairRun(unittest.TestCase):
+    def test_trace_includes_output_after_the_last_snapshot(self):
+        fault = "LogNet: Error: lost connection"
+        for case in ("valid", "early fault", "late fault", "fault at stop", "duplicate"):
+            with self.subTest(case=case), TemporaryDirectory() as work:
+                root = Path(work)
+                lines = capture()
+                lines["host"].insert(0, "listening on port 17777")
+                if case == "early fault":
+                    lines["late"].insert(0, fault)
+                elif case == "late fault":
+                    lines["late"].append(fault)
+                elif case == "duplicate":
+                    lines["late"].extend(lines["late"][:1])
+                children = [Child(rows) for rows in lines.values()]
+                late = children[-1]
+
+                def stop_late():
+                    if case == "fault at stop":
+                        late.rows.put((fault + "\n").encode())
+                    Child.terminate(late)
+
+                with (
+                    fake_processes(*children),
+                    patch.object(late, "terminate", side_effect=stop_late),
+                    patch.object(pair, "ROOT", root),
+                    patch.object(pair.build_info, "verified", return_value={}),
+                    patch.object(pair, "rules", return_value=6) as replay,
+                    patch.object(pair.sp, "check_output", return_value="fixture\n"),
+                ):
+                    if case == "valid":
+                        pair.exercise(root, {}, 17777, False)
+                        replay.assert_called_once()
+                    else:
+                        reason = "late joiner" if case == "duplicate" else "Runtime fault in late"
+                        with self.assertRaisesRegex(RuntimeError, reason):
+                            pair.exercise(root, {}, 17777, False)
+                        replay.assert_not_called()
+                    self.assertTrue(all(child.reaped for child in children))
+                self.assertEqual(bool(list(root.glob("Saved/Proof/pair-*/pass.json"))), case == "valid")
+                stdout, = root.glob("Saved/Proof/pair-*/late.stdout")
+                self.assertEqual(fault in stdout.read_text(), "fault" in case)
+
+
+class DriverCleanup(unittest.TestCase):
+    def test_timed_out_child_is_reaped_without_masking_the_interruption(self):
+        ready = ["listening on port 17777", "WL state rev=0 phase=0"]
+        for explicit in (False, True):
+            host, sibling = Child(ready), Child()
+            stuck = Child(ignores_terminate=True)
+            interrupt = KeyboardInterrupt("fixture interruption")
+            expected = drivers.sp.TimeoutExpired if explicit else KeyboardInterrupt
+            with self.subTest(explicit=explicit), TemporaryDirectory() as work, fake_processes(host, sibling, stuck):
+                folder = Path(work)
+                with self.assertRaises(expected) as raised:
+                    with drivers.crew(folder, {}, 17777, folder, False) as game:
+                        game.launch("sibling")
+                        game.launch("stuck")
+                        if explicit:
+                            game.stop("stuck")
+                        raise interrupt
+                if not explicit:
+                    self.assertIs(raised.exception, interrupt)
+                self.assertEqual((stuck.terminations, stuck.kills, stuck.returncode), (1, 1, -9))
+                self.assertTrue(all(child.reaped for child in (host, sibling, stuck)))
+                self.assertEqual((host.terminations, sibling.terminations), (1, 1))
+
+    def test_normal_finish_and_explicit_stop_need_no_escalation(self):
+        host = Child(["listening on port 17777", "WL state rev=0 phase=0"])
+        complete, leaving, witness = Child(), Child(), Child(["WL witness ready"])
+        with TemporaryDirectory() as work, fake_processes(host, complete, leaving, witness):
+            folder = Path(work)
+            with drivers.crew(folder, {}, 17777, folder, False) as game:
+                game.launch("complete")
+                complete.exit(0)
+                game.finish("complete")
+                game.launch("leaving")
+                game.stop("leaving")
+                game.launch("witness")
+                game.until("witness", lambda: game.has("witness", "ready"))
+            self.assertTrue(all(child.reaped for child in (host, complete, leaving, witness)))
+            self.assertEqual(complete.terminations, 0)
+            self.assertEqual(leaving.terminations, 1)
+            self.assertEqual(sum(child.kills for child in (host, complete, leaving, witness)), 0)
 
 
 class CrewReader(unittest.TestCase):

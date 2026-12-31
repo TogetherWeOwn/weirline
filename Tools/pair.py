@@ -83,7 +83,7 @@ def exercise(ue: Path, env: dict[str, str], port: int, impaired: bool, reverse: 
     folder = Path(tempfile.mkdtemp(prefix="pair-", dir=base))
     observers = OBSERVERS if crew else ()
     started = time.monotonic()
-    with connect(ue, env, port, folder, impaired) as game:
+    with connect(ue, env, port, folder, impaired, read_to_end=True) as game:
         captured = game.captured
         has, until = game.has, game.until
         for name in observers:
@@ -103,11 +103,11 @@ def exercise(ue: Path, env: dict[str, str], port: int, impaired: bool, reverse: 
         game.launch("late", "watch")
         until("late connection", lambda: has("late", " rev=4 "))
         until("crew sees the pump", lambda: all(has(key, " rev=4 ") for key in observers))
-        proof = verify(captured, impaired, reverse, crew)
-        trace = folder / "history.txt"
-        trace.write_text("\n".join(host_events(captured["host"])) + "\n", encoding="utf-8")
-        proof.update(seconds=round(time.monotonic() - started, 2),
-                     commit=sp.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
+    proof = verify(captured, impaired, reverse, crew)
+    trace = folder / "history.txt"
+    trace.write_text("\n".join(host_events(captured["host"])) + "\n", encoding="utf-8")
+    proof.update(seconds=round(time.monotonic() - started, 2),
+                 commit=sp.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
     proof["replayed"] = rules(False, trace, tests=False)
     require(build == build_info.verified(ROOT, ue, REVISION), "Build changed during play")
     proof["build"] = build

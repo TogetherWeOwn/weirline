@@ -53,11 +53,13 @@ class Session(NamedTuple):
 
 
 @contextmanager
-def crew(ue: Path, env: dict[str, str], port: int, folder: Path, impaired: bool, *, sluice=False, station=None):
+def crew(ue: Path, env: dict[str, str], port: int, folder: Path, impaired: bool, *,
+         sluice=False, station=None, read_to_end=False):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("127.0.0.1", port))
     events = queue.Queue()
     children = {}
+    readers = {}
     captured = {}
     stopped = set()
     print("Network proof:", folder, flush=True)
@@ -85,7 +87,9 @@ def crew(ue: Path, env: dict[str, str], port: int, folder: Path, impaired: bool,
                            stdout=sp.PIPE, stderr=sp.STDOUT, creationflags=sp.BELOW_NORMAL_PRIORITY_CLASS)
         children[name] = process
         captured[name] = []
-        threading.Thread(target=drain, args=(name, process), daemon=True).start()
+        reader = threading.Thread(target=drain, args=(name, process), daemon=True)
+        readers[name] = reader
+        reader.start()
 
     def finish(name):
         child = children[name]
@@ -93,11 +97,36 @@ def crew(ue: Path, env: dict[str, str], port: int, folder: Path, impaired: bool,
         stopped.add(name)
 
     def stop(name):
-        stopped.add(name)
         child = children[name]
         if child.poll() is None:
             child.terminate()
-        child.wait(timeout=15)
+        try:
+            child.wait(timeout=15)
+        except sp.TimeoutExpired as timeout:
+            try:
+                child.kill()
+                child.wait(timeout=15)
+            except Exception as error:
+                timeout.add_note(f"Could not kill and reap {name}: {error}")
+            else:
+                stopped.add(name)
+            raise
+        stopped.add(name)
+
+    def cleanup(original=None):
+        failure = original
+        for name in reversed(children):
+            if name in stopped:
+                continue
+            try:
+                stop(name)
+            except BaseException as error:
+                if failure is None:
+                    failure = error
+                else:
+                    failure.add_note(f"Stopping {name}: {error}")
+        if original is None and failure is not None:
+            raise failure
 
     def until(description, predicate, budget=240):
         deadline = time.monotonic() + budget
@@ -122,7 +151,17 @@ def crew(ue: Path, env: dict[str, str], port: int, folder: Path, impaired: bool,
         until("server readiness", lambda: has("host", f"listening on port {port}") and
               has("host", "WL state rev=0 "), 420)
         yield Session(launch, until, has, stop, finish, captured)
-    finally:
-        for name in reversed(children):
-            if name not in stopped:
-                stop(name)
+    except BaseException as error:
+        cleanup(error)
+        raise
+    else:
+        cleanup()
+        if read_to_end:
+            # Stdout can still contain evidence after the last requested snapshot.
+            for name, reader in readers.items():
+                reader.join(timeout=15)
+                require(not reader.is_alive(), f"Timed out reading {name} stdout. Logs in {folder}")
+            while not events.empty():
+                name, row = events.get_nowait()
+                if row is not None:
+                    captured[name].append(row)
