@@ -6,6 +6,7 @@
 #include "InputCoreTypes.h"
 #include "Rules/FieldKit.h"
 #include "Rules/Crossing.h"
+#include "Rules/Depot.h"
 #include "WeirlineRound.h"
 #include "WeirlineControls.h"
 #include "WeirlinePlayer.generated.h"
@@ -90,9 +91,15 @@ public:
     Weirline::Input::Layer Context() const;
     FString Bind(Weirline::Input::Command What, const TCHAR* Keyboard) const;
     FVector SightPoint() const;
+    bool CanFitMagazine() const;
+    Weirline::Crossing::Tuning WeaponSetup() const { return Rifle.Setup(); }
+    bool ShortMagazine() const { return Rifle.ShortKit(); }
     int32 Rounds() const { return Ammo; }
     double LoadingUntil() const { return Changing; }
     double SafeAfter() const { return Staggered; }
+    const Weirline::Crossing::FirstAid& Health() const { return Care; }
+    bool Inspecting() const { return InspectGear.IsSet(); }
+    bool PlateFocused() const { return InspectGear == Weirline::Store::Gear::Plate; }
 
 private:
     friend class AWeirlineGameMode;
@@ -157,6 +164,7 @@ private:
     double Staggered = 0;
 
     Weirline::Crossing::Carbine Rifle;
+    Weirline::Crossing::FirstAid Care;
     double NextTrigger = 0;
     double NextReload = 0;
 
@@ -168,6 +176,11 @@ private:
     void Refit();
     void NextTrip();
     void RequestCore(uint8 Intent);
+    TOptional<Weirline::Store::Gear> InspectGear;
+    void Inspect(bool bPlate);
+    void HandleInspection(Weirline::Input::Command Key);
+    void InspectKey(const FKey& Key);
+    void SalvagePack(const struct FDepotView& Box, bool bAtItem);
     UFUNCTION(Server, Reliable)
     void ServerCore(uint8 Intent, int64 Seen);
     UFUNCTION(Client, Reliable)
@@ -208,7 +221,7 @@ private:
         Pad, Lift, Busy, Direct, InView, WaitForReturn, Recover,
         Blocked, First, Second, Shelf, Wide, Empty, Change, Fetch, Carry,
         Turn, Slip, Screened, Hidden, Flank, Rejoin, Still, Running, Arrival, Delivery,
-        WaitForLift, DrawFire, Cover, FollowUp, CatchUp, AtPump
+        WaitForLift, DrawFire, Cover, FollowUp, CatchUp, AtPump, TestLimp, ApplyWrap, TestSprint, ResumeCarry
     };
     enum class EHomeDrive : uint8
     {
@@ -233,6 +246,15 @@ private:
     bool bCapturedPage = false;
     bool bWalkingPhoto = false;
     void ExerciseCrossing();
+    enum class ESalvageDrive : uint8
+    {
+        Start, Rack, Wear, SelectKit, CheckKit, ShutKit, Outside, Cache, Cancel, Again, Select, Confirm, Note, Drop, Recover, Carry,
+        Skirt, Approach, Cross, Hot, Cool, Take, Walk, Rejoin, Bank, Refit, Save, Service, Spend, Restored, Finish
+    };
+    ESalvageDrive SalvageDrive = ESalvageDrive::Start;
+    bool bSawProtection = false;
+    int32 SalvagePresses = 0;
+    void ExerciseSalvage();
     void ExerciseBarrier(double Age);
     void ExerciseBarrels();
     bool bSocketTest = false;

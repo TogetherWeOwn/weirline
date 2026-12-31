@@ -4,6 +4,12 @@ Carry one motor across a flood-control yard. Fit it to a pump. If the carrier le
 
 This development branch holds a Windows Unreal Engine 5.9 C++ project. The game draws a private development kit over a shared, server-owned collision layout. Public source checks, solo control tests without rendering and loopback network tests work without artwork.
 
+## Salvage run
+
+The local Development build adds one decision to a return trip. Choose a cartridge or a dented plate. Carry it home to save it, repair it and wear it on the next crossing. A filter keeps a case in hand through one steam surge. A plate stops one direct hit. The locker is separate from the original return trip.
+
+Use the [salvage guide](.agents/skills/verify-weirline/features/salvage.md) for the controls, two-trip check and limits. It needs a prepared Windows checkout. No guest build is required.
+
 ## Start here
 
 Use Python 3.11 or newer, Git and a C++20 compiler.
@@ -29,4 +35,4 @@ On a controller, move and aim with the sticks. Use A to lift or fit, B to set do
 
 [Network proof](Docs/Network.md) describes the two-client test and what it leaves untested. [Asset workflow](Docs/Assets.md) covers original source files and imports. [Agent instructions](AGENTS.md) map tasks to checks.
 
-The scope is a development exercise on loopback. Account services, persistent inventories, combat and public hosting are outside this build.
+The salvage locker stays on one machine. The loopback exercises use separate, temporary state. Account services and public hosting are outside this build.

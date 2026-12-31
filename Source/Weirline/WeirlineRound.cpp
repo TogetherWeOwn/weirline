@@ -3,6 +3,7 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
 #include "WeirlinePlayer.h"
+#include "WeirlineRoutes.h"
 #include "WeirlineYard.h"
 
 using namespace Weirline::Ward;
@@ -83,6 +84,7 @@ bool FWardVisit::Choice(Phase Stage) const
 
 bool AWeirlineController::CanVisit() const
 {
+    if (Weirline::Local::Salvage(*GetWorld())) return false;
     const auto* State = GetWorld()->GetGameState<AWeirlineState>();
     if (!State || State->Read().Phase != EMotorPhase::Fitted || !State->Watch().Enabled() ||
         State->Relief().Enabled() || !GetPawn() || !State->GetYard() || !State->GetYard()->HasRound()) return false;

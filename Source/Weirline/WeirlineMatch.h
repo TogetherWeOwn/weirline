@@ -184,7 +184,7 @@ struct TStructOpsTypeTraits<FWardView> : TStructOpsTypeTraitsBase2<FWardView>
 class FDepotJournal;
 
 UENUM()
-enum class ECorePlace : uint8 { None, Ground, Held, Banked };
+enum class ECorePlace : uint8 { None, Ground, Held, Banked, Cache };
 
 USTRUCT()
 struct FDepotView
@@ -207,6 +207,28 @@ struct FDepotView
     int32 Clean = 0;
     UPROPERTY()
     TArray<int32> Masks;
+    UPROPERTY()
+    int32 Bent = 0;
+    UPROPERTY()
+    int32 Plates = 0;
+    UPROPERTY()
+    int32 Armored = INDEX_NONE;
+    UPROPERTY()
+    bool bPlate = false;
+    UPROPERTY()
+    uint8 CoolingStage = 0;
+    UPROPERTY()
+    int64 Credits = 0;
+    UPROPERTY()
+    bool bPlateOrder = false;
+    UPROPERTY()
+    bool bSpentPlate = false;
+    UPROPERTY()
+    bool bSpentFilter = false;
+
+    Weirline::Store::Cooling PumpStage() const { return Weirline::Store::Cooling(CoolingStage); }
+    double CooldownSeconds() const { return Weirline::Store::Cooldown(PumpStage()); }
+
     UPROPERTY()
     double Strike = 0;
     UPROPERTY()
@@ -309,6 +331,7 @@ private:
     void StartJourney();
     void PublishDepot();
     void AdvanceDepot(Weirline::Player Who, Weirline::Point Here, double Now);
+    bool AbsorbHit(Weirline::Player Who);
     void LeaveDepot(AController& Sender);
     TSharedPtr<FDepotJournal> Book;
     Weirline::Store::Journey Home;

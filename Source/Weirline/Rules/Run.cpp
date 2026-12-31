@@ -36,10 +36,10 @@ int Speed(bool Carrying, bool Sprinting, Pace Mode)
     return Mode == Pace::Legacy && Carrying ? CarrySprintSpeed : SprintSpeed;
 }
 
-void Breath::Advance(double Seconds, Pace Mode, bool Carrying, bool Moving, bool SprintHeld)
+void Breath::Advance(double Seconds, Pace Mode, bool Carrying, bool Moving, bool SprintHeld, bool CanSprint)
 {
     if (!Timed(Mode) || !std::isfinite(Seconds) || Seconds <= 0.) return;
-    if (Moving && SprintHeld && !Resting)
+    if (Moving && SprintHeld && CanSprint && !Resting)
     {
         const double Duration = Carrying && Mode == Pace::Short ? 1.7 : 4.8;
         Energy -= Seconds / Duration;

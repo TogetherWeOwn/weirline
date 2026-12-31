@@ -104,9 +104,12 @@ void AWeirlineRunner::Tick(float DeltaSeconds)
     const bool bCore = State->Locker().Holding(Id);
     const bool bLoaded = View.HeldBy(Id) || bCore;
     const bool bAssisting = State->Relief().Carrying(Id);
+    const auto* PC = Cast<AWeirlineController>(GetController());
+    const bool bCanSprint = !(PC && PC->Health().Injured());
     if (HasAuthority() && Weirline::Timed(View.Rate()))
     {
-        Effort.Advance(DeltaSeconds, View.Rate(), bLoaded, GetVelocity().SizeSquared2D() > 25., bSprinting);
+        Effort.Advance(DeltaSeconds, View.Rate(), bLoaded, GetVelocity().SizeSquared2D() > 25.,
+                       bSprinting, bCanSprint);
         Wind = Effort.Percent();
         if (bWinded != Effort.Winded())
         {
@@ -115,7 +118,7 @@ void AWeirlineRunner::Tick(float DeltaSeconds)
         }
     }
     GetCharacterMovement()->MaxWalkSpeed = State->Relief().Out(Id) ? 0.f :
-        Weirline::Speed(bLoaded || bAssisting, bSprinting && !bWinded, View.Rate());
+        Weirline::Speed(bLoaded || bAssisting, bSprinting && bCanSprint && !bWinded, View.Rate());
     const auto* Yard = State->GetYard();
     if (!Yard || !Yard->HasArt())
     {

@@ -7,6 +7,7 @@
 #include "WeirlineMatch.h"
 #include "WeirlinePlayer.h"
 #include "WeirlineStudy.h"
+#include "WeirlineRoutes.h"
 
 namespace
 {
@@ -131,6 +132,8 @@ void AWeirlineHUD::DrawHUD()
     const bool bLoaded = V.HeldBy(Id);
     const bool bDone = V.Phase == EMotorPhase::Fitted;
     const auto& Box = State->Locker();
+    const bool bSalvage = Weirline::Local::Salvage(*GetWorld());
+    if (Controller->Inspecting()) return DrawSalvage(Box,*Controller,*Yard);
     const bool bReturn = Box.Place != ECorePlace::None;
     const FVector Here = Controller->GetPawn()->GetActorLocation();
     const auto Aid = StationPrompt(R, Id, Here, bLoaded, State->GetServerWorldTimeSeconds(),*Controller);
@@ -210,6 +213,12 @@ void AWeirlineHUD::DrawHUD()
     {
         Objective = Aid.Task;
     }
+    else if (bDone && bSalvage)
+    {
+        Objective = Box.Place==ECorePlace::Banked ? TEXT("CASE SAVED") :
+                    Box.Place==ECorePlace::Cache ? TEXT("SEARCH CACHE") :
+                    Box.Place==ECorePlace::Ground ? TEXT("RECOVER CASE") : TEXT("BACK TO DEPOT");
+    }
     else if (bDone)
     {
         Objective = !bReturn ? TEXT("WATER RESTORED") :
@@ -236,7 +245,8 @@ void AWeirlineHUD::DrawHUD()
     }
     Plate(0, 0, 472, 124, Margin, Margin, .6f);
     const bool bClear = bActive && State->Watch().Resolve == 0;
-    const TCHAR* Heading = bReturn ? TEXT("RETURN   /   04") : Aid.Record ? Aid.Record : bClear ? TEXT("LOOKOUT GONE") : TEXT("CLINIC   /   03");
+    const TCHAR* Heading = bSalvage ? TEXT("SALVAGE RUN") :
+        bReturn ? TEXT("RETURN   /   04") : Aid.Record ? Aid.Record : bClear ? TEXT("LOOKOUT GONE") : TEXT("CLINIC   /   03");
     Letter(Heading, Margin + 20*S, Margin + 12*S, 1.56f, bClear ? Sea : Accent);
     Letter(Objective, Margin + 20*S, Margin + 42*S, 2.63f, Paper);
     Plate(bDone ? 640 : 530, 8, 100, 100, W-Margin-62*S, Margin, .62f);
@@ -297,15 +307,18 @@ void AWeirlineHUD::DrawHUD()
 
     const float Feet = H - Margin;
     Plate(0, 320, 106, 108, Margin, Feet - 68*S, .63f);
-    if (bReturn && Yard->Picture(TEXT("filter")))
-        DrawTexture(Yard->Picture(TEXT("filter")), Margin + 4*S, Feet - 64*S, 58*S, 58*S, 0, 0, 1, 1,
+    const FName ItemIcon(Box.Place==ECorePlace::Cache ? TEXT("crate") : Box.bPlate ? TEXT("plate") : TEXT("filter"));
+    if (bReturn && Yard->Picture(ItemIcon))
+        DrawTexture(Yard->Picture(ItemIcon), Margin + 4*S, Feet - 64*S, 58*S, 58*S, 0, 0, 1, 1,
                     Box.Place == ECorePlace::Ground ? FLinearColor(.52f,.52f,.44f) : FLinearColor::White);
     else if (Aid.Task && Yard->Gear())
         DrawTexture(Yard->Gear(), Margin + 4*S, Feet - 64*S, 58*S, 58*S, .25f*Aid.Icon, 0, .25f, 1);
     else
         DrawTexture(Yard->Image(Sheet::Motor), Margin + 4*S, Feet - 64*S, 58*S, 58*S, 0, 0, 1, 1,
                     bLoaded ? FLinearColor::White : FLinearColor(.34f,.34f,.34f,.61f));
-    const FString Tag = bReturn ?
+    const FString Tag = bSalvage && bReturn ?
+        (Box.Place==ECorePlace::Cache ? TEXT("EMPTY CASE") : Box.Place==ECorePlace::Banked ? TEXT("STORED") :
+         Box.Place==ECorePlace::Ground ? TEXT("ON GROUND") : Box.bPlate ? TEXT("PLATE") : TEXT("CARTRIDGE")) : bReturn ?
         (Box.Holding(Id) ? TEXT("USED CORE") : Box.Place == ECorePlace::Banked ? TEXT("STORED") :
          Box.Place == ECorePlace::Ground ? TEXT("ON GROUND") : TEXT("WITH CREW")) : R.HasBag(Id) ? TEXT("PACK") : Id >= 0 && R.Tow == Id ? TEXT("TOW LINE") :
                         R.Out(Id) ? TEXT("OFF DUTY") :
@@ -315,8 +328,10 @@ void AWeirlineHUD::DrawHUD()
     Letter(Tag, Margin + 82*S, Feet - 50*S, 1.47f, Paper);
     if (bReturn)
     {
-        const auto Status = Box.Masks.Contains(Id) ? TEXT("FILTER ON") :
-            Box.Place == ECorePlace::Banked ? TEXT("IN LOCKER") : TEXT("NO FILTER");
+        const auto Status = bSalvage ?
+            (Box.Place==ECorePlace::Banked ? TEXT("IN LOCKER") :
+             Box.Place==ECorePlace::Cache ? TEXT("ONE SLOT") : TEXT("NOT SAVED")) :
+            Box.Masks.Contains(Id) ? TEXT("FILTER ON") : Box.Place==ECorePlace::Banked ? TEXT("IN LOCKER") : TEXT("NO FILTER");
         Letter(Status, Margin + 82*S, Feet - 19*S, 1.35f, Accent);
     }
     else if (bLoaded || bDone)
@@ -418,8 +433,8 @@ void AWeirlineHUD::DrawHUD()
     const int32 Count = Controller->Rounds();
     const auto Warn = FLinearColor::FromSRGBColor(FColor(255,137,93));
     Plate(0,0,472,124,KeyX,Feet-62*S,.45f);
-    Letter(TEXT("REED"), KeyX + 14*S, Feet - 51*S, 1.74f, Paper);
-    for (int32 I=0; I<Weirline::Crossing::Capacity; ++I)
+    Letter(Controller->ShortMagazine() ? TEXT("SHORT") : TEXT("REED"), KeyX + 14*S, Feet - 51*S, 1.74f, Paper);
+    for (int32 I=0; I<Controller->WeaponSetup().Rounds; ++I)
     {
         const float X = KeyX + (87+I*22)*S;
         const auto Fill = I < Count ? (bLoaded ? Sea : Ochre) : FLinearColor(.082f,.082f,.065f);
@@ -434,7 +449,7 @@ void AWeirlineHUD::DrawHUD()
     if (!bReady)
     {
         const double Left = bStunned ? Controller->SafeAfter() - Clock : Controller->LoadingUntil() - Clock;
-        const double Full = bStunned ? Weirline::Crossing::RecoverySeconds : Weirline::Crossing::ChangeSeconds;
+        const double Full = bStunned ? Weirline::Crossing::RecoverySeconds : Controller->WeaponSetup().Reload;
         const float Progress = float(FMath::Clamp(1.0 - Left/Full, 0.0, 1.0));
         DrawRect(bStunned ? Warn : Sea, KeyX+14*S, Feet-10*S, 176*S*Progress, 2*S);
     }

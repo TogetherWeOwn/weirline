@@ -1,5 +1,6 @@
 #include "WeirlinePlayer.h"
 #include "WeirlineStudy.h"
+#include "WeirlineRoutes.h"
 
 #include "Components/InputComponent.h"
 #include "Engine/World.h"
@@ -92,6 +93,7 @@ void AWeirlineController::SetupInputComponent()
 
 void AWeirlineController::OnUnPossess()
 {
+    InspectGear.Reset();
     if (auto* Mode = GetWorld()->GetAuthGameMode<AWeirlineGameMode>())
     {
         Mode->Detach(*this);
@@ -105,7 +107,7 @@ void AWeirlineController::PlayerTick(float DeltaSeconds)
     if (Pad.Screen != FWeirlinePad::RouteScreen::InGame)
     {
 #if !UE_BUILD_SHIPPING
-        if (bPadTest && Pad.Screen == FWeirlinePad::RouteScreen::Picking) ExerciseMenu();
+        if (bProbe && Pad.Screen == FWeirlinePad::RouteScreen::Picking) ExerciseMenu();
 #endif
         return;
     }
@@ -122,6 +124,19 @@ void AWeirlineController::PlayerTick(float DeltaSeconds)
         return;
     }
 #endif
+    if (Inspecting())
+    {
+        if (Playtest)
+        {
+            const bool bMark = bMarkPoint;
+            bMarkPoint = false;
+            Playtest->Frame(DeltaSeconds,bMark);
+        }
+#if !UE_BUILD_SHIPPING
+        if (bWalkingTest) ExerciseProbe();
+#endif
+        return;
+    }
     if (Room.bInside) UpdateRoom(DeltaSeconds);
     const bool bStick = Pad.Ready() && Pad.bActive && !Room.bInside;
     const auto Move = bStick ? Weirline::Input::Planar(Pad.Walk(),Weirline::Foreshortening) : Weirline::Input::Stick{};
@@ -246,6 +261,14 @@ void AWeirlineController::Use()
     if (State && PlayerState && State->Read().Revision >= 0)
     {
         const auto& V = State->Read();
+        if (State->Locker().Place == ECorePlace::Cache && GetPawn() && Weirline::Local::Salvage(*GetWorld()))
+        {
+            const FVector P = GetPawn()->GetActorLocation();
+            if (Weirline::InReach({FMath::RoundToInt32(P.X),FMath::RoundToInt32(P.Y)},Weirline::Pump))
+                Inspect(false);
+            else ClientCore(uint8(Weirline::Store::Response::TooFar));
+            return;
+        }
         const auto Action = V.HeldBy(PlayerState->GetPlayerId()) ? Weirline::Action::Install : Weirline::Action::Take;
         ServerOrder(uint8(Action), V.Revision);
     }

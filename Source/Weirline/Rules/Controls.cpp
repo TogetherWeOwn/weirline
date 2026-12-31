@@ -150,9 +150,9 @@ const char* Describe(Command What, Layer Where)
 {
     switch (What)
     {
-    case Use: return Where==Layer::Clinic ? "Approach or use" : "Motor or clinic";
-    case Back: return Where==Layer::Clinic ? "Leave clinic" : "Set down";
-    case Pack: return Where==Layer::Rescue ? "Take or bank pack" : "Core or filter";
+    case Use: return Where==Layer::Clinic ? "Approach or use" : "Interact or confirm";
+    case Back: return Where==Layer::Clinic ? "Leave clinic" : "Set down or close";
+    case Pack: return Where==Layer::Rescue ? "Take or bank pack" : "Pack or locker";
     case First: return Where==Layer::Lost ? "Return to depot" : "First choice";
     case Second: return Where==Layer::Lost ? "Return to clinic" : "Second choice";
     case Sprint: return "Sprint";
@@ -160,8 +160,8 @@ const char* Describe(Command What, Layer Where)
     case Fire: return "Fire";
     case Closer: return "Zoom in";
     case Wider: return "Zoom out";
-    case Refit: return "Refit core";
-    case Depart: return "Next trip";
+    case Refit: return "Select left or refit";
+    case Depart: return "Select right or next trip";
     case Desk: return "Desk";
     case Landing: return "Landing";
     case Cot: return "Cot";

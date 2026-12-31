@@ -1,10 +1,11 @@
 # Weirline feature map
 
-Choose the player or developer action. Paths are relative to the project root. Every yard drive starts a fresh local session in the intake yard. Carry no state across runs. Use the [launch and evidence procedure](../SKILL.md). Exercise all routes a change affects.
+Choose the player or developer action. Paths are relative to the project root. Every yard drive starts a fresh local session in the intake yard. Use a fresh profile for each drive. A salvage drive shares one disposable locker between its two trips. Use the [launch and evidence procedure](../SKILL.md). Exercise all routes a change affects.
 
 | Action | Recipe | Entry point | Start in the code |
 | --- | --- | --- | --- |
 | Play with a controller | [Gamepad](controller.md) | `python -B Tools/dev.py crossing --pad` | `Source/Weirline/WeirlinePadInput.cpp` |
+| Save a part and spend it on a second trip | [Salvage](salvage.md) | `python -B Tools/salvage.py` | `Source/Weirline/WeirlineSalvage.cpp` |
 | Lift, sprint, drop and deliver | [Carry](carry.md) | `python -B Tools/dev.py walk` | `Source/Weirline/WeirlinePlayer.cpp` |
 | Claim an item, lose a carrier and join late | [Recovery](recovery.md) | `python -B Tools/dev.py pair` | `Source/Weirline/WeirlineMatch.cpp` |
 | Read the load, objective and station | [Presentation](view.md) | `python -B Tools/dev.py walk --frames standard` | `Source/Weirline/WeirlineHUD.cpp` |

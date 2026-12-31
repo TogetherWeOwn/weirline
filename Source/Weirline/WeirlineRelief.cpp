@@ -4,6 +4,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerState.h"
 #include "WeirlinePlayer.h"
+#include "WeirlineRoutes.h"
 
 bool FReliefView::NetSerialize(FArchive& Ar, UPackageMap*, bool& bSuccess)
 {
@@ -189,6 +190,7 @@ void AWeirlineController::OpenPack()
         const FVector P = GetPawn()->GetActorLocation();
         const bool bAtItem = Box.Place == ECorePlace::Ground &&
             Weirline::InReach({FMath::RoundToInt32(P.X),FMath::RoundToInt32(P.Y)}, {Box.Site.X,Box.Site.Y});
+        if (Weirline::Local::Salvage(*GetWorld())) return SalvagePack(Box,bAtItem);
         RequestCore(uint8(Box.Holding(Id) ? Request::Deposit : bAtItem ? Request::Lift :
                           Box.Masks.Contains(Id) ? Request::Remove : Request::Equip));
         return;

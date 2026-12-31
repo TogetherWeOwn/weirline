@@ -56,6 +56,7 @@ private:
     uint8 LastVent = 0;
     int64 LastTransfer = 0;
     int32 LastRaw = 0;
+    ECorePlace LastCase = ECorePlace::None;
 
     UPROPERTY()
     TMap<FName, TObjectPtr<UTexture2D>> RoomArt;
@@ -124,6 +125,8 @@ public:
 
 private:
     void DrawReturn(const AWeirlineState& State, const AWeirlineController& PC, const AWeirlineYard& Yard, float Scale);
+    static const TCHAR* LockerHint(const FDepotView& Box, int32 Id);
+    void DrawSalvage(const FDepotView& Box, const AWeirlineController& PC, const AWeirlineYard& Yard);
     void DrawRound(const FWardView& Round, const AWeirlineController& PC, const AWeirlineYard& Yard);
     void Stencil(const AWeirlineYard& Yard, const FString& Text, float X, float Y, float Advance,
                  FLinearColor Color, bool bCenter = false);

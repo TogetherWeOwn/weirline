@@ -6,6 +6,7 @@
 #include "Misc/CommandLine.h"
 #include "WeirlinePlayer.h"
 #if !UE_BUILD_SHIPPING
+#include "InputKeyEventArgs.h"
 #include "UnrealClient.h"
 #endif
 
@@ -23,9 +24,15 @@ bool Selector(const UWorld& World)
 #endif
 }
 
+bool Salvage(const UWorld& World)
+{
+    return Selector(World) && WithLookout(World) &&
+        FCString::Strcmp(World.URL.GetOption(TEXT("WLRun="),TEXT("")),TEXT("salvage"))==0;
+}
+
 bool Returning(const UWorld& World)
 {
-    return FParse::Param(FCommandLine::Get(),TEXT("WLHome")) ||
+    return Salvage(World) || FParse::Param(FCommandLine::Get(),TEXT("WLHome")) ||
         (Selector(World) && FCString::Strcmp(World.URL.GetOption(TEXT("WLRun="),TEXT("")),TEXT("home"))==0);
 }
 
@@ -74,14 +81,24 @@ void AWeirlineController::ExerciseMenu()
         Index<0 || Index>=int32(UE_ARRAY_COUNT(Weirline::Local::Routes))) return;
     const auto Tap=[this](const FKey& Key)
     {
+        if (!bPadTest)
+        {
+            const FKey Board = Key==EKeys::Gamepad_DPad_Up ? EKeys::Up :
+                               Key==EKeys::Gamepad_DPad_Down ? EKeys::Down : EKeys::Enter;
+            InputKey(FInputKeyEventArgs::CreateSimulated(Board,IE_Pressed,1.f));
+            InputKey(FInputKeyEventArgs::CreateSimulated(Board,IE_Released,0.f));
+            return;
+        }
         if (!SendPadEvent(Key,IE_Pressed,1.f) || !SendPadEvent(Key,IE_Released,0.f))
         {
             UE_LOG(LogTemp,Error,TEXT("WL route menu missed %s"),*Key.ToString());
         }
     };
+    const int32 Count = UE_ARRAY_COUNT(Weirline::Local::Routes);
+    const int32 Moves = (Index+Count-Weirline::Local::FirstRoute)%Count;
     if (StartStep==0) Tap(EKeys::Gamepad_DPad_Up);
-    else if (StartStep<=Index+1) Tap(EKeys::Gamepad_DPad_Down);
-    else if (StartStep==Index+2) FScreenshotRequest::RequestScreenshot(ProofFolder/TEXT("routes.png"),false,false);
+    else if (StartStep<=Moves+1) Tap(EKeys::Gamepad_DPad_Down);
+    else if (StartStep==Moves+2) FScreenshotRequest::RequestScreenshot(ProofFolder/TEXT("routes.png"),false,false);
     else Tap(EKeys::Gamepad_FaceButton_Bottom);
     ++StartStep;
 }
