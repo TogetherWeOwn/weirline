@@ -21,7 +21,7 @@ struct FReachDraw
     float Y;
     int32 Group,Index;
 };
-enum class EReachInk : uint8 { Surface, Hall, Vault, Span, Banks, Buildings, Cast, Items, Type, Light, Headland, Rangers, Littoral, Soundings, Glacier, Foundry, Frostkin, Faces, Plates, Cargo, Tollwater, Port, Tollfolk, Count };
+enum class EReachInk : uint8 { Surface, Hall, Vault, Span, Banks, Buildings, Cast, Items, Type, Light, Headland, Rangers, Littoral, Soundings, Glacier, Foundry, Frostkin, Faces, Plates, Cargo, Tollwater, Port, Tollfolk, DockChart, DockGear, DockFolk, Count };
 
 UCLASS()
 class AReachHUD : public AHUD
@@ -75,8 +75,9 @@ private:
     void Sprites();
     void Weather();
     void Interface();
-    void Compass();
-    void Guidance();
+    void FloodChart(Weirline::Reach::Vec Low,float X,float Y,float Width,float Height,float Factor);
+    void Compass(const Weirline::Reach::Route& Destination);
+    void Guidance(const Weirline::Reach::Route& Destination);
     void Window();
     void Chart(const Weirline::Reach::Menu& Sheet,int32 Selected,float X,float Y,float Width,float Height);
     void Details(const Weirline::Reach::Row& Item,float X,float Y,float Width,float Height);
@@ -96,5 +97,4 @@ private:
     float Wrap(const FString& Value,float X,float Y,float Pixels,FLinearColor Tint,float Room,int32 Font=0);
     void PaneBox(float X,float Y,float Width,float Height,float Alpha=.94f);
     void Bar(float X,float Y,float Width,float Height,float Amount,FLinearColor Tint);
-    int32 Mark() const;
 };

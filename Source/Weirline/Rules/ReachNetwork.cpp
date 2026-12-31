@@ -1,6 +1,7 @@
 #include "ReachNetwork.h"
 
 #include <algorithm>
+#include <bit>
 #include <utility>
 
 namespace Weirline::Reach
@@ -13,6 +14,15 @@ struct Output
     void byte(int n) { data.push_back(std::uint8_t(n)); }
     void word(int n) { byte(n);byte(n>>8); }
     void number(int n) { word(n);word(n>>16); }
+    void position(Vec v)
+    {
+        for(float axis:{v.x,v.y})
+        {
+            const auto bits=std::bit_cast<std::uint32_t>(axis);
+            word(int(bits&65535u));
+            word(int(bits>>16));
+        }
+    }
     void point(Vec v)
     {
         word(std::lround((v.x+128.f)*100.f));
@@ -39,7 +49,7 @@ struct Output
     {
         byte(p.here);
         if(!p.here) return;
-        point(p.at);unit(p.aim);
+        position(p.at);unit(p.aim);
         byte(p.moving);byte(p.sprint);byte(p.focus);
         fine(p.hp);fine(p.warmth);fine(p.fallen);fine(p.hurt);stride(p.stride);
         byte(p.gun);byte(p.outfit);byte(int(p.task));
@@ -76,6 +86,14 @@ struct InputStream
         if(high>32767) {ok=false;return 0;}
         return n+high*65536;
     }
+    float coordinate()
+    {
+        const auto low=std::uint32_t(word());
+        const float value=std::bit_cast<float>(low|(std::uint32_t(word())<<16));
+        if(!std::isfinite(value) || value<0 || value>512) {ok=false;return 0;}
+        return value;
+    }
+    Vec position() { return {coordinate(),coordinate()}; }
     Vec point() { return {word()*.01f-128.f,word()*.01f-128.f}; }
     Vec unit() { return {(byte(250)-125)/125.f,(byte(250)-125)/125.f}; }
     float fine() { return word()*.01f; }
@@ -104,10 +122,10 @@ struct InputStream
     {
         p.here=byte(1)!=0;
         if(!p.here) return;
-        p.at=point();p.aim=unit();
+        p.at=position();p.aim=unit();
         p.moving=byte(1)!=0;p.sprint=byte(1)!=0;p.focus=byte(1)!=0;
         p.hp=fine();p.warmth=fine();p.fallen=fine();p.hurt=fine();p.stride=fine();
-        p.gun=byte(Longshot);p.outfit=byte(Wardrobe-1);p.task=Task(byte(int(Task::Link)));
+        p.gun=byte(Longshot);p.outfit=byte(Wardrobe-1);p.task=Task(byte(int(Task::Fit)));
         p.remaining=fine();p.duration=fine();p.rescuer=byte(CrewSize)-1;
         if(p.gun<Carbine || p.hp>100 || p.warmth>100) ok=false;
         if(!self) {p.visibleParts=byte(15);return;}
@@ -122,7 +140,7 @@ struct InputStream
         pile(p.contents);p.noteTime=fine();p.note=text(256);
     }
 };
-constexpr int WireVersion=9;
+constexpr int WireVersion=12;
 }
 Bytes encode(const State& state,int owner)
 {
@@ -132,6 +150,7 @@ Bytes encode(const State& state,int owner)
     out.data.reserve(800);
     out.byte(WireVersion);
     out.byte(owner);
+    out.byte(checkCrew(state,owner));
     out.number(state.frame);
     out.word(state.time);
     out.word(state.heat.pressure);
@@ -146,7 +165,7 @@ Bytes encode(const State& state,int owner)
     {
         const Foe& f=state.threats[id];
         if(!close(f.at) || f.hp<=0) continue;
-        out.byte(id);out.point(f.at);out.unit(f.aim);out.point(f.marked);
+        out.byte(id);out.position(f.at);out.unit(f.aim);out.point(f.marked);
         out.word(int(std::ceil(f.hp)));out.fine(f.wait);out.fine(f.hurt);out.stride(f.stride);
         out.byte(int(f.stance));out.byte(f.moving);
     }
@@ -154,7 +173,7 @@ Bytes encode(const State& state,int owner)
     for(const auto& d:state.drops)
     {
         if(!d.active() || (!d.sealed && !close(d.at))) continue;
-        out.byte(d.owner+1);out.point(location(state,d));out.byte(d.sealed);out.byte(d.carrier+1);
+        out.byte(d.owner+1);out.position(location(state,d));out.byte(d.sealed);out.byte(d.carrier+1);
         if(!d.sealed || d.owner==owner) out.pile(d.load.count);
     }
     out.byte(255);
@@ -176,6 +195,7 @@ bool decode(std::span<const std::uint8_t> data,const Land& land,Frame& out)
     Frame local;
     local.owner=in.byte(CrewSize-1);
     auto& s=local.state;
+    s.crewCheckPending=in.byte(1)!=0;
     s.frame=in.number();
     s.time=in.word();
     s.heat.pressure=in.word();
@@ -204,7 +224,7 @@ bool decode(std::span<const std::uint8_t> data,const Land& land,Frame& out)
         if(id==255) break;
         if(id>=int(s.threats.size()) || s.threats[id].hp>0) return false;
         auto& f=s.threats[id];
-        f.at=in.point();f.aim=in.unit();f.marked=in.point();
+        f.at=in.position();f.aim=in.unit();f.marked=in.point();
         f.hp=float(in.word());f.wait=in.fine();f.hurt=in.fine();f.stride=in.fine();
         f.stance=Stance(in.byte(int(Stance::Dead)));f.moving=in.byte(1)!=0;
         if(f.hp<=0) return false;
@@ -215,7 +235,7 @@ bool decode(std::span<const std::uint8_t> data,const Land& land,Frame& out)
         if(key==255) break;
         if(key>CrewSize) return false;
         Pickup d;
-        d.owner=key-1;d.at=in.point();d.sealed=in.byte(1)!=0;d.carrier=in.byte(CrewSize)-1;
+        d.owner=key-1;d.at=in.position();d.sealed=in.byte(1)!=0;d.carrier=in.byte(CrewSize)-1;
         if(!in.ok) return false;
         if(d.carrier>=0 && (!d.sealed || d.carrier==d.owner || !s.crew[d.carrier].here ||
             carriedBy(s,d.carrier)>=0 || wounded(s,d.carrier)>=0)) return false;

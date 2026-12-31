@@ -29,22 +29,42 @@ Vec location(const State& state,const Pickup& pack)
     return pack.carrier<0?pack.at:state.crew[pack.carrier].at;
 }
 
-int parcel(const State& state,const Land& land,Vec p,int who)
+static bool canRecover(const Pickup& drop,const Runner& p,const Camp& camp,int who)
 {
-    int index=-1;
+    if(drop.sealed && drop.owner!=who) return true;
+    auto bag=p.bag;
+    for(int i=0;i<Goods;++i)
+        if(drop.load.count[i]>0 && bag.put(i,1,camp)) return true;
+    return false;
+}
+
+FieldUse fieldUse(const Land& land,const State& state,int who)
+{
+    const int ally=patient(state,land,who);
+    if(ally>=0) return {UseKind::Revive,ally};
+    const auto& p=state.crew[who];
+    const int site=closest(land,p.at);
+    FieldUse choice{site<0?UseKind::None:UseKind::Operate,site};
     float best=Interact;
+    if(site>=0) best=std::min(best,distance(p.at,land.sites[site].contact())+.05f);
     const bool occupied=carriedBy(state,who)>=0 || wounded(state,who)>=0;
     for(int k=0;k<int(state.drops.size());++k)
     {
         const auto& d=state.drops[k];
-        if(!d.active()) continue;
-        if(d.carrier>=0 && (who<0 || who!=d.owner)) continue;
+        if(!d.active() || (d.carrier>=0 && who!=d.owner)) continue;
         if(d.sealed && who!=d.owner && occupied) continue;
-        Vec at=location(state,d);
-        float gap=distance(p,at);
-        if(gap<=best && land.visible(p,at)) {index=k;best=gap;}
+        const Vec at=location(state,d);
+        const float gap=distance(p.at,at);
+        if(gap>best || !land.visible(p.at,at)) continue;
+        if(!canRecover(d,p,state.camp,who))
+        {
+            if(choice.kind==UseKind::None) choice.kind=UseKind::MakeSpace;
+            continue;
+        }
+        choice={UseKind::Recover,k};
+        best=gap;
     }
-    return index;
+    return choice;
 }
 
 int rescuePoint(const Land& land,const Runner& p)

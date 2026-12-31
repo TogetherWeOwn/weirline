@@ -20,6 +20,28 @@ Clear a route north from the glacial well before you start the pump. You have 17
 
 After the charge, take the summit tram to approach the Auger from the north. Step across its line before the ice breaks. Collect its battery at the drill spindle and extract. If the battery is lost, the refrigerated case nearby holds one spare per shift.
 
+## Tollwater
+
+Deliver the cold cell to open South Quay at the slipway. Pack a porcelain fuse to disconnect each breaker in one second. On the chart, select **Passages** to mark the canal, arcade and freight breakers. The **All rails safe** indicator appears when the third breaker goes dark.
+
+At the weighbridge, step back from the Weighmaster's three impact marks. Defeat it and take the freight seal from the bonded safe. Head south to the Dispatch hoist. Deliver the banked seal under **Freight release** to open East Dispatch.
+
+If you wake up in the clinic, follow **Recover gear**. At the slipway, look for **Your pack** beside the landing. The marker follows your pack even when a crewmate picks it up. You can collect it from them or let them bank it.
+
+If you lose the seal, check the crew and their packs first. A new shift clears abandoned packs. If the safe is empty and nobody has the seal, bring everyone home and bank all cargo. At the home locker, open **Shift** and confirm **Next shift**. The safe refills, all three rails turn on and the Weighmaster returns.
+
+## Graving Dock
+
+Take **A faster lift** at a contract board. Choose **East Dispatch** at the slipway and use the steps east of the broker. The gate locker has the same contents as the home locker.
+
+Use the central walkway to drain the west bay for a bronze cam and the east bay for a drive spindle. Draining either side floods the other. Wait until everyone is on dry ground before switching sides. Carry a pump oiler for a quiet diversion and cork gaiters to move faster in water. You can bank one part at a hoist and take it out at the gate locker on your return.
+
+After a loss, look for a dropped pack or check with your crew first. If a part is gone for the shift, leave the other part in storage. Bring everyone home, bank all packs and start the next shift from the locker. The missing part will be back in its bay. Stored and fitted parts stay where you left them.
+
+The Riveter guards the press to the north. Dodge between the central strike and its four corners. Fit the cam on the left and the spindle on the right, in either order. The crew keeps each fitted part if you leave or start another shift. After a shift change both bays fill and the Riveter returns.
+
+Take the regulator from the press and bank it at the crane hoist to the east. Deliver it at a board to earn 875 marks and a rescue sling. Every hoist now takes 0.8 seconds less. With Boat drill, extraction takes 1.2 seconds.
+
 ## Fieldwork
 
 Open the contract board and choose Fieldwork. The crew earns pay for surveying, emptying cases and hunting. Pick a line to track its area. Each job pays once per shift. The field pack shows the same progress while away. Stand still at a survey tripod to record a reading. The sound draws nearby patrols. If you move or take a hit, try again.
@@ -28,6 +50,6 @@ The Training tab at a board shows which lessons your renown has unlocked. Spend 
 
 ## Build and test
 
-Run `python -B Tools/check.py` in a clean checkout with Python 3.11 or later and a current C++20 compiler. The checks include a trip from an empty locker through both machine rooms, the headland and the high basin with regular movement and inventory commands. Losing a pack, leaving a crew and interrupted saves have separate checks. Use `--sanitize` with Clang on Linux. See [Setup](Docs/Setup.md) for Windows builds and private art.
+Run `python -B Tools/check.py` in a clean checkout with Python 3.11 or later and a current C++20 compiler. The checks take a new character from Ropewalk through both machine rooms, the headland, High Basin, Tollwater and Graving Dock. Separate tests cover lost packs, crew departures and interrupted saves. Use `--sanitize` with Clang on Linux. See [Setup](Docs/Setup.md) for Windows builds and private art.
 
 Field tests with local processes check the shared simulation and the network protocol. Public hosting, account identity and long-distance connections need separate verification.

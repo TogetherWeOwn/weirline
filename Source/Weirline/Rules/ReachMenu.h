@@ -40,5 +40,19 @@ struct Focus
     bool matches(const Option& o) const {return method==o.kind && method!=Local::None && id==o.arg;}
     bool active(const State& s) const;
 };
-int objective(const Land& land,const State& s,int who,Focus focus={});
+enum class RouteHint { None, NextShift, CheckCrew, PackCam, PackSpindle, Challenge, TakeSteps, LiftContract };
+struct Route
+{
+    int site;
+    RouteHint hint;
+    int pack=-1;
+    int passage=-1;
+    Route(int destination,RouteHint reason=RouteHint::None):site(destination),hint(reason) {}
+};
+const char* dockCargo(const Land& land,const State& s,int who,Bay side);
+Route guidance(const Land& land,const State& s,int who,Focus focus={});
+inline int objective(const Land& land,const State& s,int who,Focus focus={})
+{
+    return guidance(land,s,who,focus).site;
+}
 }

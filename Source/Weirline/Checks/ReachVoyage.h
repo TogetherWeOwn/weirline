@@ -44,10 +44,10 @@ inline Order key(Button b,int id=0) { return {Status::Press,{},b,id}; }
 inline Order image(const char* label) { return {Status::Capture,{},Button::Close,0,label}; }
 inline Order fail(const char* why) { return {Status::Failed,{},Button::Close,0,why}; }
 
-enum class Itinerary { Turbine, Coast, Field, Winter, Tollwater, Market };
+enum class Itinerary { Turbine, Coast, Field, Winter, Tollwater, Market, Dock, SplitDock, Complete };
 class Voyage
 {
-    enum class Kind { Visit, Push, Photo };
+    enum class Kind { Visit, Approach, Push, Photo };
     struct Stop
     {
         Kind kind;
@@ -63,10 +63,15 @@ class Voyage
     bool arrival=false;
     bool ambush=false;
     bool fight=false;
-    bool crossing=false, lighthouse=false, drilling=false, weighbridge=false;
+    bool crossing=false, lighthouse=false, drilling=false, weighbridge=false, riveting=false;
     const Itinerary journey;
 
     void go(const char* name) { schedule.push_back({Kind::Visit,name}); }
+    void inspect(const char* name,const char* sample)
+    {
+        schedule.push_back({Kind::Approach,name});
+        photo(sample);
+    }
     void photo(const char* name) { schedule.push_back({Kind::Photo,name}); }
     void push(Button b,int id) { schedule.push_back({Kind::Push,"",b,id}); }
     void craft(int item) { go("Machine bench");push(Button::Make,item); }
@@ -109,6 +114,54 @@ class Voyage
         go("Contract board");push(Button::Submit,22);photo("released");
         go("Slipway");push(Button::Travel,9);photo("dispatch");
     }
+    void dock()
+    {
+        const bool split=journey==Itinerary::SplitDock;
+        go("Contract board");push(Button::Accept,LiftJob);photo("liftjob");
+        supplies(19,20);
+        push(Button::Buy,Cloth);
+        for(int i=0;i<3;++i) push(Button::Buy,Trauma);
+        craft(RifleAmmo);
+        for(int i=1;i<19;++i) push(Button::Make,RifleAmmo);
+        go("Home locker");
+        push(Button::Equip,Automatic);
+        push(Button::Attach,Stock);
+        for(int i=0;i<8;++i) push(Button::PackStack,RifleAmmo);
+        push(Button::PackStack,Trauma);
+        go("Slipway");push(Button::Travel,9);photo("steps");
+        go("Dock passage");photo("gate");
+        if(split) inspect("West cam cradle","westflood");
+        go("West drain");photo("drywest");
+        if(split) inspect("West cam cradle","westfloor");
+        go("West cam cradle");photo("camopen");push(Button::Take,Cam);
+        if(split)
+        {
+            for(auto name:{"Draught board","Gasket box"})
+            {
+                go(name);
+                push(Button::Take,Cork);push(Button::Take,Cork);push(Button::Take,Grease);
+            }
+            go("Latch hoist");photo("cambanked");
+            craft(Gaiters);push(Button::Make,Oiler);
+            go("Home locker");
+            for(int item:{Cam,Oiler,Gaiters}) push(Button::Withdraw,item);
+            for(int i=0;i<8;++i) push(Button::PackStack,RifleAmmo);
+            push(Button::PackStack,Trauma);
+            photo("drainkit");
+            go("Slipway");push(Button::Travel,9);
+            go("Dock passage");
+        }
+        if(split) inspect("East spindle crate","eastflood");
+        go("East drain");photo("dryeast");
+        if(split) inspect("East spindle crate","eastfloor");
+        go("East spindle crate");photo("spindleopen");push(Button::Take,Spindle);
+        go("Cam socket");photo("leftsocket");
+        go("Spindle socket");photo("assembled");
+        go("Regulator cradle");photo("regulator");push(Button::Take,Regulator);
+        go("Crane hoist");photo("liftbanked");
+        go("Contract board");push(Button::Submit,LiftJob);photo("reward");
+        go("Ropewalk hoist");photo("fastlift");
+    }
     void onward(int frame)
     {
         ++step;
@@ -119,6 +172,7 @@ class Voyage
         started=frame;
     }
 
+public:
     std::optional<Order> defend(const Land& land,const State& s,const Runner& p)
     {
         int enemy=-1;
@@ -179,7 +233,7 @@ class Voyage
             return {};
         }
         Vec aim=(s.threats[enemy].at-p.at).unit();
-        if(!dodge.size() && !nearImpact && zone(p.at)==Zone::Tollwater)
+        if(!dodge.size() && !nearImpact && (zone(p.at)==Zone::Tollwater || zone(p.at)==Zone::Dock))
         {
             const auto& f=s.threats[enemy];
             const auto kind=land.spawns[enemy].type;
@@ -230,13 +284,19 @@ class Voyage
             weighbridge=true;
             o.status=Status::Capture;o.sample="weigher";
         }
+        else if(!riveting && land.spawns[enemy].type==Hostile::Riveter &&
+                s.threats[enemy].stance==Stance::Windup)
+        {
+            riveting=true;
+            o.status=Status::Capture;o.sample="riveter";
+        }
         return o;
     }
-public:
     int step=0;
     explicit Voyage(Itinerary destination=Itinerary::Turbine) : journey(destination)
     {
         if(journey==Itinerary::Market) {freight();return;}
+        if(journey==Itinerary::Dock || journey==Itinerary::SplitDock) {dock();return;}
         go("Contract board");photo("contracts");push(Button::Accept,0);
         load("Line crew's trunk");
         go("Contract board");push(Button::Submit,0);
@@ -322,7 +382,12 @@ public:
         go("Summit tram");photo("coldhome");
         go("Contract board");push(Button::Submit,18);photo("finish");
         go("Home locker");push(Button::Detach,Stock);photo("outfitted");
-        if(journey==Itinerary::Tollwater) {push(Button::Attach,Stock);freight();}
+        if(journey==Itinerary::Tollwater || journey==Itinerary::Complete)
+        {
+            push(Button::Attach,Stock);
+            freight();
+            if(journey==Itinerary::Complete) {go("Dispatch hoist");dock();}
+        }
     }
     Order next(const Land& land,const State& s,int me)
     {
@@ -334,10 +399,13 @@ public:
             if(journey==Itinerary::Field)
                 return (s.camp.paid&1) && s.camp.trained(Skill::Wayfinding) ?
                     Order{Status::Done}:fail("fieldwork");
-            const bool market=journey==Itinerary::Tollwater || journey==Itinerary::Market;
+            const bool dockRun=journey==Itinerary::Dock || journey==Itinerary::SplitDock || journey==Itinerary::Complete;
+            if(dockRun && (!s.camp.rig.assembled() || !s.camp.done(LiftJob) || riveterAlive(land,s.camp) ||
+                           s.camp.stock[Regulator] || !p.bag.empty() || distance(p.at,Home)>1.f)) return fail("dock");
+            const bool market=journey==Itinerary::Tollwater || journey==Itinerary::Market || dockRun;
             if(market && (!unlocked(s.camp,9) || !s.camp.done(22) || liveCount(land,s.camp) ||
                           weigherAlive(land,s.camp) || p.bag.count[FreightSeal] || s.camp.stock[FreightSeal] ||
-                          distance(p.at,landing(9))>1.f)) return fail("freight");
+                          (!dockRun && distance(p.at,landing(9))>1.f))) return fail("freight");
             const bool climbed=(!market && journey!=Itinerary::Winter) ||
                 (s.camp.done(18) && unlocked(s.camp,7) && !augerAlive(land,s) && !s.camp.stock[Battery]);
             const bool destination=journey!=Itinerary::Turbine ? s.camp.done(13) && unlocked(s.camp,5) && !lamplighterAlive(land,s)
@@ -348,7 +416,8 @@ public:
         const auto& stop=schedule[step];
         if(stop.kind==Kind::Push)
         {
-            if(journey==Itinerary::Market && p.panel==Page::Store &&
+            if((journey==Itinerary::Market || journey==Itinerary::Dock || journey==Itinerary::SplitDock || journey==Itinerary::Complete) &&
+               p.panel==Page::Store &&
                ((stop.button==Button::Equip && p.gun==stop.id) ||
                 (stop.button==Button::Attach && fitted(s.camp,p,stop.id))))
             {
@@ -369,6 +438,8 @@ public:
             const auto& item=land.sites[target];
             if((item.kind==Site::Survey && !s.camp.visited.test(target)) ||
                (item.kind==Site::Cache && p.panel!=Page::Loot) ||
+               (item.kind==Site::Pump && s.camp.rig.drained!=Bay(item.group)) ||
+               (item.kind==Site::Socket && !s.camp.rig.fitted[item.group]) ||
                (item.kind==Site::Mooring && (distance(Home,p.at)>1.f || !p.bag.empty())) ||
                (item.kind==Site::Ladder && distance(p.at,item.to)>1.f) ||
                (item.kind==Site::Beacon && !(s.camp.signal&bit(item.group))) ||
@@ -397,6 +468,15 @@ public:
             if(route.empty()) return fail(stop.label);
         }
         if(auto protection=defend(land,s,p)) return *protection;
+        if(land.sites[target].kind==Site::Socket && riveterAlive(land,s.camp))
+        {
+            const auto mark=pressTarget(land,s,p.at);
+            if(distance(mark,p.at)<.35f) return {};
+            const auto hunt=land.path(p.at,mark,available);
+            if(hunt.empty()) return fail("press approach");
+            const auto direction=(hunt.front()-p.at).unit();
+            return {Status::Move,{direction,direction}};
+        }
         while(leg<int(route.size()) && distance(route[leg],p.at)<.13f) ++leg;
         if(leg<int(route.size()))
         {
@@ -419,6 +499,12 @@ public:
         }
         if(p.cooldown>0 || p.reload>0) return {};
         if(closest(land,p.at)!=target) return fail("wrong site");
+        if(stop.kind==Kind::Approach)
+        {
+            onward(s.frame);
+            return {};
+        }
+        if(fieldUse(land,s,me).kind==UseKind::Recover) return key(Button::Use);
         arrival=true;
         return key(Button::Use);
     }

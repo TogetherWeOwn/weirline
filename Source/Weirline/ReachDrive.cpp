@@ -11,6 +11,7 @@
 #include "ReachHUD.h"
 #include "Checks/ReachCrewTrip.h"
 #include "Checks/ReachRescueTrip.h"
+#include "Checks/ReachDockCrew.h"
 #include "UnrealClient.h"
 
 namespace R=Weirline::Reach;
@@ -81,6 +82,10 @@ struct FReachDrive
             Label,P.gun,P.hp,P.kills,uint64(Camp.built),uint64(Camp.signal),uint64(Camp.finished),Camp.coins,
             P.bag.count[R::Core],Camp.stock[R::Key],PC.Snapshot()->frame);
         const auto& S=*PC.Snapshot();
+        const auto Destination=R::guidance(PC.Geography(),S,PC.Seat(),PC.RouteFocus);
+        if(Destination.site>=0)
+            UE_LOG(LogTemp,Display,TEXT("Reach route %s day=%d target=%d name=%s"),Label,Camp.day,
+                Destination.site,UTF8_TO_TCHAR(PC.Geography().sites[Destination.site].name));
         UE_LOG(LogTemp,Display,TEXT("Reach gear %s removed=%d fitted=%d capacity=%d clinic=%d rescuer=%d wounded=%d slung=%d sealed=%d downs=%d"),
             Label,int(P.removed),R::fittingMask(Camp,P,P.gun),R::capacity(Camp,P,P.gun),
             P.clinic,P.rescuer,R::wounded(S,PC.Seat()),R::carriedBy(S,PC.Seat()),R::openRescues(S),Camp.downs);
@@ -91,6 +96,11 @@ struct FReachDrive
             UE_LOG(LogTemp,Display,TEXT("Reach freight %s live=%d boss=%d seal=%d bonded=%d dispatch=%d"),
                 Label,R::liveCount(PC.Geography(),Camp),int(R::weigherAlive(PC.Geography(),Camp)),
                 P.bag.count[R::FreightSeal],Camp.stock[R::FreightSeal],int(R::unlocked(Camp,9)));
+        if(R::zone(P.at)==R::Zone::Dock || Camp.signedUp(R::LiftJob) || Camp.done(R::LiftJob))
+            UE_LOG(LogTemp,Display,TEXT("Reach dock %s dry=%d cam=%d spindle=%d riveter=%d part=%d bag=%d stored=%d paid=%d lift=%.1f"),
+                Label,int(Camp.rig.drained),int(Camp.rig.fitted[0]),int(Camp.rig.fitted[1]),
+                int(R::riveterAlive(PC.Geography(),Camp)),P.bag.count[R::Cam]+2*P.bag.count[R::Spindle],
+                P.bag.count[R::Regulator],Camp.stock[R::Regulator],int(Camp.done(R::LiftJob)),Camp.liftSeconds());
         if(Images) FScreenshotRequest::RequestScreenshot(Folder/(FString(Label)+TEXT(".png")),false,false);
         Step();
     }
@@ -112,6 +122,7 @@ struct FReachDrive
     }
     TUniquePtr<R::checks::Voyage> Course;
     TUniquePtr<R::checks::CrewTrip> Relay;
+    TUniquePtr<R::checks::DockCrew> Duo;
     TUniquePtr<R::checks::RescueTrip> Rescue;
     int32 CrewCount=0;
     int32 SeenFrame=-1;
@@ -120,11 +131,13 @@ struct FReachDrive
     {
         if((Trial==TEXT("rescue") || Trial==TEXT("retrieve")) && !Rescue)
             Rescue=MakeUnique<R::checks::RescueTrip>();
-        if(CrewCount && !Rescue && !Relay) Relay=MakeUnique<R::checks::CrewTrip>();
+        if(Trial==TEXT("dockcrew") && !Duo) Duo=MakeUnique<R::checks::DockCrew>();
+        if(CrewCount && !Duo && !Rescue && !Relay) Relay=MakeUnique<R::checks::CrewTrip>();
         if(!CrewCount && !Course)
         {
             using Route=R::checks::Itinerary;
             Course=MakeUnique<R::checks::Voyage>(Trial==TEXT("field")?Route::Field:
+                Trial==TEXT("dock")?Route::Dock:Trial==TEXT("splitdock")?Route::SplitDock:Trial==TEXT("complete")?Route::Complete:
                 Trial==TEXT("tollwater")?Route::Tollwater:Trial==TEXT("market")?Route::Market:
                 Trial==TEXT("coast")?Route::Coast:Trial==TEXT("winter")?Route::Winter:Route::Turbine);
         }
@@ -132,9 +145,10 @@ struct FReachDrive
         if(SeenFrame==S.frame) return;
         SeenFrame=S.frame;
         if(FPlatformTime::Seconds()-LastPress<.082) {PC.Transmit({});return;}
-        const auto Next=Rescue?Rescue->next(PC.Geography(),S,PC.Seat(),Trial==TEXT("retrieve")):
+        const auto Next=Duo?Duo->next(PC.Geography(),S,PC.Seat()):
+            Rescue?Rescue->next(PC.Geography(),S,PC.Seat(),Trial==TEXT("retrieve")):
             Relay?Relay->next(PC.Geography(),S,PC.Seat(),CrewCount):Course->next(PC.Geography(),S,PC.Seat());
-        const int32 Progress=CrewCount?Phase:Course->step;
+        const int32 Progress=Duo?Duo->step:CrewCount?Phase:Course->step;
         using Status=R::checks::Status;
         if(Next.status==Status::Done) {Exit(PC,true);return;}
         if(Next.status==Status::Failed)
@@ -240,9 +254,10 @@ struct FReachDrive
         Age+=Seconds;
         Total+=Seconds;
         if((Trial==TEXT("voyage") || Trial==TEXT("coast") || Trial==TEXT("field") || Trial==TEXT("winter") ||
-           Trial==TEXT("tollwater") || Trial==TEXT("market") || CrewCount) && Phase>0)
+           Trial==TEXT("tollwater") || Trial==TEXT("market") || Trial==TEXT("complete") ||
+           Trial==TEXT("dock") || Trial==TEXT("splitdock") || CrewCount) && Phase>0)
         {
-            if(Total>(CrewCount?110.f:1100.f)) {Exit(PC,false);return;}
+            if(Total>(Trial==TEXT("dockcrew")?650.f:CrewCount?110.f:Trial==TEXT("complete")?1500.f:1100.f)) {Exit(PC,false);return;}
             if(!FScreenshotRequest::IsScreenshotRequested()) SteerTrip(PC);
             return;
         }
@@ -282,6 +297,37 @@ struct FReachDrive
             case 14:if(Page==R::Page::Field && C.partial.empty()) Walk(PC,{48,91},.45f);break;
             case 15:Capture(PC,TEXT("clear"));break;
             case 16:Exit(PC,P.bag.count[R::Cable]==2 && P.bag.count[R::Scrap]==3 && C.partial.empty());break;
+            default:Exit(PC,false);break;
+            }
+            return;
+        }
+        if(Trial==TEXT("newshift"))
+        {
+            const auto& Land=PC.Geography();
+            const auto Goal=R::guidance(Land,*PC.Snapshot(),PC.Seat());
+            if(Goal.site<0) {Exit(PC,false);return;}
+            const auto& Target=Land.sites[Goal.site];
+            switch(Phase)
+            {
+            case 1:
+                if(Goal.hint!=R::RouteHint::NextShift || Target.kind!=R::Site::Store) {Exit(PC,false);return;}
+                Walk(PC,Target.at,.48f);break;
+            case 2:Use();break;
+            case 3:
+                if(Page!=R::Page::Store) return;
+                Press(PC,EKeys::Left,EKeys::Gamepad_LeftShoulder);Step();break;
+            case 4:
+                if(PC.Pane!=2 || PC.Choice!=0) {Exit(PC,false);return;}
+                Accept();break;
+            case 5:
+                if(Page!=R::Page::Store || PC.Confirm<0) {Exit(PC,false);return;}
+                Capture(PC,TEXT("confirm"));break;
+            case 6:Accept();break;
+            case 7:
+                if(Page==R::Page::Field && Target.kind==R::Site::Ferry && Goal.hint==R::RouteHint::None)
+                    Capture(PC,TEXT("refreshed"));
+                break;
+            case 8:Exit(PC,R::liveCount(Land,C)==3 && R::weigherAlive(Land,C));break;
             default:Exit(PC,false);break;
             }
             return;
@@ -331,10 +377,11 @@ void AReachController::BeginDrive()
     if(!FParse::Value(FCommandLine::Get(),TEXT("ReachProof="),Trial) ||
        !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Profile) || !Profile.Contains(TEXT("ReachCheck-"))) return;
     const int32 Count=Trial==TEXT("quartet")?4:
-        (Trial==TEXT("pair") || Trial==TEXT("rescue") || Trial==TEXT("retrieve"))?2:0;
+        (Trial==TEXT("pair") || Trial==TEXT("dockcrew") || Trial==TEXT("rescue") || Trial==TEXT("retrieve"))?2:0;
     if(!Count && Trial!=TEXT("voyage") && Trial!=TEXT("coast") && Trial!=TEXT("field") && Trial!=TEXT("winter") &&
+       Trial!=TEXT("complete") && Trial!=TEXT("dock") && Trial!=TEXT("splitdock") &&
        Trial!=TEXT("tollwater") && Trial!=TEXT("market") && Trial!=TEXT("trip") && Trial!=TEXT("boot") &&
-       Trial!=TEXT("armory") && Trial!=TEXT("cargo") && Trial!=TEXT("resume")) return;
+       Trial!=TEXT("armory") && Trial!=TEXT("cargo") && Trial!=TEXT("newshift") && Trial!=TEXT("resume")) return;
     Drive=MakeShared<FReachDrive>();
     Drive->Trial=Trial;
     Drive->CrewCount=Count;

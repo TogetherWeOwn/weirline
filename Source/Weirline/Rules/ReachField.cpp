@@ -26,7 +26,10 @@ constexpr FieldJob Work[]={
     {"Cut the current","Disconnect all three rail breakers in Tollwater this shift.",Zone::Tollwater,Subject::Survey,3,242,Fuse},
     {"Last orders","Empty six market cases before the next shift.",Zone::Tollwater,Subject::Caches,6,238,Ration},
     {"Open the aisle","Stop three gate breakers. Hit them from the side or after a swing.",Zone::Tollwater,Subject::Hunt,3,313,Boots,Hostile::Breaker},
-    {"Unbalanced","Disable the Weighmaster in the northeast. Back out of the fork of three impacts.",Zone::Tollwater,Subject::Hunt,1,395,FreightSeal,Hostile::Weighmaster}
+    {"Unbalanced","Disable the Weighmaster in the northeast. Back out of the fork of three impacts.",Zone::Tollwater,Subject::Hunt,1,395,FreightSeal,Hostile::Weighmaster},
+    {"Bilge detail","Empty four cases in Graving Dock this shift.",Zone::Dock,Subject::Caches,4,270,Cork},
+    {"Drop anchor","Stop two hull guards. Dodge the rush, then fire before they brace again.",Zone::Dock,Subject::Hunt,2,350,Sling,Hostile::HullGuard},
+    {"Cold riveting","Beat the Riveter at the north press. Clear the central strike between the four corner marks.",Zone::Dock,Subject::Hunt,1,440,Regulator,Hostile::Riveter}
 };
 static_assert(std::size(Work)==FieldCount);
 constexpr Lesson Courses[]={

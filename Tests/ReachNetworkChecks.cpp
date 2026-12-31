@@ -1,13 +1,53 @@
 #include "ReachNetwork.h"
 #include <cassert>
 #include <cstdio>
+#include <limits>
 using namespace Weirline::Reach;
 struct TestSave : Register
 {
     bool write(const Camp&) override {return true;}
 };
+static void besideCrate()
+{
+    TestSave journal;
+    Game g(journal,{});
+    const int first=g.join(), second=g.join();
+    const Vec beside{417.f,202.512f};
+    const Vec opposite{418.482f,201.75f};
+    assert(g.land.open(beside) && g.land.open(opposite));
+    const auto& land=g.land;
+    g.state.crew[first].at=beside;
+    g.state.crew[second].at=opposite;
+    auto& enemy=g.state.threats.front();
+    enemy.at=beside;
+    enemy.hp=10;
+    Bag shipment;
+    shipment.count[Spindle]=1;
+    g.state.drops.push_back({opposite,shipment,first});
+    Frame view;
+    for(int me:{first,second})
+    {
+        assert(decode(encode(g.state,me),land,view));
+        for(int i:{first,second})
+        {
+            const Vec received=view.state.crew[i].at;
+            assert(received==g.state.crew[i].at);
+            assert(!land.path(received,DockEntry,true).empty());
+        }
+        assert(view.state.threats.front().at==beside && view.state.drops.size()==1);
+        assert(view.state.drops.front().at==opposite);
+    }
+    for(float invalid:{std::numeric_limits<float>::infinity(),std::numeric_limits<float>::quiet_NaN(),900.f})
+    {
+        g.state.crew[first].at.x=invalid;
+        assert(!decode(encode(g.state,second),land,view));
+        assert(view.state.crew[first].at==beside);
+    }
+}
+
 int main()
 {
+    besideCrate();
     TestSave journal;
     Game g(journal,{});
     int id=g.join(), other=g.join();

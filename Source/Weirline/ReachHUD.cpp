@@ -24,7 +24,7 @@ void AReachHUD::BeginPlay()
     LoadAtlas();
     if(!bLoaded) return;
     Stage=GetWorld()->SpawnActor<AReachStage>();
-    if(!Stage || !Stage->Open(Atlas[int32(EReachInk::Span)]))
+    if(!Stage || !Stage->Open(Atlas[int32(EReachInk::Span)],Atlas[int32(EReachInk::DockGear)]))
     {
         bLoaded=false;
         Problem=TEXT("Check the installed crew models and lighting.");
@@ -52,7 +52,8 @@ void AReachHUD::LoadAtlas()
         {TEXT("littoral"),3840,1536},{TEXT("soundings"),4096,3072},
         {TEXT("chart-glacier"),1728,1344},{TEXT("foundry"),4096,3072},{TEXT("frostkin"),3840,1536},
         {TEXT("faces"),2048,1536},{TEXT("plates"),4096,2048},{TEXT("cargo"),4096,4096},
-        {TEXT("chart-tollwater"),1536,1152},{TEXT("port"),4096,2048},{TEXT("tollfolk"),3840,1536}};
+        {TEXT("chart-tollwater"),1536,1152},{TEXT("port"),4096,2048},{TEXT("tollfolk"),3840,1536},
+        {TEXT("chart-dock"),1152,960},{TEXT("dockgear"),4096,2048},{TEXT("dockfolk"),3840,1536}};
     static_assert(UE_ARRAY_COUNT(ImagesToLoad)==int(EReachInk::Count));
     for(auto Item:ImagesToLoad)
     {
@@ -118,7 +119,12 @@ void AReachHUD::Tile(EReachInk Which,int32 Id,float X,float Y,float Width,float 
         Y+=Height*.25f;
         Height*=.5f;
     }
-    if(Which==EReachInk::Items && Id>=R::FreightSeal)
+    if(Which==EReachInk::Items && Id>=R::Cam)
+    {
+        Id-=R::Cam;
+        Which=EReachInk::DockGear;
+    }
+    else if(Which==EReachInk::Items && Id>=R::FreightSeal)
     {
         Id-=R::FreightSeal;
         Which=EReachInk::Port;
@@ -132,8 +138,8 @@ void AReachHUD::Tile(EReachInk Which,int32 Id,float X,float Y,float Width,float 
     switch(Which)
     {
     case EReachInk::Cast:Nx=20;Ny=24;break;
-    case EReachInk::Frostkin:case EReachInk::Littoral:case EReachInk::Tollfolk:Nx=20;Ny=8;break;
-    case EReachInk::Port:Nx=8;Ny=4;break;
+    case EReachInk::Frostkin:case EReachInk::Littoral:case EReachInk::Tollfolk:case EReachInk::DockFolk:Nx=20;Ny=8;break;
+    case EReachInk::Port:case EReachInk::DockGear:Nx=8;Ny=4;break;
     case EReachInk::Rangers:Nx=20;Ny=32;break;
     case EReachInk::Foundry:case EReachInk::Soundings:case EReachInk::Banks:Nx=8;Ny=6;break;
     case EReachInk::Buildings:Nx=6;Ny=4;break;
@@ -252,7 +258,7 @@ void AReachHUD::PrepareView(float Seconds)
     const auto Gap=Goal-Center;
     if(LastZone!=Area || Gap.size()>11) Center=Goal;
     else Center=Center+Gap*FMath::Clamp(Seconds*13.f,.04f,1.f);
-    if(!Stage->Follow(*Snapshot,Visuals,MySeat,Center,W/PPM,H/PPM))
+    if(!Stage->Follow(*Land,*Snapshot,Visuals,MySeat,Center,W/PPM,H/PPM))
     {
         Problem=TEXT("Check the installed landscape and equipment.");
         UE_LOG(LogTemp,Error,TEXT("Weirline stage load failed area=%d frame=%d"),Area,Snapshot->frame);
