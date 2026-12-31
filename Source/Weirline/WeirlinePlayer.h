@@ -1,0 +1,197 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
+#include "Rules/FieldKit.h"
+#include "Rules/Crossing.h"
+#include "WeirlinePlayer.generated.h"
+
+class UCameraComponent;
+class UProceduralMeshComponent;
+
+UCLASS()
+class AWeirlineRunner : public ACharacter
+{
+    GENERATED_BODY()
+
+public:
+    AWeirlineRunner();
+    virtual void Tick(float DeltaSeconds) override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+    void SetSprint(bool bActive);
+    uint8 Reserve() const { return Wind; }
+    bool Winded() const { return bWinded; }
+    bool SprintHeld() const { return bSprinting; }
+    void Zoom(float Amount);
+    void SetLookOffset(FVector Offset);
+
+private:
+    UPROPERTY()
+    TObjectPtr<UCameraComponent> Camera;
+
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> Outfit;
+
+    Weirline::Pose LastLegs{-1, -1, false};
+    Weirline::Pose LastBody{-1, -1, false};
+    double Steps = 0;
+
+    UPROPERTY(Replicated)
+    bool bSprinting = false;
+
+    Weirline::Breath Effort;
+
+    UPROPERTY(Replicated)
+    uint8 Wind = 100;
+
+    UPROPERTY(Replicated)
+    bool bWinded = false;
+
+    float AimWidth = 2500.f;
+    float Width = 2500.f;
+    FVector AimOffset = FVector::ZeroVector;
+    FVector LookOffset = FVector::ZeroVector;
+};
+
+UCLASS()
+class AWeirlineController : public APlayerController
+{
+    GENERATED_BODY()
+
+public:
+    AWeirlineController();
+    virtual void OnUnPossess() override;
+    virtual void PlayerTick(float DeltaSeconds) override;
+    virtual void SetupInputComponent() override;
+    virtual void BeginPlay() override;
+    FString Response() const;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+    int32 Rounds() const { return Ammo; }
+    double LoadingUntil() const { return Changing; }
+    double SafeAfter() const { return Staggered; }
+
+private:
+    friend class AWeirlineGameMode;
+    void Fire();
+    void Reload();
+    bool AimPoint(float X, float Y, FVector& Aim) const;
+    void Snapshot();
+
+    UFUNCTION(Server, Reliable)
+    void ServerTrigger(FIntPoint Aim, bool bChange);
+
+    UFUNCTION(Client, Reliable)
+    void ClientHint(uint8 Result);
+
+    UPROPERTY(Replicated)
+    int32 Ammo = 5;
+
+    UPROPERTY(Replicated)
+    double Changing = 0;
+
+    UPROPERTY(Replicated)
+    double Staggered = 0;
+
+    Weirline::Crossing::Carbine Rifle;
+    double NextTrigger = 0;
+
+    void LookAtPoint(AWeirlineRunner& Runner, float X, float Y);
+    void Use();
+    void Drop();
+    void Haul();
+    void Treat();
+    void OpenPack();
+    void ReturnToDepot();
+    void ReturnToClinic();
+    void RequestAid(uint8 Intent);
+
+    UFUNCTION(Server, Reliable)
+    void ServerAid(uint8 Intent, int64 Seen);
+
+    UFUNCTION(Client, Reliable)
+    void ClientAid(uint8 Reply);
+
+    void ZoomIn();
+    void ZoomOut();
+    void StartSprint();
+    void StopSprint();
+
+    UFUNCTION(Server, Reliable)
+    void ServerOrder(uint8 Intent, int64 Seen);
+
+    UFUNCTION(Server, Reliable)
+    void ServerSprint(bool bActive);
+
+    UFUNCTION(Client, Reliable)
+    void ClientResponse(uint8 Outcome);
+
+    double NextOrder = 0;
+    double MessageUntil = 0;
+    FString Message;
+
+#if !UE_BUILD_SHIPPING
+    enum class EDrive : uint8
+    {
+        Pad, Lift, Busy, Direct, InView, WaitForReturn, Recover,
+        Blocked, First, Second, Shelf, Wide, Empty, Change, Fetch, Carry,
+        Turn, Slip, Screened, Hidden, Flank, Rejoin, Still, Running, Arrival, Delivery,
+        WaitForLift, DrawFire, Cover, FollowUp, CatchUp, AtPump
+    };
+    void ExerciseCrossing();
+    void ExercisePorter();
+    void ExerciseKey(const FKey& Button, bool bDown);
+    bool bTrialCheck = false;
+    bool bWest = false;
+    bool bRush = false;
+    bool bEscort = false;
+    bool bPorter = false;
+    bool bTogether = false;
+    bool bWatchChanges = false;
+    int32 LastResolve = -2;
+    int32 LastThreat = -2;
+    EDrive Drive = EDrive::Pad;
+    double StepStart = -1.;
+    double TestStart = -1.;
+    FVector2D ProbeCursor = FVector2D::ZeroVector;
+
+    void ExerciseProbe();
+    void ExerciseRelief();
+    FString StationRole;
+    enum class ERescueDrive : uint8
+    {
+        Pad, Loaded, Occupied, Walking, Beside, Seal, Raise, Moving, Down, Reattach,
+        Outside, AtDesk, Inside, Pack, Dropped, Take, Stow, Recovering, Finish
+    };
+    ERescueDrive Route = ERescueDrive::Pad;
+    int64 SeenStation = 0;
+    void ExerciseSolo();
+    bool FrameReady();
+    bool SurveyReady(double Now);
+    void CaptureStrafe();
+    bool bSurvey = false;
+    bool bCapturedStrafe = false;
+    int32 SurveyIndex = 0;
+    double AimSince = -1;
+    FKey TappedKey;
+    FString ProofFolder;
+    int64 RequestedFrame = -1;
+    double Halted = -1;
+    double PeakSpeed = 0;
+    bool bWalkingTest = false;
+    bool bTriedEarly = false;
+    bool bStartedSprint = false;
+    bool bStartedWalk = false;
+    bool bSentDrop = false;
+    bool bProbe = false;
+    bool bContender = false;
+    bool bClaimAfterRival = false;
+    bool bSentTake = false;
+    bool bSentRecovery = false;
+    bool bSentInstall = false;
+    bool bFinished = false;
+    int64 LastView = -1;
+    double SinceChange = 0;
+#endif
+};

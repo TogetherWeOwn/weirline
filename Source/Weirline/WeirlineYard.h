@@ -1,0 +1,104 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "GameFramework/HUD.h"
+#include "Rules/FieldKit.h"
+#include "WeirlineMatch.h"
+#include "WeirlineYard.generated.h"
+
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UProceduralMeshComponent;
+class UTexture2D;
+class UWeirlineAcoustics;
+
+UCLASS()
+class AWeirlineYard : public AActor
+{
+    GENERATED_BODY()
+
+public:
+    AWeirlineYard();
+    virtual void BeginPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
+    void Footfall(const FVector& At, bool bLoaded, bool bLeft) const;
+    void See(const FCrossingEvent& Event);
+    UTexture2D* Flashes() const;
+    UTexture2D* Gear() const { return Supplies; }
+    struct FMark
+    {
+        FCrossingEvent Event;
+        double Time;
+    };
+    const TArray<FMark>& Marks() const { return Recent; }
+    bool HasArt() const { return Parcel != nullptr; }
+    UTexture2D* Image(Weirline::Sheet Id) const;
+    UProceduralMeshComponent* Outfit(AActor* Runner) const;
+    void Animate(UProceduralMeshComponent* Model, Weirline::Pose Legs, Weirline::Pose Body) const;
+
+private:
+    bool OpenWorkshop();
+    void LoadWatcher(UMaterialInterface* Material);
+    void Sighted(const FWatchView& View);
+    void LoadStation(UMaterialInterface* Material);
+    void UpdateStation(const AWeirlineState& State);
+
+    UPROPERTY()
+    TObjectPtr<UTexture2D> Supplies;
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> Passenger;
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> Satchel;
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> Lines;
+    int32 LastAidFrame = INDEX_NONE;
+    int64 LastRelief = 0;
+    double LastDrag = -1.;
+    FVector TowDirection = FVector::ForwardVector;
+
+    TArray<FMark> Recent;
+    FIntPoint FacingPoint = FIntPoint(-950,0);
+    int32 LastPose = -1;
+    double FlinchEnd = 0;
+    double KickEnd = 0;
+    double LeaveAt = 0;
+
+    UPROPERTY()
+    TObjectPtr<UTexture2D> Reactions;
+
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> Sentinel;
+
+    UPROPERTY()
+    TObjectPtr<UWeirlineAcoustics> Ambience;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UTexture2D>> Sheets;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UMaterialInstanceDynamic>> Paint;
+
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> Parcel;
+
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> Beacon;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UProceduralMeshComponent>> Halos;
+};
+
+UCLASS()
+class AWeirlineHUD : public AHUD
+{
+    GENERATED_BODY()
+
+public:
+    virtual void DrawHUD() override;
+
+private:
+    FString DrawCrossing(const AWeirlineState& State, const AWeirlineController& PC,
+                         const AWeirlineYard& Yard, float Scale);
+
+};

@@ -1,0 +1,304 @@
+#include "WeirlinePlayer.h"
+
+#include "Components/InputComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerState.h"
+#include "InputCoreTypes.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Paths.h"
+#include "Misc/Parse.h"
+#include "WeirlineMatch.h"
+#include "Net/UnrealNetwork.h"
+
+AWeirlineController::AWeirlineController()
+{
+    bShowMouseCursor = true;
+    DefaultMouseCursor = EMouseCursor::Crosshairs;
+}
+
+void AWeirlineController::BeginPlay()
+{
+    Super::BeginPlay();
+    if (IsLocalController())
+    {
+        SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false));
+#if !UE_BUILD_SHIPPING
+        FString RoleName;
+        bProbe = FParse::Value(FCommandLine::Get(), TEXT("WLProbe="), RoleName);
+        bClaimAfterRival = RoleName == TEXT("second");
+        bContender = RoleName == TEXT("contest") || bClaimAfterRival;
+        bWest = RoleName == TEXT("west");
+        bRush = RoleName == TEXT("rush");
+        bTogether = RoleName == TEXT("advance");
+        bEscort = RoleName == TEXT("escort");
+        bPorter = RoleName == TEXT("porter");
+        bTrialCheck = RoleName == TEXT("direct") || bWest || bTogether || bRush || bEscort;
+        bWatchChanges = bTrialCheck || bPorter || RoleName == TEXT("witness");
+        if (RoleName.StartsWith(TEXT("relief-"))) StationRole = RoleName;
+        bWalkingTest = (RoleName == TEXT("walk") && GetNetMode() == NM_Standalone) ||
+            bTrialCheck || bPorter || !StationRole.IsEmpty();
+        FString Folder;
+        FGuid RunId;
+        if (bWalkingTest && FParse::Value(FCommandLine::Get(), TEXT("WLFrames="), Folder) &&
+            FGuid::ParseExact(Folder, EGuidFormats::Digits, RunId))
+        {
+            bSurvey = FParse::Param(FCommandLine::Get(), TEXT("WLSurvey"));
+            ProofFolder = FPaths::ProjectSavedDir() / TEXT("Proof") / RunId.ToString(EGuidFormats::Digits);
+        }
+#endif
+    }
+}
+
+void AWeirlineController::SetupInputComponent()
+{
+    Super::SetupInputComponent();
+    InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AWeirlineController::Fire);
+    InputComponent->BindKey(EKeys::R, IE_Pressed, this, &AWeirlineController::Reload);
+    InputComponent->BindKey(EKeys::E, IE_Pressed, this, &AWeirlineController::Use);
+    InputComponent->BindKey(EKeys::Q, IE_Pressed, this, &AWeirlineController::Drop);
+    InputComponent->BindKey(EKeys::H, IE_Pressed, this, &AWeirlineController::Treat);
+    InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AWeirlineController::Haul);
+    InputComponent->BindKey(EKeys::B, IE_Pressed, this, &AWeirlineController::OpenPack);
+    InputComponent->BindKey(EKeys::One, IE_Pressed, this, &AWeirlineController::ReturnToDepot);
+    InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AWeirlineController::ReturnToClinic);
+    InputComponent->BindKey(EKeys::LeftShift, IE_Pressed, this, &AWeirlineController::StartSprint);
+    InputComponent->BindKey(EKeys::LeftShift, IE_Released, this, &AWeirlineController::StopSprint);
+    InputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AWeirlineController::ZoomIn);
+    InputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AWeirlineController::ZoomOut);
+}
+
+void AWeirlineController::OnUnPossess()
+{
+    if (auto* Mode = GetWorld()->GetAuthGameMode<AWeirlineGameMode>())
+    {
+        Mode->Detach(*this);
+    }
+    Super::OnUnPossess();
+}
+
+void AWeirlineController::PlayerTick(float DeltaSeconds)
+{
+    Super::PlayerTick(DeltaSeconds);
+    auto* Runner = Cast<AWeirlineRunner>(GetPawn());
+    if (!IsLocalController() || !Runner)
+    {
+        return;
+    }
+#if !UE_BUILD_SHIPPING
+    if (bProbe && !bWalkingTest)
+    {
+        ExerciseProbe();
+        return;
+    }
+#endif
+    const double X = int32(IsInputKeyDown(EKeys::W)) - int32(IsInputKeyDown(EKeys::S));
+    const double Y = int32(IsInputKeyDown(EKeys::D)) - int32(IsInputKeyDown(EKeys::A));
+    Runner->AddMovementInput(FVector(X, Y, 0).GetSafeNormal());
+
+#if !UE_BUILD_SHIPPING
+    if (bWalkingTest)
+    {
+        ExerciseProbe();
+        return;
+    }
+#endif
+
+    float MouseX, MouseY;
+    if (GetMousePosition(MouseX, MouseY))
+    {
+        LookAtPoint(*Runner, MouseX, MouseY);
+    }
+}
+
+void AWeirlineController::LookAtPoint(AWeirlineRunner& Runner, float X, float Y)
+{
+    FVector Aim;
+    if (AimPoint(X, Y, Aim))
+    {
+        const auto Direction = Aim - Runner.GetActorLocation();
+        SetControlRotation(FRotator(0, Direction.Rotation().Yaw, 0));
+        Runner.SetLookOffset(FVector(Direction.X,Direction.Y,0) * .18);
+    }
+}
+
+bool AWeirlineController::AimPoint(float X, float Y, FVector& Aim) const
+{
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    FVector Eye, Ray;
+    if (GetPawn() && DeprojectScreenPositionToWorld(X, Y, Eye, Ray) && Ray.Z < -0.01)
+    {
+        const double Height = State && State->Watch().Enabled() ?
+            Weirline::Crossing::FocusHeight : GetPawn()->GetActorLocation().Z;
+        Aim = Eye + Ray * ((Height - Eye.Z) / Ray.Z);
+        return !Aim.ContainsNaN();
+    }
+    return false;
+}
+
+void AWeirlineController::ZoomIn()
+{
+    if (auto* Runner = Cast<AWeirlineRunner>(GetPawn()))
+    {
+        Runner->Zoom(-120);
+    }
+}
+
+void AWeirlineController::ZoomOut()
+{
+    if (auto* Runner = Cast<AWeirlineRunner>(GetPawn()))
+    {
+        Runner->Zoom(120);
+    }
+}
+
+void AWeirlineController::StartSprint()
+{
+    ServerSprint(true);
+}
+
+void AWeirlineController::StopSprint()
+{
+    ServerSprint(false);
+}
+
+void AWeirlineController::ServerSprint_Implementation(bool bActive)
+{
+    if (auto* Runner = Cast<AWeirlineRunner>(GetPawn()))
+    {
+        Runner->SetSprint(bActive);
+    }
+}
+
+void AWeirlineController::Use()
+{
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    if (State && PlayerState && State->Read().Revision >= 0)
+    {
+        const auto& V = State->Read();
+        const auto Action = V.HeldBy(PlayerState->GetPlayerId()) ? Weirline::Action::Install : Weirline::Action::Take;
+        ServerOrder(uint8(Action), V.Revision);
+    }
+}
+
+void AWeirlineController::Drop()
+{
+    if (const auto* State = GetWorld()->GetGameState<AWeirlineState>())
+    {
+        if (PlayerState && State->Relief().Carrying(PlayerState->GetPlayerId()))
+            RequestAid(uint8(Weirline::Recovery::Intent::SetDown));
+        else ServerOrder(uint8(Weirline::Action::Drop), State->Read().Revision);
+    }
+}
+
+void AWeirlineController::ServerOrder_Implementation(uint8 Intent, int64 Seen)
+{
+    auto* Mode = GetWorld()->GetAuthGameMode<AWeirlineGameMode>();
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (!Mode || Now < NextOrder)
+    {
+        return;
+    }
+    NextOrder = Now + .125;
+    if (!Rifle.CanLift(Now) && Intent != uint8(Weirline::Action::Drop))
+    {
+        ClientHint(uint8(Weirline::Crossing::Answer::Wait));
+        return;
+    }
+    const auto Result = Mode->Interact(*this, {static_cast<Weirline::Action>(Intent), {Seen}});
+    ClientResponse(uint8(Result));
+}
+
+void AWeirlineController::ClientResponse_Implementation(uint8 Outcome)
+{
+    switch (static_cast<Weirline::Result>(Outcome))
+    {
+    case Weirline::Result::Applied: Message.Reset(); break;
+    case Weirline::Result::Stale: Message = TEXT("The motor moved. Try again."); break;
+    case Weirline::Result::OutOfReach: Message = TEXT("Move closer."); break;
+    case Weirline::Result::Occupied: Message = TEXT("Cannot lift the motor."); break;
+    case Weirline::Result::NotCarrier: Message = TEXT("You are not carrying the motor."); break;
+    case Weirline::Result::Complete: Message = TEXT("The pump is running."); break;
+    case Weirline::Result::Invalid: Message = TEXT("Cannot do that here."); break;
+    }
+    MessageUntil = GetWorld()->GetTimeSeconds() + 1.5;
+#if !UE_BUILD_SHIPPING
+    if (bProbe)
+    {
+        UE_LOG(LogTemp, Display, TEXT("WL reply result=%d"), int32(Outcome));
+    }
+#endif
+}
+
+FString AWeirlineController::Response() const
+{
+    return GetWorld()->GetTimeSeconds() < MessageUntil ? Message : FString();
+}
+
+void AWeirlineController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(AWeirlineController, Ammo);
+    DOREPLIFETIME(AWeirlineController, Changing);
+    DOREPLIFETIME(AWeirlineController, Staggered);
+}
+
+void AWeirlineController::Snapshot()
+{
+    if (Ammo == Rifle.Count() && Changing == Rifle.Loading() && Staggered == Rifle.Stunned()) return;
+    Ammo = Rifle.Count();
+    Changing = Rifle.Loading();
+    Staggered = Rifle.Stunned();
+    UE_LOG(LogTemp, Display, TEXT("WL kit player=%d rounds=%d loading=%d shaken=%d"),
+        PlayerState ? PlayerState->GetPlayerId() : INDEX_NONE, Ammo,
+        int32(Changing > 0), int32(Staggered > GetWorld()->GetTimeSeconds()));
+    ForceNetUpdate();
+}
+
+void AWeirlineController::Fire()
+{
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    if (!State || !State->Watch().Enabled()) return;
+    float X, Y;
+    FVector Aim;
+    bool bPointer = GetMousePosition(X, Y);
+#if !UE_BUILD_SHIPPING
+    if (bTrialCheck)
+    {
+        X = float(ProbeCursor.X);
+        Y = float(ProbeCursor.Y);
+        bPointer = true;
+    }
+#endif
+    if (bPointer && AimPoint(X, Y, Aim))
+    {
+        ServerTrigger(FIntPoint(FMath::RoundToInt32(Aim.X), FMath::RoundToInt32(Aim.Y)), false);
+    }
+}
+
+void AWeirlineController::Reload()
+{
+    const auto* State = GetWorld()->GetGameState<AWeirlineState>();
+    if (State && State->Watch().Enabled()) ServerTrigger(FIntPoint::ZeroValue, true);
+}
+
+void AWeirlineController::ServerTrigger_Implementation(FIntPoint Aim, bool bChange)
+{
+    auto* Mode = GetWorld()->GetAuthGameMode<AWeirlineGameMode>();
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (!Mode || Now < NextTrigger) return;
+    NextTrigger = Now + .125;
+    Mode->Trigger(*this, Aim, bChange);
+}
+
+void AWeirlineController::ClientHint_Implementation(uint8 Result)
+{
+    using Weirline::Crossing::Answer;
+    switch (Answer(Result))
+    {
+    case Answer::Hands: Message = TEXT("Q  SET DOWN TO FIRE"); break;
+    case Answer::Full: Message = TEXT("ALREADY FULL"); break;
+    default: return;
+    }
+    MessageUntil = GetWorld()->GetTimeSeconds() + .94;
+    UE_LOG(LogTemp, Display, TEXT("WL hint kind=%d"), Result);
+}
