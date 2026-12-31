@@ -174,12 +174,34 @@ void Sentry::Withdraw()
     Resolve = 0;
 }
 
+Treatment FirstAid::Treat(Point Here, bool Carrying)
+{
+    if (!Injured()) return Treatment::Healthy;
+    if (Carrying) return Treatment::Hands;
+    if (InReach(Here, Depot))
+    {
+        Status = Condition::Ready;
+        return Treatment::Supplied;
+    }
+    if (!HasWrap()) return Treatment::Return;
+    Status = Condition::Dressed;
+    return Treatment::Dressed;
+}
+
+bool Carbine::SwitchKit()
+{
+    if (!CanSwitch()) return false;
+    Short = !Short;
+    Remaining = Setup().Rounds;
+    return true;
+}
+
 void Carbine::Advance(double Now)
 {
     if (ReloadAt > 0 && Now >= ReloadAt)
     {
         ReloadAt = 0;
-        Remaining = Capacity;
+        Remaining = Setup().Rounds;
     }
 }
 
@@ -190,11 +212,11 @@ Answer Carbine::Trigger(double Now, bool Carrying, bool Reload)
     if (Carrying) return Answer::Hands;
     if (Reload)
     {
-        if (Remaining == Capacity) return Answer::Full;
-        ReloadAt = std::max(Now,Next) + ChangeSeconds;
+        if (Remaining == Setup().Rounds) return Answer::Full;
+        ReloadAt = std::max(Now,Next) + Setup().Reload;
         return Answer::Reload;
     }
-    Next = Now + ShotInterval;
+    Next = Now + Setup().Interval;
     if (!Remaining) return Answer::Empty;
     --Remaining;
     return Answer::Shot;

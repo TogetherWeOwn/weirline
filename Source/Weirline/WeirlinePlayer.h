@@ -91,9 +91,13 @@ public:
     Weirline::Input::Layer Context() const;
     FString Bind(Weirline::Input::Command What, const TCHAR* Keyboard) const;
     FVector SightPoint() const;
+    bool CanFitMagazine() const;
+    Weirline::Crossing::Tuning WeaponSetup() const { return Rifle.Setup(); }
+    bool ShortMagazine() const { return Rifle.ShortKit(); }
     int32 Rounds() const { return Ammo; }
     double LoadingUntil() const { return Changing; }
     double SafeAfter() const { return Staggered; }
+    const Weirline::Crossing::FirstAid& Health() const { return Care; }
     bool Inspecting() const { return InspectGear.IsSet(); }
     bool PlateFocused() const { return InspectGear == Weirline::Store::Gear::Plate; }
 
@@ -160,6 +164,7 @@ private:
     double Staggered = 0;
 
     Weirline::Crossing::Carbine Rifle;
+    Weirline::Crossing::FirstAid Care;
     double NextTrigger = 0;
     double NextReload = 0;
 
@@ -216,7 +221,7 @@ private:
         Pad, Lift, Busy, Direct, InView, WaitForReturn, Recover,
         Blocked, First, Second, Shelf, Wide, Empty, Change, Fetch, Carry,
         Turn, Slip, Screened, Hidden, Flank, Rejoin, Still, Running, Arrival, Delivery,
-        WaitForLift, DrawFire, Cover, FollowUp, CatchUp, AtPump
+        WaitForLift, DrawFire, Cover, FollowUp, CatchUp, AtPump, TestLimp, ApplyWrap, TestSprint, ResumeCarry
     };
     enum class EHomeDrive : uint8
     {
@@ -243,7 +248,7 @@ private:
     void ExerciseCrossing();
     enum class ESalvageDrive : uint8
     {
-        Start, Rack, Wear, Outside, Cache, Cancel, Again, Select, Confirm, Note, Drop, Recover, Carry,
+        Start, Rack, Wear, SelectKit, CheckKit, ShutKit, Outside, Cache, Cancel, Again, Select, Confirm, Note, Drop, Recover, Carry,
         Skirt, Approach, Cross, Hot, Cool, Take, Walk, Rejoin, Bank, Refit, Save, Service, Spend, Restored, Finish
     };
     ESalvageDrive SalvageDrive = ESalvageDrive::Start;

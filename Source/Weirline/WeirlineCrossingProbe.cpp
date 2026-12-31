@@ -3,6 +3,7 @@
 #if !UE_BUILD_SHIPPING
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -145,6 +146,7 @@ void AWeirlineController::ExerciseCrossing()
     };
     if (FScreenshotRequest::IsScreenshotRequested()) return;
     const double ServerNow = State->GetServerWorldTimeSeconds();
+    const auto Kit = Rifle.Setup();
     switch (Drive)
     {
     case EDrive::Pad:
@@ -291,6 +293,7 @@ void AWeirlineController::ExerciseCrossing()
         if (bSalvage && !bSawProtection && V.HeldBy(LocalId) && State->Locker().Armored!=LocalId &&
             Response().StartsWith(TEXT("PLATE SPENT")))
         {
+            if (Care.Injured()) return;
             bSawProtection=true;
             Photo(TEXT("stopped"));
             UE_LOG(LogTemp,Display,TEXT("WL kept motor after hit rev=%lld"),V.Revision);
@@ -307,13 +310,13 @@ void AWeirlineController::ExerciseCrossing()
         if (ServerNow>=Staggered) Click(-430,-490,EDrive::Blocked);
         break;
     case EDrive::Blocked:
-        if (Ammo==4 && Age>.14 && RequestedFrame<1)
+        if (Ammo==Kit.Rounds-1 && Age>.14 && RequestedFrame<1)
         {
             Photo(TEXT("sandbags"));
             RequestedFrame=1;
         }
         if (Age>.24) Align(Lookout.X,Lookout.Y);
-        if (Age>.67 && Ammo==4) Click(Lookout.X,Lookout.Y,EDrive::First);
+        if (Age>.67 && Ammo==Kit.Rounds-1) Click(Lookout.X,Lookout.Y,EDrive::First);
         break;
     case EDrive::First:
         Align(Lookout.X,Lookout.Y);
@@ -331,7 +334,8 @@ void AWeirlineController::ExerciseCrossing()
             RequestedFrame=3;
         }
         if (Age>.62) Align(-850,480);
-        if (Age>1.10 && Guard.Resolve==0) Click(-850,480,EDrive::Shelf);
+        if (Age>1.10 && Guard.Resolve==0)
+            Click(-850,480,Rifle.ShortKit() ? EDrive::Empty : EDrive::Shelf);
         break;
     case EDrive::Shelf:
         if (Ammo==1 && Age>.18 && RequestedFrame<4)
@@ -364,11 +368,40 @@ void AWeirlineController::ExerciseCrossing()
             Photo(TEXT("reload"));
             RequestedFrame=6;
         }
-        if (Ammo==Capacity && Changing==0 && Age>ChangeSeconds)
+        if (Ammo==Kit.Rounds && Changing==0 && Age>Kit.Reload)
         {
+            if (bSalvage && FParse::Param(FCommandLine::Get(),TEXT("WLFieldCare")))
+            {
+                ExerciseKey(EKeys::LeftShift,true);
+                Step(EDrive::TestLimp);
+                return;
+            }
             Tap(EKeys::E);
             Step(EDrive::Fetch);
         }
+        break;
+    case EDrive::TestLimp:
+        if (Age<.25 || !Care.Injured() || !Care.HasWrap() || !Runner->SprintHeld() ||
+            Runner->GetCharacterMovement()->MaxWalkSpeed != Weirline::WalkSpeed) return;
+        Photo(GetWorld()->URL.HasOption(TEXT("WLNext")) ? TEXT("next-wound") : TEXT("wound"));
+        Step(EDrive::ApplyWrap);
+        break;
+    case EDrive::ApplyWrap:
+        Tap(EKeys::C);
+        Step(EDrive::TestSprint);
+        break;
+    case EDrive::TestSprint:
+        if (Age<.3 || Care.Injured() || Care.HasWrap() || !Runner->SprintHeld() ||
+            Runner->GetCharacterMovement()->MaxWalkSpeed != Weirline::SprintSpeed) return;
+        Photo(GetWorld()->URL.HasOption(TEXT("WLNext")) ? TEXT("next-treated") : TEXT("treated"));
+        ExerciseKey(EKeys::LeftShift,false);
+        if (bPadTest && Pad.Map.ToggleSprint) Tap(EKeys::LeftShift);
+        Step(EDrive::ResumeCarry);
+        break;
+    case EDrive::ResumeCarry:
+        if (Runner->SprintHeld() || Age<.2) return;
+        Tap(EKeys::E);
+        Step(EDrive::Fetch);
         break;
     case EDrive::Fetch:
         if (V.HeldBy(LocalId) && Age>.44)

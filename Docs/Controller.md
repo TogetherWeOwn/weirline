@@ -11,7 +11,7 @@ Move with the left stick and aim with the right. Release the stick to keep the l
 | Action | Controller default | Keyboard or mouse |
 | --- | --- | --- |
 | Move and aim | Left and right sticks | WASD and pointer |
-| Fire and reload | RT and X | Left click and R |
+| Fire and reload, or switch magazine in the unlocked locker | RT and X | Left click and R |
 | Zoom | D-pad up or down | Wheel |
 | Sprint | LB | Shift |
 | Motor, enter clinic, use a station | A | E |
@@ -19,7 +19,7 @@ Move with the left stick and aim with the right. Release the stick to keep the l
 | Take, bank or wear the indicated item | Y | B |
 | Clinic desk, taps, landing, cot | D-pad up, right, down, left | W, D, S, A |
 | First or second clinic choice | X or Y | 1 or 2 |
-| Refit core or start next trip | D-pad left or right | C or N |
+| Refit core or treat a Salvage injury, start next trip | D-pad left or right | C or N |
 | Treat or tow a partner | D-pad left or right during rescue | H or F |
 | Return to depot or clinic after loss | X or Y | 1 or 2 |
 | Mark a moment in an observed test | View | F8 |

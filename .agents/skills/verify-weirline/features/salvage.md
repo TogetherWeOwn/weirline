@@ -36,3 +36,15 @@ Run `python -B Tools/salvage.py --orders --controls pad` on a prepared Windows c
 4. Restart and equip that plate. Verify it stops a hit. The next order requests a plate. Delivering another cartridge should leave that order open.
 
 Use a separate profile for the older build. It cannot read the new service receipt.
+
+## Recover from a lookout hit
+
+An unblocked hit in Salvage prevents sprinting. You can still walk, carry, shoot and reload. Wait for the stagger or reload to end and put down any load. Close the locker. Press C or D-pad left to use the one wrap you carry. A second injury needs depot care. Walk back and press the same control at the depot. Depot care refills the wrap. A new trip starts healthy.
+
+Run the four-trip check above. Compare the wound and treated frames. The drive holds sprint while hurt, uses the mapped refit action and checks that the movement speed limit returns to sprint speed. On a trip with armor, the first hit must leave both the runner and motor alone.
+
+## Fit a short magazine
+
+Once the cooling pump is online, start another Salvage trip. Open the locker at the depot before lifting the motor or firing. Use X on a standard controller, R on the keyboard or click the magazine row. Choose the three-round magazine for faster shots and reloads. Switch back for five rounds. The choice lasts one trip. Each trip starts with the standard magazine.
+
+The order check selects the short magazine on the third trip. Inspect `first-short.png`, the blocked shot, the two hits and the reload. Check the fourth trip starts with the standard magazine.
