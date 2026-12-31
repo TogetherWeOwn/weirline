@@ -62,6 +62,7 @@ def crew(ue: Path, env: dict[str, str], port: int, folder: Path, impaired: bool,
     readers = {}
     captured = {}
     stopped = set()
+    eof = set()
     print("Network proof:", folder, flush=True)
 
     def drain(name, process):
@@ -136,6 +137,7 @@ def crew(ue: Path, env: dict[str, str], port: int, folder: Path, impaired: bool,
             except queue.Empty:
                 raise RuntimeError(f"Timed out waiting for {description}. Logs in {folder}") from None
             if row is None:
+                eof.add(name)
                 require(name in stopped, f"{name} exited before {description}. Logs in {folder}")
                 continue
             require(not FATAL.search(row), f"Runtime fault in {name}. Logs in {folder}")
@@ -163,5 +165,9 @@ def crew(ue: Path, env: dict[str, str], port: int, folder: Path, impaired: bool,
                 require(not reader.is_alive(), f"Timed out reading {name} stdout. Logs in {folder}")
             while not events.empty():
                 name, row = events.get_nowait()
-                if row is not None:
+                if row is None:
+                    eof.add(name)
+                else:
                     captured[name].append(row)
+            missing = children.keys() - eof
+            require(not missing, f"Incomplete stdout for {', '.join(sorted(missing))}. Logs in {folder}")

@@ -146,12 +146,18 @@ class Child:
         self.rows = Queue()
         for row in rows:
             self.rows.put((row + "\n").encode())
-        self.stdout = nullcontext(iter(self.rows.get, None))
+        self.stdout = nullcontext(self.read_stdout())
         self.returncode = None
         self.ignores_terminate = ignores_terminate
         self.terminations = 0
         self.kills = 0
         self.reaped = False
+
+    def read_stdout(self):
+        for row in iter(self.rows.get, None):
+            if isinstance(row, OSError):
+                raise row
+            yield row
 
     def poll(self):
         return self.returncode
@@ -244,6 +250,30 @@ class PairRun(unittest.TestCase):
                 self.assertEqual(bool(list(root.glob("Saved/Proof/pair-*/pass.json"))), case == "valid")
                 stdout, = root.glob("Saved/Proof/pair-*/late.stdout")
                 self.assertEqual(fault in stdout.read_text(), "fault" in case)
+
+    def test_incomplete_stdout_after_the_last_snapshot_cannot_pass(self):
+        lines = capture()
+        lines["host"].insert(0, "listening on port 17777")
+        children = [Child(rows) for rows in lines.values()]
+        error = OSError("fixture stdout failure")
+        children[-1].rows.put(error)
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            with (
+                fake_processes(*children),
+                patch.object(drivers.threading, "excepthook") as reader_failure,
+                patch.object(pair, "ROOT", root),
+                patch.object(pair.build_info, "verified", return_value={}),
+                patch.object(pair, "rules", return_value=6) as replay,
+                patch.object(pair.sp, "check_output", return_value="fixture\n"),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "Incomplete stdout for late"):
+                    pair.exercise(root, {}, 17777, False)
+                replay.assert_not_called()
+                self.assertTrue(all(child.reaped for child in children))
+                reader_failure.assert_called_once()
+                self.assertIs(reader_failure.call_args.args[0].exc_value, error)
+            self.assertFalse(list(root.glob("Saved/Proof/pair-*/pass.json")))
 
 
 class DriverCleanup(unittest.TestCase):
