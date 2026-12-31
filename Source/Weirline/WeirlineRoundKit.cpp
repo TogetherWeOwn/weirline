@@ -92,6 +92,7 @@ void AWeirlineYard::LoadRound()
         if (Icon && Icon->GetSizeX()==192 && Icon->GetSizeY()==192)
         {
             Icon->Filter = TF_Nearest;
+            Icon->UpdateResource();
             RoomArt.Add(FName(Name),Icon);
             UE_LOG(LogTemp,Display,TEXT("WL salvage icon=%s"),Name);
         }

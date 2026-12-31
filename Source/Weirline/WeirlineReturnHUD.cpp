@@ -49,7 +49,7 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
         Caption(TEXT("LOCKER UNAVAILABLE  /  EXIT AND RETRY"),Mid-204*S,Edge,408*S,Heat);
         return;
     }
-    if (bSalvage && PC.Health().Injured() && !bStored)
+    if (bSalvage && PC.Health().Injured())
     {
         const double Now = State.GetServerWorldTimeSeconds();
         const FString Help = State.Read().HeldBy(Id) || bCarrying ? BackKey + TEXT("  SET DOWN TO TREAT") :
@@ -61,7 +61,12 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
     if (bSalvage && Box.Place==ECorePlace::None)
     {
         if (bAtDepot && !State.Read().HeldBy(Id))
-            Caption(PackKey + (Box.Stocked() ? TEXT("  LOCKER   /   FIT GEAR") : TEXT("  LOCKER")),Edge,Edge+80*S,283*S,Mint);
+        {
+            const auto Hint = Box.Bent || Box.Raw ? TEXT("  LOCKER   /   REPAIR") :
+                Box.Clean || Box.Plates ? TEXT("  LOCKER   /   FIT GEAR") :
+                Box.CanRestore() ? TEXT("  LOCKER   /   RESTORE") : TEXT("  LOCKER");
+            Caption(PackKey + Hint,Edge,Edge+80*S,283*S,Mint);
+        }
         if (bReady || Box.Armored==Id)
             Caption(bReady ? TEXT("FILTER ON   /   1 SURGE") : TEXT("PLATE ON   /   1 HIT"),
                     Edge,Edge+(bAtDepot && !State.Read().HeldBy(Id) ? 118 : 80)*S,263*S,Mint);
@@ -151,7 +156,9 @@ void AWeirlineHUD::DrawReturn(const AWeirlineState& State, const AWeirlineContro
     {
         if (bAtDepot) Caption(PC.Bind(Cmd::Depart,TEXT("N"))+TEXT("  START NEXT TRIP"),Mid-162*S,Base-107*S,324*S,Mint);
         Action = !bAtDepot ? FString(TEXT("RETURN TO DEPOT")) :
-            PackKey+(Box.Bent || Box.Raw ? TEXT("  LOCKER   /   REPAIR") : TEXT("  OPEN LOCKER"));
+            PackKey+(Box.Bent || Box.Raw ? TEXT("  LOCKER   /   REPAIR") :
+                     !Box.Clean && !Box.Plates && Box.CanRestore() ? TEXT("  LOCKER   /   RESTORE") :
+                     TEXT("  OPEN LOCKER"));
     }
     else if (bStored)
     {

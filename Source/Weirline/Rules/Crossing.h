@@ -79,7 +79,7 @@ class FirstAid
 public:
     bool Injured() const { return Status == Condition::Wounded || Status == Condition::NeedsDepot; }
     bool HasWrap() const { return Status == Condition::Ready || Status == Condition::Wounded; }
-    void Hit() { Status = HasWrap() ? Condition::Wounded : Condition::NeedsDepot; }
+    void Hit() { Status = Status == Condition::Ready ? Condition::Wounded : Condition::NeedsDepot; }
     Treatment Treat(Point Here, bool Carrying);
 
 private:

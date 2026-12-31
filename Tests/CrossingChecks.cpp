@@ -138,6 +138,15 @@ void ShortKit()
 
 void FieldCare()
 {
+    FirstAid Untreated;
+    Untreated.Hit();
+    Untreated.Hit();
+    Require(Untreated.Injured() && !Untreated.HasWrap(), "two untreated hits require depot care");
+    Require(Untreated.Treat({0,0},false) == Treatment::Return, "no field treatment after two hits");
+    Require(Untreated.Treat(Depot,false) == Treatment::Supplied, "recover from repeated hits");
+    Untreated.Hit();
+    Require(Untreated.Treat({0,0},false) == Treatment::Dressed, "depot restored the dressing");
+
     FirstAid Kit;
     Require(!Kit.Injured() && Kit.HasWrap(), "start with a field dressing");
     Require(Kit.Treat({0,0},false) == Treatment::Healthy, "do not waste a dressing");

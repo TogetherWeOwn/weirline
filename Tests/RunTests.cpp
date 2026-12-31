@@ -80,6 +80,8 @@ void Endurance()
                 Expect(Speed(Laden, true, Rate) == 540, "pace altered sprinting");
                 Air.Advance(10., Rate, Laden, false, true);
                 Expect(Air.Percent() == 100 && !Air.Winded(), "idle shift spent energy");
+                Air.Advance(10., Rate, Laden, true, true, false);
+                Expect(Air.Percent() == 100 && !Air.Winded(), "injured walk spent sprint energy");
                 int Ticks = 0;
                 while (Ticks < 6*Hz && !Air.Winded())
                 {
@@ -95,6 +97,8 @@ void Endurance()
                 Air.Advance(8, Rate, Laden, true, false);
                 Expect(Air.Percent() == 100 && !Air.Winded(), "no recovery while moving");
                 Air.Advance(5, Rate, Laden, true, true);
+                Air.Advance(9, Rate, Laden, true, true, false);
+                Expect(Air.Percent() == 100 && Air.Winded(), "injury acted as sprint release");
                 Air.Advance(9, Rate, Laden, true, true);
                 Expect(Air.Percent() == 100 && Air.Winded(), "auto sprint while shift stays held");
                 Air.Advance(Dt, Rate, Laden, true, false);

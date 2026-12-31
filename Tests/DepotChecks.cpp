@@ -247,6 +247,25 @@ void Salvage()
     First.Ask(Partner,Depot,Intent::Remove,Response::Unavailable);
     Check(First.Trip.Shelf().First(State::Worn,Gear::Plate,Courier) == 2);
 
+    {
+        Disk Crossing = Store;
+        Run Armored(Crossing);
+        Armored.Ask(Courier,Depot,Intent::WearPlate,Response::Applied);
+        Check(Armored.Trip.Shelf().Count(State::Worn,Gear::Filter) == 0);
+        Weirline::Run Motor;
+        Check(Motor.Apply(Courier,Depot,{Weirline::Action::Take,{0}}) == Weirline::Result::Applied);
+        const auto Hit = [&] {
+            if (Armored.Trip.BlockHit(Courier,Crossing) != Response::Applied)
+                Check(Motor.Release(Courier,{0,0}));
+        };
+        Hit();
+        Check(Weirline::Carries(Motor.Read(),Courier));
+        Check(Crossing.Replay().Count(State::Spent,Gear::Plate) == 1);
+        Hit();
+        Check(!Weirline::Carries(Motor.Read(),Courier));
+        Check(std::get<Weirline::AtRest>(Motor.Read().Cargo).Where == Point{0,0});
+    }
+
     Run Second(Store);
     Check(Second.Trip.Shelf().Count(State::Clean,Gear::Plate) == 1);
     Check(Second.Trip.Shelf().Count(State::Clean,Gear::Filter) == 0);

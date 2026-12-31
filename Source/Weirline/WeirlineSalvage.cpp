@@ -91,8 +91,10 @@ void AWeirlineController::SalvagePack(const FDepotView& Box, bool bAtItem)
     const auto P = GetPawn()->GetActorLocation();
     if (!Weirline::InReach({FMath::RoundToInt32(P.X),FMath::RoundToInt32(P.Y)},Weirline::Depot)) return;
     if (GetWorld()->GetGameState<AWeirlineState>()->Read().HeldBy(Id)) return;
-    Inspect(Box.Armored==Id || (!Box.Masks.Contains(Id) &&
-            (Box.Place==ECorePlace::Banked ? Box.bPlate : !(Box.Raw || Box.Clean) && (Box.Bent || Box.Plates))));
+    const bool bPlateOnly = !Box.Raw && !Box.Clean && (Box.Bent || Box.Plates ||
+        (Box.bSpentPlate && Box.CanRestore()));
+    const bool bShowPlate = Box.Place==ECorePlace::Banked ? Box.bPlate : bPlateOnly;
+    Inspect(Box.Armored==Id || (!Box.Masks.Contains(Id) && bShowPlate));
 }
 
 bool AWeirlineController::CanFitMagazine() const

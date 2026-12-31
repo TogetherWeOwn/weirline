@@ -106,8 +106,9 @@ def _png_rows(width, height, bits, interlace):
                 yield 1 + (columns * bits + 7) // 8
 
 
-def _png_raster(data, rows):
+def _png_raster(data, rows, color, depth):
     compressed = bytearray()
+    palette = image = finished = False
     offset = 8
     while offset < len(data) - len(PNG_END):
         size = int.from_bytes(data[offset:offset + 4], "big")
@@ -116,8 +117,22 @@ def _png_raster(data, rows):
             return False
         if zlib.crc32(data[offset + 4:end]) != int.from_bytes(data[end:end + 4], "big"):
             return False
-        if data[offset + 4:offset + 8] == b"IDAT":
+        kind = data[offset + 4:offset + 8]
+        if kind == b"PLTE":
+            if palette or image or color in (0, 4) or not 3 <= size <= 768 or size % 3:
+                return False
+            if color == 3 and size // 3 > 1 << depth:
+                return False
+            palette = True
+        elif kind == b"IDAT":
+            if finished or (color == 3 and not palette):
+                return False
+            image = True
             compressed.extend(data[offset + 8:end])
+        elif offset != 8:
+            if not (kind[0] & 32):  # Unknown or repeated critical chunk.
+                return False
+            finished = image
         offset = end + 4
     expected = sum(rows)
     stream = zlib.decompressobj()
@@ -150,7 +165,7 @@ def _verify_round_image(file: Path, limit: int, *, icon: bool = False) -> None:
         raise ValueError(f"Expected a 192 × 192 RGBA icon in {file}. See Docs/Assets.md.")
     channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color]
     rows = list(_png_rows(width, height, depth * channels, interlace))
-    if not _png_raster(data, rows):
+    if not _png_raster(data, rows, color, depth):
         raise ValueError(f"Invalid image data in {file}. See Docs/Assets.md.")
 
 

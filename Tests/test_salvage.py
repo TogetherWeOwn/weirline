@@ -18,10 +18,10 @@ def chunk(name, data):
     return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
 
 
-def png(width, height, *, chunks=None, interlaced=False):
+def png(width, height, *, chunks=None, interlaced=False, depth=8, color=6):
     if chunks is None:
         chunks = chunk(b"IDAT", zlib.compress(bytes((width * 4 + 1) * height)))
-    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, interlaced)
+    header = struct.pack(">IIBBBBB", width, height, depth, color, 0, 0, interlaced)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunks + chunk(b"IEND", b"")
 
 
@@ -74,7 +74,33 @@ class SalvagePreflight(unittest.TestCase):
     def test_split_image_stream_and_interlaced_single_pixel(self):
         compressed = zlib.compress(bytes(5))
         chunks = chunk(b"IDAT", compressed[:2]) + chunk(b"IDAT", compressed[2:])
-        (self.clinic / "Dry.png").write_bytes(png(1, 1, chunks=chunks, interlaced=True))
+        image = self.clinic / "Dry.png"
+        note = chunk(b"tEXt", b"source\x00test")
+        image.write_bytes(png(1, 1, chunks=chunk(b"IDAT", compressed[:2]) + note +
+                              chunk(b"IDAT", compressed[2:])))
+        self.reject(image.name)
+        image.write_bytes(png(1, 1, chunks=note + chunks + note, interlaced=True))
+        with self.assertRaises(ReachedEditor):
+            salvage.exercise("pad", False)
+
+    def test_clinic_palette_precedes_indexed_pixels(self):
+        image = self.clinic / "Dry.png"
+        palette = chunk(b"PLTE", bytes(6))
+        pixels = chunk(b"IDAT", zlib.compress(bytes(2)))
+        for case, chunks in (
+            ("missing", pixels),
+            ("late", pixels + palette),
+            ("duplicate", palette + palette + pixels),
+            ("empty", chunk(b"PLTE", b"") + pixels),
+            ("partial entry", chunk(b"PLTE", bytes(2)) + pixels),
+            ("too many entries", chunk(b"PLTE", bytes(9)) + pixels),
+        ):
+            with self.subTest(case=case):
+                image.write_bytes(png(1, 1, chunks=chunks, depth=1, color=3))
+                self.reject(image.name)
+        image.write_bytes(png(1, 1, chunks=palette + pixels, depth=1, color=0))
+        self.reject(image.name)
+        image.write_bytes(png(1, 1, chunks=palette + pixels, depth=1, color=3))
         with self.assertRaises(ReachedEditor):
             salvage.exercise("pad", False)
 
