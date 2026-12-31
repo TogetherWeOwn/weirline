@@ -14,13 +14,15 @@ PAGES = ("Arrival Off On Full Tag Easy Tight Sign Signed Lock Morning Read Misma
          "Untouched Pipe Cup FoundPipe FoundCup Reserve Audit Taps Cot Desk Dock").split()
 
 
-def png(width, height):
-    def chunk(name, data):
-        return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+def chunk(name, data):
+    return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
 
-    pixels = bytes((width * 4 + 1) * height)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
+
+def png(width, height, *, chunks=None, interlaced=False):
+    if chunks is None:
+        chunks = chunk(b"IDAT", zlib.compress(bytes((width * 4 + 1) * height)))
+    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, interlaced)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunks + chunk(b"IEND", b"")
 
 
 class ReachedEditor(Exception):
@@ -64,10 +66,35 @@ class SalvagePreflight(unittest.TestCase):
         (self.clinic / "Pressure").mkdir()
         (self.clinic / "Pressure/pressure.pcm").write_bytes(b"?")
         (self.clinic / "filter.png").write_bytes(b"?")
-        self.book.write_text("\r\n".join(self.pages + ["arrival|Repeat|Fixture"]), encoding="utf-16")
+        self.book.write_bytes("\r\n".join(self.pages + ["arrival|Repeat|Fixture"]).encode("utf-16"))
         with self.assertRaises(ReachedEditor):
             salvage.exercise("pad", True)
         self.assertEqual(self.editor.call_count, 2)
+
+    def test_split_image_stream_and_interlaced_single_pixel(self):
+        compressed = zlib.compress(bytes(5))
+        chunks = chunk(b"IDAT", compressed[:2]) + chunk(b"IDAT", compressed[2:])
+        (self.clinic / "Dry.png").write_bytes(png(1, 1, chunks=chunks, interlaced=True))
+        with self.assertRaises(ReachedEditor):
+            salvage.exercise("pad", False)
+
+    def test_unusable_image_data_fails_before_launch(self):
+        for file, width in ((self.clinic / "Dry.png", 1), (self.icons / "crate.png", 192)):
+            original = file.read_bytes()
+            pixels = bytes((width * 4 + 1) * width)
+            for label, chunks in (
+                ("no image", b""),
+                ("empty image", chunk(b"IDAT", b"")),
+                ("damaged stream", chunk(b"IDAT", zlib.compress(pixels)[:-2])),
+                ("short raster", chunk(b"IDAT", zlib.compress(pixels[:-1]))),
+                ("long raster", chunk(b"IDAT", zlib.compress(pixels + b"x"))),
+                ("invalid row", chunk(b"IDAT", zlib.compress(b"\x05" + pixels[1:]))),
+                ("bad checksum", chunk(b"IDAT", zlib.compress(pixels))[:-1] + b"\x00"),
+            ):
+                with self.subTest(file=file.name, case=label):
+                    file.write_bytes(png(width, width, chunks=chunks))
+                    self.reject(file.name)
+                    file.write_bytes(original)
 
     def test_missing_kit_files_fail_before_launch(self):
         for file in (self.book, self.clinic / "boot.pcm", self.clinic / "Dry.png", self.icons / "plate.png"):

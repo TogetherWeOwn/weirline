@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import struct
 import sys
+import zlib
 
 from build_info import digest
 
@@ -94,21 +95,63 @@ def verify_cargo(root: Path = ROOT) -> dict:
     return record
 
 
+def _png_rows(width, height, bits, interlace):
+    # Adam7 sends seven smaller images, each with a filter byte on every row.
+    passes = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
+              (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)) if interlace else ((0, 0, 1, 1),)
+    for x, y, dx, dy in passes:
+        columns = len(range(x, width, dx))
+        if columns:
+            for _ in range(y, height, dy):
+                yield 1 + (columns * bits + 7) // 8
+
+
+def _png_raster(data, rows):
+    compressed = bytearray()
+    offset = 8
+    while offset < len(data) - len(PNG_END):
+        size = int.from_bytes(data[offset:offset + 4], "big")
+        end = offset + 8 + size
+        if end + 4 > len(data) - len(PNG_END):
+            return False
+        if zlib.crc32(data[offset + 4:end]) != int.from_bytes(data[end:end + 4], "big"):
+            return False
+        if data[offset + 4:offset + 8] == b"IDAT":
+            compressed.extend(data[offset + 8:end])
+        offset = end + 4
+    expected = sum(rows)
+    stream = zlib.decompressobj()
+    try:
+        pixels = stream.decompress(compressed, expected + 1)
+    except zlib.error:
+        return False
+    if not stream.eof or stream.unused_data or len(pixels) != expected:
+        return False
+    offset = 0
+    for size in rows:
+        if pixels[offset] > 4:
+            return False
+        offset += size
+    return True
+
+
 def _verify_round_image(file: Path, limit: int, *, icon: bool = False) -> None:
     if not file.is_file() or not 45 <= file.stat().st_size <= limit:
         raise ValueError(f"Missing or unexpected size of {file}. See Docs/Assets.md.")
-    with file.open("rb") as source:
-        header = source.read(29)
-        source.seek(-len(PNG_END), 2)
-        if len(header) != 29 or not header.startswith(PNG_IHDR) or source.read() != PNG_END:
-            raise ValueError(f"Incomplete or invalid PNG in {file}. See Docs/Assets.md.")
-    width, height, depth, color, compression, filtering, interlace = struct.unpack(">IIBBBBB", header[16:])
+    data = file.read_bytes()
+    if not data.startswith(PNG_IHDR) or not data.endswith(PNG_END):
+        raise ValueError(f"Incomplete or invalid PNG in {file}. See Docs/Assets.md.")
+    width, height, depth, color, compression, filtering, interlace = struct.unpack(">IIBBBBB", data[16:29])
     depths = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8), 4: (8, 16), 6: (8, 16)}
     if (not 1 <= width <= 2048 or not 1 <= height <= 2048 or depth not in depths.get(color, ())
             or compression != 0 or filtering != 0 or interlace not in (0, 1)):
         raise ValueError(f"Unexpected PNG header in {file}. See Docs/Assets.md.")
     if icon and (width, height, color) != (192, 192, 6):
         raise ValueError(f"Expected a 192 × 192 RGBA icon in {file}. See Docs/Assets.md.")
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color]
+    rows = list(_png_rows(width, height, depth * channels, interlace))
+    if not _png_raster(data, rows):
+        raise ValueError(f"Invalid image data in {file}. See Docs/Assets.md.")
 
 
 def verify_salvage(root: Path = ROOT) -> None:
