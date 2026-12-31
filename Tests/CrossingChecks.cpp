@@ -114,6 +114,28 @@ void Cycle()
     Require(Rifle.Trigger(7.32,false,false)==Answer::Shot && Rifle.Count()==4, "first new round");
 }
 
+void ShortKit()
+{
+    Carbine Rifle;
+    Require(Rifle.SwitchKit() && Rifle.Count() == 3, "take a short magazine");
+    Require(Rifle.SwitchKit() && Rifle.Count() == 5, "undo before departure");
+    Require(Rifle.SwitchKit() && Rifle.Trigger(1.,false,false) == Answer::Shot, "first compact round");
+    Require(!Rifle.SwitchKit() && Rifle.Count() == 2, "switch cannot supply free rounds");
+    Require(Rifle.Trigger(1.19,false,false) == Answer::Wait, "respect compact cadence");
+    Require(Rifle.Trigger(1.21,false,false) == Answer::Shot, "fast second shot");
+    Require(Rifle.Trigger(1.42,false,false) == Answer::Shot, "last round");
+    Require(Rifle.Trigger(1.63,false,false) == Answer::Empty, "short kit runs dry first");
+    Require(Rifle.Trigger(1.88,false,true) == Answer::Reload, "reload short magazine");
+    Require(!Rifle.SwitchKit() && !Rifle.CanLift(2.67), "no shortening an active reload");
+    Rifle.Advance(2.69);
+    Require(Rifle.Count() == 3 && !Rifle.SwitchKit(), "reloading preserves kit and lock");
+    Require(Rifle.Trigger(3.,false,false) == Answer::Shot, "fire after reload");
+    Require(Rifle.Trigger(3.1,false,true) == Answer::Reload, "queue short reload");
+    Rifle.Stagger(3.4);
+    Rifle.Advance(5.);
+    Require(Rifle.Count() == 2, "interrupted reload cannot create ammunition");
+}
+
 void FieldCare()
 {
     FirstAid Kit;
@@ -176,6 +198,7 @@ int main()
     Angles();
     Cycle();
     FieldCare();
+    ShortKit();
     Returns();
     std::cout << "Crossing checks passed\n";
 }

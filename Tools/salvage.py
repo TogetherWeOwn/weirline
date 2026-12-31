@@ -96,7 +96,7 @@ def launch(controls, book, *flags):
 def verify_order(book, controls, receipts):
     evidence = []
     for reuse in (False, True):
-        flags = ("-WLPlate", "-WLResumeKit") if reuse else ("-WLServicePlate",)
+        flags = ("-WLPlate", "-WLResumeKit") if reuse else ("-WLServicePlate", "-WLShortKit")
         folder, size, rows = launch(controls, book, *flags)
         verify_processes({"pilot": rows}, False)
         if controls != "mouse":
@@ -121,7 +121,7 @@ def verify_order(book, controls, receipts):
         require(home.load(dev.ROOT, book) == receipts, "Saved locker differs from the completed trips")
         if reuse:
             require(sum("WL kept motor after hit rev=1" in row for row in rows) == 1, "Plate did not protect")
-        frames = ["next-worn.png", "stopped.png"] if reuse else ["first-trade.png", "first-restored.png"]
+        frames = ["next-worn.png", "stopped.png"] if reuse else ["first-short.png", "first-trade.png", "first-restored.png"]
         frames.extend(["wound.png", "treated.png"])
         walk.check_frames(folder, size, frames)
         evidence.append(dict(run=folder.name, recovered=recovered[0], receipts=observed,

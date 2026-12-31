@@ -87,9 +87,23 @@ private:
     Condition Status = Condition::Ready;
 };
 
+struct Tuning
+{
+    int Rounds;
+    double Interval;
+    double Reload;
+};
+
+inline constexpr Tuning Standard{Capacity, ShotInterval, ChangeSeconds};
+inline constexpr Tuning Compact{3, .20, .80};
+
 class Carbine
 {
 public:
+    bool CanSwitch() const { return Next == 0 && HitUntil == 0; }
+    bool SwitchKit();
+    bool ShortKit() const { return Short; }
+    Tuning Setup() const { return Short ? Compact : Standard; }
     Answer Trigger(double Now, bool Carrying, bool Reload);
     void Stagger(double Now);
     void Advance(double Now);
@@ -99,6 +113,7 @@ public:
     double Stunned() const { return HitUntil; }
 
 private:
+    bool Short = false;
     int Remaining = Capacity;
     double ReloadAt = 0;
     double HitUntil = 0;

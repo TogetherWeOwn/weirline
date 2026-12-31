@@ -11,7 +11,7 @@ Move with the left stick and aim with the right. Release the stick to keep the l
 | Action | Controller default | Keyboard or mouse |
 | --- | --- | --- |
 | Move and aim | Left and right sticks | WASD and pointer |
-| Fire and reload | RT and X | Left click and R |
+| Fire and reload, or switch magazine in the unlocked locker | RT and X | Left click and R |
 | Zoom | D-pad up or down | Wheel |
 | Sprint | LB | Shift |
 | Motor, enter clinic, use a station | A | E |

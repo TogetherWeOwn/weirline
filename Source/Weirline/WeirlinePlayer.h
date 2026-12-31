@@ -91,6 +91,9 @@ public:
     Weirline::Input::Layer Context() const;
     FString Bind(Weirline::Input::Command What, const TCHAR* Keyboard) const;
     FVector SightPoint() const;
+    bool CanFitMagazine() const;
+    Weirline::Crossing::Tuning WeaponSetup() const { return Rifle.Setup(); }
+    bool ShortMagazine() const { return Rifle.ShortKit(); }
     int32 Rounds() const { return Ammo; }
     double LoadingUntil() const { return Changing; }
     double SafeAfter() const { return Staggered; }
@@ -245,7 +248,7 @@ private:
     void ExerciseCrossing();
     enum class ESalvageDrive : uint8
     {
-        Start, Rack, Wear, Outside, Cache, Cancel, Again, Select, Confirm, Note, Drop, Recover, Carry,
+        Start, Rack, Wear, SelectKit, CheckKit, ShutKit, Outside, Cache, Cancel, Again, Select, Confirm, Note, Drop, Recover, Carry,
         Skirt, Approach, Cross, Hot, Cool, Take, Walk, Rejoin, Bank, Refit, Save, Service, Spend, Restored, Finish
     };
     ESalvageDrive SalvageDrive = ESalvageDrive::Start;
