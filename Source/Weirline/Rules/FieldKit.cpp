@@ -76,7 +76,7 @@ public:
         {
             float P[3];
             std::memcpy(P, Part.Geometry.data() + I, sizeof(P));
-            const double U = (P[0] - Part.Left) * Part.Density;
+            const double U = (double(P[0]) - Part.Left) * Part.Density;
             const double V = (Part.Top - P[1] * Foreshortening - P[2] * Rise) * Part.Density;
             if (!(std::abs(P[0]) <= 80 && std::abs(P[1]) <= 80 && std::abs(P[2]) <= 30 &&
                   U >= 0 && U < Part.Texture.Width && V >= 0 && V < Part.Texture.Height))

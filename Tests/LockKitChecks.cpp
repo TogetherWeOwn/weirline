@@ -41,7 +41,7 @@ Bytes Fixture()
         const auto At = B.size();
         const int W = Side*6;
         const int H = Side*(Side==192 ? 5 : 6);
-        B.resize(At + W*H*4);
+        B.resize(At + std::size_t(W) * H * 4);
         for (int Y = 0; Y<H; Y+=Side)
         {
             for (int X = 0; X<W; X+=Side)

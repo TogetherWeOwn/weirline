@@ -51,7 +51,7 @@ void Texture(Buffer& Data, Word Width, Word Height)
 {
     Write(Data, Width);
     Write(Data, Height);
-    Data.resize(Data.size() + Width*Height*4, 255);
+    Data.resize(Data.size() + std::size_t(Width) * Height * 4, 255);
 }
 
 void Structure()
