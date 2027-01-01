@@ -28,7 +28,8 @@ double Energy(const Samples& Data, std::size_t Channel, std::size_t Start = 0)
     double Sum = 0;
     for (std::size_t I = Start * 2 + Channel; I < Data.size(); I += 2)
     {
-        Sum += Data[I] * Data[I];
+        const double Sample = Data[I];
+        Sum += Sample * Sample;
     }
     return Sum;
 }
